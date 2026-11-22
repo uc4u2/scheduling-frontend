@@ -134,6 +134,7 @@ const NEXTJS_PAGE_STYLE_THEME_CAPABILITIES = {
   "quiet-harbor": { lightDarkPreference: "light", specialFields: ["typographyScale"], typographyScale: 1.05 },
   "frame-and-field": { lightDarkPreference: "light", specialFields: ["typographyScale"], typographyScale: 1.05 },
   fieldcraft: { lightDarkPreference: "light" },
+  cleanline: { lightDarkPreference: "light", specialFields: ["typographyScale"], typographyScale: 1.02 },
   "lumea-clinic": { lightDarkPreference: "light", specialFields: ["typographyScale"], typographyScale: 1.05 },
   "northstar-health": { lightDarkPreference: "light", specialFields: ["typographyScale"], typographyScale: 1.05 },
   "axis-and-co": { lightDarkPreference: "light", specialFields: ["typographyScale"], typographyScale: 1.05 },

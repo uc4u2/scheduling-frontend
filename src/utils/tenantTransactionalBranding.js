@@ -159,6 +159,11 @@ const DEFAULT_THEME_TOKENS = {
     text: "#122728", textMuted: "#647272", border: "#cbd2cd",
     primary: "#122728", accent: "#dc6433", buttonText: "#ffffff", radius: 4,
   },
+  cleanline: {
+    background: "#f7f7f2", surface: "#ecefe9", surfaceAlt: "#e0e6df",
+    text: "#172a2d", textMuted: "#5f7274", border: "#cbd8d4",
+    primary: "#17383d", accent: "#e2bb63", buttonText: "#ffffff", radius: 18,
+  },
   "lumea-clinic": {
     background: "#f8f3ef", surface: "#efe6e0", surfaceAlt: "#e7d9d1",
     text: "#31282b", textMuted: "#74686b", border: "#d9cbc4",
