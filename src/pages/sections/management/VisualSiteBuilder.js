@@ -11403,6 +11403,14 @@ function InspectorColumn({ floating = false } = {}) {
     updateSelectedSemanticModuleContent({ items });
   };
 
+  const updateSelectedSemanticModuleSettings = (patch) => {
+    if (!selectedModule) return;
+    updateSemanticModule(selectedModule.id, (module) => ({
+      ...module,
+      settings: { ...(module.settings || {}), ...patch },
+    }));
+  };
+
   const renderSemanticModuleEditor = () => {
     if (!selectedSemanticModule) {
       return (
@@ -11677,6 +11685,23 @@ function InspectorColumn({ floating = false } = {}) {
             fullWidth
             inputProps={{ "data-module-field-path": contentPath("eyebrow") }}
           />
+        ) : null}
+        {selectedSemanticModule.type === "services" ? (
+          <TextField
+            select
+            size="small"
+            label="Services presentation"
+            value={selectedSemanticModule.settings?.presentation || "theme-default"}
+            onChange={(event) => updateSelectedSemanticModuleSettings({
+              presentation: event.target.value === "theme-default" ? "" : event.target.value,
+            })}
+            helperText="Image-led showcase is available in every Modern Next.js theme. Keep the theme default to use the selected theme's native services layout."
+            fullWidth
+            inputProps={{ "data-module-field-path": "settings.presentation" }}
+          >
+            <MenuItem value="theme-default">Theme default</MenuItem>
+            <MenuItem value="image-led-showcase">Image-led service showcase</MenuItem>
+          </TextField>
         ) : null}
         {selectedSemanticModule.type === "hero" || isIronEmberInnerPageHero ? (
           <>
