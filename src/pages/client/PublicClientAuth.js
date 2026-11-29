@@ -74,11 +74,10 @@ export default function PublicClientAuth({ slug }) {
     embeddedQuery.set("dialog", "1");
     const target =
       // A Next transactional bridge frames the established client login.
-      // Return to DashboardShellGate, the mounted client-panel route used by
-      // the Next bridge, instead of a tenant-prefixed URL that custom-domain
-      // public routing can treat as a marketing page.
+      // Return directly to the tenant-scoped client account rather than the
+      // generic dashboard gate, which can resolve an unrelated manager session.
       embedded && slug
-        ? `/dashboard?${embeddedQuery.toString()}`
+        ? `/${encodeURIComponent(slug)}/client/bookings?${embeddedQuery.toString()}`
         : getTenantHostMode() === "custom"
         ? "/?page=my-bookings"
         : slug
