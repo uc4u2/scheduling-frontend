@@ -47,6 +47,18 @@ const DEFAULT_THEME_TOKENS = {
     buttonText: "#ffffff",
     radius: 18,
   },
+  "psychology-studio": {
+    background: "#f6f8f4",
+    surface: "#ffffff",
+    surfaceAlt: "#edf3ed",
+    text: "#263733",
+    textMuted: "#66776d",
+    border: "#d7e3d8",
+    primary: "#496d59",
+    accent: "#a9c7ad",
+    buttonText: "#ffffff",
+    radius: 18,
+  },
   "eldora-dark": {
     background: "#0f1117",
     surface: "#171b25",
