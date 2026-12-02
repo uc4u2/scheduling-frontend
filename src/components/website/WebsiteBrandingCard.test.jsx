@@ -138,13 +138,18 @@ describe("WebsiteBrandingCard Modern theme surface", () => {
     expect(screen.getByLabelText("Show phone")).toBeChecked();
     expect(screen.getByLabelText("Show address")).toBeChecked();
     expect(screen.getAllByDisplayValue("owner@example.com").length).toBeGreaterThan(0);
-    expect(screen.getByText(/same email as Company Profile/i)).toBeInTheDocument();
+    expect(screen.getByText(/same email as the Contact Card/i)).toBeInTheDocument();
     expect(screen.getAllByText("Reach out").length).toBeGreaterThan(0);
     expect(screen.getByDisplayValue("Contact our team")).toBeInTheDocument();
     expect(screen.getByText(/\{\{siteTitle\}\}/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText("Show phone"));
     expect(onChangeFooter).toHaveBeenCalledWith(expect.objectContaining({ show_phone: false }));
+
+    fireEvent.change(screen.getByLabelText("Footer email (website only)"), {
+      target: { value: "footer@example.com" },
+    });
+    expect(onChangeFooter).toHaveBeenCalledWith(expect.objectContaining({ contact_email: "footer@example.com" }));
 
     fireEvent.click(screen.getByLabelText("Repeat header page navigation in footer"));
     expect(onChangeFooter).toHaveBeenCalledWith(expect.objectContaining({ show_navigation: false }));

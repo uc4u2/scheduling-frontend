@@ -127,6 +127,12 @@ describe("tenantTransactionalBranding", () => {
       primary: "#1b4ddb",
       radius: 12,
     });
+    expect(resolveTransactionalThemeTokens("psychology-studio")).toMatchObject({
+      background: "#f6f8f4",
+      primary: "#496d59",
+      accent: "#a9c7ad",
+      radius: 18,
+    });
     expect(resolveTransactionalThemeTokens("forge-motion")).toMatchObject({
       background: "#080808",
       primary: "#c7ff3d",

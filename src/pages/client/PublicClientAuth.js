@@ -147,7 +147,12 @@ export function resolveClientAuthCompletionPath({
   if (slug) embeddedQuery.set("site", slug);
   embeddedQuery.set("embed", "1");
   embeddedQuery.set("dialog", "1");
-  if (embedded && slug) return `/dashboard?${embeddedQuery.toString()}`;
+  // The public Next.js bridge frames this page on the app origin. Return to
+  // its tenant-scoped client account route so an existing manager session can
+  // never be selected by the generic dashboard gate.
+  if (embedded && slug) {
+    return `/${encodeURIComponent(slug)}/client/bookings?${embeddedQuery.toString()}`;
+  }
   if (hostMode === "custom") return "/?page=my-bookings";
   if (slug) return `/dashboard?site=${encodeURIComponent(slug)}`;
   return "/dashboard";

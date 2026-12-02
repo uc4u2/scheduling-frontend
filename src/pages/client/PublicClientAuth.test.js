@@ -225,7 +225,7 @@ describe("PublicClientAuth", () => {
       returnTo: "https://evil.example/packages/return?session_id=cs_test_1",
       embedded: true,
       slug: "web-design",
-    })).toContain("/dashboard?");
+    })).toContain("/web-design/client/bookings?");
   });
 
   it("returns to a validated tenant order destination after authentication", () => {
@@ -239,6 +239,20 @@ describe("PublicClientAuth", () => {
       embedded: true,
       slug: "web-design",
     })).not.toBe("/other/my-bookings?view=orders&order_id=81");
+  });
+
+  it("returns an embedded custom-domain client login through the tenant-scoped client account", () => {
+    const target = resolveClientAuthCompletionPath({
+      embedded: true,
+      slug: "beauty-salon",
+      activeSearch: "?embed=1&mode=modal&primary=%23123456",
+      hostMode: "custom",
+    });
+
+    expect(target).toBe(
+      "/beauty-salon/client/bookings?mode=modal&primary=%23123456&site=beauty-salon&embed=1&dialog=1",
+    );
+    expect(target).not.toContain("/dashboard");
   });
 
   it("resumes the same package checkout from a validated login continuation", async () => {
