@@ -122,7 +122,10 @@ export const PRIVACY_HELP_SECTIONS = [
   {
     title: "Analytics and marketing",
     body: [
-      "Analytics and marketing choices appear only when a supported provider is configured. None are configured here, so those categories are not offered and stay denied.",
+      "Analytics appears only after website analytics is published and privacy controls are on. It helps understand how visitors use the site. External media permission does not turn analytics on. Accept all grants only the categories shown at that time.",
+      "Traffic is stored as a source and a channel, such as Google / Organic or Instagram / Campaign. Campaign names, raw links, and free-form text are not kept. A visit from before the visitor allows analytics is not reconstructed.",
+      "Visitor # numbers are labels for people on the site at that moment. They are not a lasting identity.",
+      "Marketing, ads, and booking revenue are not part of this report.",
     ],
   },
   {

@@ -277,6 +277,9 @@ export default function PrivacyCookiesSettingsCard({
                 : tt("management.website.privacy.overviewEmpty", "No Google Maps, YouTube, or Vimeo content is stored on this website.")}
             </Typography>
             <OverviewTable rows={rows} />
+            <Typography variant="body2" sx={{ mt: 1.5 }} data-privacy-analytics-status>
+              Website analytics: {settings?.website_analytics_controls?.status || "Not configured"}
+            </Typography>
           </Box>
 
           <Box>
