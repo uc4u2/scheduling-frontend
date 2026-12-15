@@ -7,6 +7,7 @@ import "./utils/resizeObserverErrorGuard";
 import { initGA } from "./analytics/ga";
 import {
   isPlatformGaContextGuardEnabled,
+  isTenantOrLegacyPublicSurface,
   shouldInitializePlatformGA,
 } from "./analytics/platformGaGuard";
 
@@ -22,9 +23,9 @@ const useV2 =
 
 const activeTheme = useV2 ? themeV2 : coolTheme;
 
-// Optional platform GA is decided before ReactGA.initialize. The guard is
-// off unless REACT_APP_PLATFORM_GA_CONTEXT_GUARD is explicitly enabled, so
-// this deploy does not change existing analytics until that flag is set.
+// Optional platform GA is decided before ReactGA.initialize. A booking iframe,
+// an embed, and a legacy public tenant route never start it. On a verified
+// platform page, the historical call remains until the context guard is on.
 const platformGaLocation = typeof window !== "undefined" ? window.location : null;
 let platformGaFramed = false;
 if (typeof window !== "undefined") {
@@ -34,9 +35,13 @@ if (typeof window !== "undefined") {
     platformGaFramed = true;
   }
 }
+const platformGaOptions = { framed: platformGaFramed };
 if (
-  !isPlatformGaContextGuardEnabled() ||
-  shouldInitializePlatformGA(platformGaLocation, { framed: platformGaFramed })
+  !isTenantOrLegacyPublicSurface(platformGaLocation, platformGaOptions) &&
+  (
+    !isPlatformGaContextGuardEnabled() ||
+    shouldInitializePlatformGA(platformGaLocation, platformGaOptions)
+  )
 ) {
   initGA();
 }

@@ -6,8 +6,10 @@
  *
  * REACT_APP_PLATFORM_GA_CONTEXT_GUARD
  *   Default: unset / false.
- *   Off: index.js keeps the historical initGA() call for every context.
- *   On: initGA() runs only when this function returns true.
+ *   Tenant booking iframes, embed=1, and legacy public tenant routes never
+ *   start platform GA, whether this flag is on or off.
+ *   On a verified platform page, off keeps the historical initGA() call.
+ *   On: initGA() runs only when shouldInitializePlatformGA returns true.
  *
  * The flag is independent of SCHEDULAA_PUBLIC_PRIVACY_CONSENT_ROLLOUT.
  * Turning the guard on does not enable tenant consent UI, and turning the
@@ -120,6 +122,30 @@ const flagEnabled = (value) => /^(1|true|yes|on)$/i.test(String(value || "").tri
 
 export function isPlatformGaContextGuardEnabled(env = process.env) {
   return flagEnabled(env?.[FLAG_NAME]);
+}
+
+export function isTenantOrLegacyPublicSurface(locationLike, options = {}) {
+  if (options.framed === true) return true;
+  const host = normalizeHost(locationLike?.hostname ?? locationLike?.host);
+  const env = options.env || (typeof process !== "undefined" ? process.env : {});
+  if (!host || !isVerifiedPlatformHost(host, env)) return true;
+
+  const search = String(locationLike?.search || "");
+  let params;
+  try {
+    params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  } catch {
+    return true;
+  }
+  if (params.get("embed") === "1") return true;
+  if (String(params.get("site") || "").trim()) return true;
+  if (params.get("client") === "1") return true;
+
+  const pathname = String(locationLike?.pathname || "");
+  if (!pathname.startsWith("/")) return true;
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length === 0) return false;
+  return !VERIFIED_PLATFORM_PREFIXES.has(segments[0].toLowerCase());
 }
 
 export function shouldInitializePlatformGA(locationLike, options = {}) {

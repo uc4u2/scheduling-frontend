@@ -1,4 +1,4 @@
-import { isPlatformGaContextGuardEnabled, shouldInitializePlatformGA } from "./platformGaGuard";
+import { isPlatformGaContextGuardEnabled, isTenantOrLegacyPublicSurface, shouldInitializePlatformGA } from "./platformGaGuard";
 
 const platform = (pathname, search = "", hostname = "app.schedulaa.com") => ({
   hostname,
@@ -23,6 +23,15 @@ describe("platform GA context guard", () => {
     expect(shouldInitializePlatformGA(platform("/login"), { env: {} })).toBe(true);
     expect(shouldInitializePlatformGA(platform("/", "", "www.schedulaa.com"))).toBe(true);
     expect(shouldInitializePlatformGA(platform("/register", "", "localhost"))).toBe(true);
+  });
+
+  it("treats booking iframes and legacy public routes as tenant surfaces even when the guard is off", () => {
+    expect(isTenantOrLegacyPublicSurface(platform("/services/12", "?embed=1"), { framed: true })).toBe(true);
+    expect(isTenantOrLegacyPublicSurface(platform("/beauty-salon/book"))).toBe(true);
+    expect(isTenantOrLegacyPublicSurface(platform("/checkout"))).toBe(true);
+    expect(isTenantOrLegacyPublicSurface(platform("/", "", "booking.customer-domain.com"))).toBe(true);
+    expect(isTenantOrLegacyPublicSurface(platform("/dashboard"))).toBe(false);
+    expect(isTenantOrLegacyPublicSurface(platform("/"), { framed: true })).toBe(true);
   });
 
   it("denies embed=1 before any platform route can initialize GA", () => {
