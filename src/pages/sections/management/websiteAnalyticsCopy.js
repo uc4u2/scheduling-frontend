@@ -22,6 +22,21 @@ export function formatDuration(seconds) {
   return `${minutes}m ${rest}s`;
 }
 
+export function formatMinor(amount, currency) {
+  if (amount === null || amount === undefined || !Number.isFinite(Number(amount))) return "—";
+  const minor = Math.trunc(Number(amount));
+  const sign = minor < 0 ? "-" : "";
+  const absolute = Math.abs(minor);
+  const major = Math.floor(absolute / 100);
+  const cents = String(absolute % 100).padStart(2, "0");
+  return `${currency ? `${currency} ` : ""}${sign}${major}.${cents}`;
+}
+
+export function formatRate(value) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
+  return `${Math.trunc(Number(value))}%`;
+}
+
 export function formatRelative(seconds) {
   if (seconds === null || seconds === undefined || !Number.isFinite(Number(seconds))) return "—";
   const value = Math.max(0, Math.round(Number(seconds)));
@@ -43,15 +58,27 @@ export function analyticsDraftPayload(enabled) {
 }
 
 export const WEBSITE_ANALYTICS_HELP = [
-  { title: "Session", body: "A session is one consented visit on this browser. It ends after 30 minutes without activity, or when the visitor turns analytics off. It is not a count of unique people." },
-  { title: "Live visitor", body: "A live visitor was active in the last 2.5 minutes. The number, such as Visitor #4, stays with that visit if you refresh or sort. It expires when the visit ends. It is not a profile and it is not reused to recognize someone on a later visit. Two tabs in one browser share one label." },
-  { title: "Consent", body: "Visits are counted only after the visitor allows analytics. Allowing maps or videos does not allow analytics. Closing the notice does not allow it." },
-  { title: "Unknown sources", body: "Unknown means the visit did not match an allowed source after consent, or the source signals disagreed. The report does not keep the raw link." },
-  { title: "Unidentified visitors", body: "Visitor labels and Unknown are not names. The report does not show an email, phone, account, or a raw session id." },
-  { title: "Historical and live", body: "Live visitors are the people on the site now. They do not change when you pick another date range, and they are not compared with an earlier period. The other numbers follow the selected dates in the business timezone." },
-  { title: "Duration", body: "Average session duration is the time from the start of a consented visit until it ends, capped at 30 minutes. Average active time on a page counts only the gaps between visible page views and heartbeats, and each gap counts at most 90 seconds. A page someone leaves without another event has no active time yet." },
-  { title: "Retention", body: "The visit detail is kept for 7 days. Daily totals are kept for 90 days. After that, the visit label is gone. Cleanup runs on the existing scheduler and again when this report is opened." },
-  { title: "Withdrawal", body: "When a visitor turns analytics off, collection and heartbeats stop and that visit leaves the live list. Totals already recorded for the period stay in the daily report." },
-  { title: "Source and channel", body: "Source and channel are stored separately. Examples are Instagram / Campaign, Facebook / Campaign, Google / Organic, Google / Campaign, Instagram / Social, and Unknown / Campaign. Campaign names, raw links, and free-form text are not stored." },
-  { title: "Busy periods", body: "A very busy period can leave some visits out. The report says so when that happens. It does not fill the gap with personal data. Booking, payment, and sign-in pages are not included, and this report does not show revenue." },
+  { heading: "Visits" },
+  { title: "Session", body: "One consented visit on this browser. It ends after 30 minutes of quiet, or when analytics is turned off. It is not a count of people." },
+  { title: "Live visitor", body: "Active in the last 2.5 minutes. A label such as Visitor #4 lasts for that visit only. It is not a name or a profile." },
+  { title: "Consent", body: "Only visits that allow analytics are counted. Allowing maps or video, or closing the notice, does not allow analytics." },
+  { title: "Dates", body: "Visit numbers use the visit date. Confirmed bookings can use the confirmation date, the visit date, or the service date. The control names which one is selected." },
+  { title: "Source and channel", body: "Stored separately, such as Instagram / Campaign or Google / Organic. Unknown means the signals did not match. Raw links are not kept." },
+  { title: "Retention", body: "Visit detail is kept for 7 days. Daily totals and attributed money are kept for 90 days. Turning analytics off stops that visit. Totals already saved stay." },
+  { heading: "Booking" },
+  { title: "Conversion", body: "The share of measured visits with at least one confirmed booking. Two bookings in one visit are one converted visit and two bookings. No measured visits shows a dash." },
+  { title: "Booking funnel", body: "Each bar is a step that happened: a service page, a service the visitor chose, a time the visitor chose, or a booking start. A page that opens with a service already chosen is not a choice. A missing earlier step is not filled in." },
+  { title: "Abandonment", body: "A booking start that closed or went idle without confirmation. A start still in progress is not abandoned." },
+  { title: "Cancellation and refund", body: "Cancelling does not remove the confirmation. A refund is money returned on the refund date. A cancellation without a refund does not change collected payments." },
+  { title: "External clicks", body: "A click to another booking site, such as Jane, after analytics is allowed. It is not a booking and it is not a payment. The address is not stored." },
+  { title: "Unattributed paid bookings", body: "The booking still succeeds when analytics is off, the booking choice is missing, or the visit link is invalid or expired. That payment stays in company finance and is not added here later." },
+  { heading: "Money" },
+  {
+    title: "Base booking value and payments",
+    body: "Base booking value is the service base price saved at confirmation. A later price edit does not change it. It leaves out discounts, coupons, add-ons, groups, extra services, deposits, and packages. Collected payments use the payment date. Net is collections minus refunds and can be negative.",
+    lines: ["Booking value CAD 85", "Deposit 20", "Balance 65", "Total collected 85", "Net 65 after a 20 refund"],
+  },
+  { title: "Corrections", body: "An offline amount that is voided and entered again counts once, at the corrected amount. A CAD 350 entry corrected to 35 shows 35. Tips, no-show charges, failed payments, and a payment that also includes products are left out." },
+  { title: "Company finance", body: "This is attributed website activity for visits that allowed booking measurement. It is not the company financial report. Money outside the 90-day window is not included." },
+  { title: "Net per measured visit", body: "Net uses payment and refund dates. Visits use the visit date. When those periods differ, this is not profit for that group of visits. A missing side shows a dash." },
 ];

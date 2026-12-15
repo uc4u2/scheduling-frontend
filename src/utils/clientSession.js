@@ -1,4 +1,5 @@
 import { jwtDecode } from "jwt-decode";
+import { installWebsiteAnalyticsAssociation } from "./websiteAnalyticsAssociation";
 import { normalizeTenantSlug, persistTenantSlug } from "./clientTenant";
 import { getTenantHostMode } from "./tenant";
 import {
@@ -531,6 +532,7 @@ const trustedParentData = (event) => {
 
 export const installClientSessionBridge = (apiClient) => {
   clientSessionBridgeApi = apiClient || null;
+  installWebsiteAnalyticsAssociation();
   if (clientSessionBridgeInstalled || typeof window === "undefined") return () => {};
   clientSessionBridgeInstalled = true;
   void bootstrapRequest(apiClient);

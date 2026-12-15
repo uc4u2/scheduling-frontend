@@ -8,6 +8,7 @@ import {
   ListItemButton, Checkbox, ListItemIcon
 } from "@mui/material";
 import { api } from "../../utils/api";
+import { websiteAnalyticsBookingFields } from "../../utils/websiteAnalyticsAssociation";
 import { CLIENT_BOOKING_BLOCKED_PUBLIC_MESSAGE } from "../../utils/bookingErrors";
 import { buildHostedCheckoutPayload, startHostedCheckout } from "../../utils/hostedCheckout";
 import { CartTypes } from "../../utils/cart";
@@ -377,6 +378,7 @@ function CheckoutShell({
         client_email: client?.email || guest.email,
         tip_amount: Number((it.tip_amount || 0).toFixed(2)),
         ...(it.couponApplied && it.coupon ? { coupon_code: it.coupon.code } : {}),
+        ...websiteAnalyticsBookingFields(),
         ...extraPayload,
       };
       const { data: res } = await api.post(`/public/${slug}/book`, payload).catch((err) => {

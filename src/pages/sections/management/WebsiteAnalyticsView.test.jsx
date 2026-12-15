@@ -96,6 +96,12 @@ describe("website analytics dashboard", () => {
     expect(screen.getByText("Compared with the previous period: +25%")).toBeTruthy();
     expect(screen.queryByText(/Compared with the previous period: —/)).toBeNull();
     expect(screen.getByText("Traffic trends")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Revenue" }));
+    expect(screen.getByText(/primary owner/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Conversions" }));
+    expect(screen.getByText("Website conversion rate")).toBeTruthy();
+    expect(screen.getByText("Booking funnel")).toBeTruthy();
+    expect(screen.getByText("See how visitors move from browsing to booking.")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Live Visitors" }));
     expect(screen.getByRole("tab", { name: "Live Visitors" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getAllByTestId("live-indicator").length).toBeGreaterThan(0);

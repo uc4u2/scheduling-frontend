@@ -15,6 +15,7 @@ import {
   Alert,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
+import { notifyBookingStage } from "../../utils/websiteAnalyticsAssociation";
 
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -175,6 +176,7 @@ export default function BookingFlowContainer({ companySlug, preselect, initialSe
   };
 
   const handleGlobalSlotClick = async (slotInfo) => {
+    notifyBookingStage("time_selected");
     try {
       const { data } = await api.get(`/public/${companySlug}/agents-for-slot`, {
         params: { date: slotInfo.date, start_time: slotInfo.start_time },
@@ -293,6 +295,7 @@ export default function BookingFlowContainer({ companySlug, preselect, initialSe
         <ServiceList
           companySlug={companySlug}
           onServiceSelect={(svc) => {
+            notifyBookingStage("service_selected");
             setService(svc);
             setStep(2);
           }}
@@ -353,6 +356,7 @@ export default function BookingFlowContainer({ companySlug, preselect, initialSe
             );
           }}
           onSlotSelect={(selectedSlot) => {
+            notifyBookingStage("time_selected");
             setSlot({
               ...selectedSlot,
               timezone: selectedSlot.timezone || userTz,

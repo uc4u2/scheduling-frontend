@@ -7,6 +7,7 @@ import { normalizeCurrency } from "../../utils/currency";
 import { clearCart } from "../../utils/cart";
 import { buildHostedCheckoutPayload, startHostedCheckout, clearCheckoutRequestKey } from "../../utils/hostedCheckout";
 import { bootstrapClientSessionAtAppOrigin, confirmIssuedClientSession } from "../../utils/clientSession";
+import { websiteAnalyticsBookingFields } from "../../utils/websiteAnalyticsAssociation";
 import { requestTransactionalNavigation } from "../../utils/transactionalFrameBridge";
 import { Box, Paper, Stack, Typography, List, ListItem, ListItemText, Divider, Button, Alert, AlertTitle } from "@mui/material";
 import { formatCurrency } from "../../utils/formatters";
@@ -716,6 +717,7 @@ const bookServiceLines = async (
         ...(setupIntentId ? { setup_intent_id: setupIntentId } : {}),
         ...(finalTotal <= 0 ? { allow_unpaid: true } : {}),
         send_email: true,
+        ...websiteAnalyticsBookingFields(),
         items: serviceItems.map((it) => ({
           artist_id: it.artist_id,
           service_id: it.service_id,
@@ -796,6 +798,7 @@ const bookServiceLines = async (
         ...(it.couponApplied && it.coupon ? { coupon_code: it.coupon.code } : {}),
         tip_amount: tipAllowedNow ? Number((it.tip_amount || 0).toFixed(2)) : 0,
         cart: compactCart,
+        ...websiteAnalyticsBookingFields(),
       };
       try {
         const { data: res } = await apiClient.post(
