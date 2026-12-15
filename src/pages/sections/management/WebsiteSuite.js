@@ -17,26 +17,27 @@ import CloseIcon from "@mui/icons-material/Close";
 import FullscreenIcon from "@mui/icons-material/Fullscreen";
 import FullscreenExitIcon from "@mui/icons-material/FullscreenExit";
 import WebsiteManager from "./WebsiteManager";
+import WebsiteAnalyticsView from "./WebsiteAnalyticsView";
 import WebsiteTemplates from "./WebsiteTemplates";
 import VisualSiteBuilder from "./VisualSiteBuilder";
 import InlineSiteEditor from "./InlineSiteEditor";
 import ManagementFrame from "../../../components/ui/ManagementFrame";
 
-const TAB_KEYS = ["manager", "editor", "templates", "builder", "seo"];
+const TAB_KEYS = ["manager", "privacy", "analytics", "editor", "templates", "builder", "seo"];
 
-function initialWebsiteTab() {
+function initialWebsiteTab(defaultTab = "") {
   try {
     const params = new URLSearchParams(window.location.search || "");
-    const requested = params.get("websiteTab") || (window.location.hash === "#seo" ? "seo" : "");
+    const requested = params.get("websiteTab") || (window.location.hash === "#seo" ? "seo" : defaultTab);
     return TAB_KEYS.indexOf(requested);
   } catch {
-    return -1;
+    return TAB_KEYS.indexOf(defaultTab);
   }
 }
 
-export default function WebsiteSuite() {
+export default function WebsiteSuite({ initialTab = "" }) {
   const { t } = useTranslation();
-  const requestedTab = initialWebsiteTab();
+  const requestedTab = initialWebsiteTab(initialTab);
   const [tab, setTab] = useState(requestedTab >= 0 ? requestedTab : 0);
   const [open, setOpen] = useState(requestedTab >= 0);
   const [full, setFull] = useState(true);
@@ -55,6 +56,16 @@ export default function WebsiteSuite() {
         key: "manager",
         label: t("manager.websiteSuite.tabs.manager.label"),
         dialogTitle: t("manager.websiteSuite.tabs.manager.dialogTitle"),
+      },
+      {
+        key: "privacy",
+        label: t("management.website.privacy.title", "Privacy & Cookies"),
+        dialogTitle: t("management.website.privacy.title", "Privacy & Cookies"),
+      },
+      {
+        key: "analytics",
+        label: t("management.website.analytics.title", "Website Analytics"),
+        dialogTitle: t("management.website.analytics.title", "Website Analytics"),
       },
       {
         key: "editor",
@@ -112,7 +123,7 @@ export default function WebsiteSuite() {
 
   useEffect(() => {
     const handlePopState = () => {
-      const nextIndex = initialWebsiteTab();
+      const nextIndex = initialWebsiteTab(initialTab);
       if (nextIndex >= 0) {
         setTab(nextIndex);
         setOpen(true);
@@ -122,7 +133,7 @@ export default function WebsiteSuite() {
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+  }, [initialTab]);
 
   return (
     <ManagementFrame
@@ -189,6 +200,8 @@ export default function WebsiteSuite() {
             {activeKey === "templates" && <WebsiteTemplates />}
             {activeKey === "builder" && <VisualSiteBuilder />}
             {activeKey === "seo" && <WebsiteManager focusSeo />}
+            {activeKey === "privacy" && <WebsiteManager focusPrivacy />}
+            {activeKey === "analytics" && <WebsiteAnalyticsView />}
           </Box>
         </DialogContent>
       </Dialog>

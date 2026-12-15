@@ -106,7 +106,7 @@ const ManagerSection = ({ id, title, description, defaultExpanded = false, child
   </Accordion>
 );
 
-const WebsiteManager = ({ companyId: companyIdProp, focusSeo = false }) => {
+const WebsiteManager = ({ companyId: companyIdProp, focusSeo = false, focusPrivacy = false }) => {
   const { t } = useTranslation();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
@@ -712,6 +712,20 @@ const WebsiteManager = ({ companyId: companyIdProp, focusSeo = false }) => {
     return (
       <Box sx={{ p: 3, textAlign: "center" }}>
         <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (focusPrivacy) {
+    return (
+      <Box sx={{ p: { xs: 1, sm: 2 }, maxWidth: 1200, mx: "auto" }}>
+        <PrivacyCookiesSettingsCard
+          companyId={companyId}
+          settings={settings}
+          pages={pages}
+          publicSiteUrl={slugFullUrl}
+          onSaved={applySettingsPayload}
+        />
       </Box>
     );
   }
