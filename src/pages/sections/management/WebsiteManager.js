@@ -38,6 +38,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ThemeDesignerDialog from "../../../components/website/ThemeDesignerDialog";
 import DomainSettingsCard from "./components/DomainSettingsCard";
 import SeoSettingsCard from "./components/SeoSettingsCard";
+import PrivacyCookiesSettingsCard from "./components/PrivacyCookiesSettingsCard";
 import useCompanyId from "../../../hooks/useCompanyId";
 import { buildPublishedWebsiteUrl } from "../../../utils/publicWebsite";
 
@@ -924,6 +925,14 @@ const WebsiteManager = ({ companyId: companyIdProp, focusSeo = false }) => {
           </Stack>
         </Stack>
       </ManagerSection>
+
+      <PrivacyCookiesSettingsCard
+        companyId={companyId}
+        settings={settings}
+        pages={pages}
+        publicSiteUrl={slugFullUrl}
+        onSaved={applySettingsPayload}
+      />
 
       <Snackbar
         open={chatbotToastOpen && Boolean(chatbotMsg || chatbotErr)}
