@@ -1,8 +1,12 @@
 import {
   policyPageChoices,
   privacyConsentDraftPayload,
+  privacyPresetDraft,
+  marketingProviderStatus,
   privacyManagerPresentation,
   privacyOverviewStatusLabel,
+  validGa4MeasurementId,
+  PRIVACY_HELP_SECTIONS,
 } from "./privacyCookiesCopy";
 
 describe("privacy settings copy", () => {
@@ -86,5 +90,28 @@ describe("privacy settings copy", () => {
       published_pages: [],
       draft_pages: [{ title: "Visit" }],
     })).toBe("Unpublished changes");
+  });
+
+  it("keeps presets in the draft and does not treat a valid ID as verified", () => {
+    const maximum = privacyPresetDraft("maximum_privacy", { policy_version: 4, privacy_policy_url: "https://example.com/privacy" });
+    expect(maximum.preset).toBe("maximum_privacy");
+    expect(maximum.ga4_enabled).toBe(false);
+    expect(maximum.external_media_mode).toBe("load_once");
+    expect(maximum.offer_marketing).toBe(false);
+    const marketing = privacyPresetDraft("marketing_enabled", {});
+    expect(marketing.ga4_enabled).toBe(false);
+    expect(marketing.offer_marketing).toBe(true);
+    expect(validGa4MeasurementId("G-ABC1234")).toBe(true);
+    expect(validGa4MeasurementId("https://www.googletagmanager.com/gtag/js")).toBe(false);
+    expect(marketingProviderStatus({ restricted: true, draftId: "G-ABC1234", draftEnabled: true, publishedEnabled: true, rolloutEnabled: true })).toBe("Restricted");
+    expect(marketingProviderStatus({ restricted: false, draftId: "G-ABC1234", draftEnabled: true, publishedEnabled: false, rolloutEnabled: false })).toBe("Pending publication");
+    expect(marketingProviderStatus({ restricted: false, draftId: "", draftEnabled: false, publishedEnabled: false, rolloutEnabled: false })).toBe("Not configured");
+    expect(marketingProviderStatus({ restricted: false, draftId: "G-ABC1234", draftEnabled: true, publishedEnabled: true, providerRollout: true, privacyRollout: true })).toBe("Tracking enabled");
+    expect(marketingProviderStatus({ restricted: false, draftId: "G-ABC1234", draftEnabled: true, publishedEnabled: true, rolloutEnabled: true })).not.toBe("Verified");
+    const help = JSON.stringify(PRIVACY_HELP_SECTIONS);
+    expect(help).toContain("15 Dec 2026");
+    expect(help).toContain("https://support.google.com/analytics/answer/9304153");
+    expect(help).toContain("A therapy practice");
+    expect(help).not.toMatch(/legally compliant|guaranteed ROAS/i);
   });
 });

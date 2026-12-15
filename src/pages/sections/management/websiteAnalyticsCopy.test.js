@@ -25,5 +25,8 @@ describe("website analytics copy", () => {
     expect(help).toContain("Total collected 85");
     expect(help).toContain("Net 65 after a 20 refund");
     expect(help).not.toMatch(/invoice value|session_hash|webhook|provider_ref/i);
+    expect(help).toContain("4 converted visits out of 10 measured visits");
+    expect(help).toContain("not 4 confirmed bookings divided by 6 starts");
+    expect(help).toContain("not (6 − 4) / 6");
   });
 });

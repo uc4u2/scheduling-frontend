@@ -19,6 +19,8 @@ export default function PrivacyCookiesHelpDrawer({ open, onClose }) {
   const sections = PRIVACY_HELP_SECTIONS.map((section, index) => ({
     title: tt(`management.website.privacy.help.${index}.title`, section.title),
     body: section.body.map((line, lineIndex) => tt(`management.website.privacy.help.${index}.body.${lineIndex}`, line)),
+    steps: section.steps || [],
+    links: section.links || [],
   }));
 
   return (
@@ -40,11 +42,21 @@ export default function PrivacyCookiesHelpDrawer({ open, onClose }) {
               <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>
                 {section.title}
               </Typography>
+              {section.steps.length ? (
+                <Stack component="ol" spacing={0.5} sx={{ pl: 2.5, mb: 1 }}>
+                  {section.steps.map((step) => (
+                    <Typography key={step} component="li" variant="body2">{step}</Typography>
+                  ))}
+                </Stack>
+              ) : null}
               <Stack spacing={1}>
                 {section.body.map((line) => (
                   <Typography key={line} variant="body2" color="text.secondary">
                     {line}
                   </Typography>
+                ))}
+                {section.links.map((link) => (
+                  <Link key={link.href} href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</Link>
                 ))}
               </Stack>
             </Box>

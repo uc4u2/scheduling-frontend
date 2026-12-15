@@ -69,6 +69,10 @@ export const WEBSITE_ANALYTICS_HELP = [
   { title: "Conversion", body: "The share of measured visits with at least one confirmed booking. Two bookings in one visit are one converted visit and two bookings. No measured visits shows a dash." },
   { title: "Booking funnel", body: "Each bar is a step that happened: a service page, a service the visitor chose, a time the visitor chose, or a booking start. A page that opens with a service already chosen is not a choice. A missing earlier step is not filled in." },
   { title: "Abandonment", body: "A booking start that closed or went idle without confirmation. A start still in progress is not abandoned." },
+  {
+    title: "These numbers use different groups",
+    body: "A report can show a 40% conversion, 6 booking starts, 4 confirmed bookings, and 60% abandonment at the same time. 40% is 4 converted visits out of 10 measured visits. It is not 4 confirmed bookings divided by 6 starts. The 6 starts are visit-window start events, including starts still open. The 4 confirmed bookings use the booking date you selected, so they are not a subset of those 6. 60% abandonment is closed starts only: abandoned divided by completed plus abandoned. It is not (6 − 4) / 6.",
+  },
   { title: "Cancellation and refund", body: "Cancelling does not remove the confirmation. A refund is money returned on the refund date. A cancellation without a refund does not change collected payments." },
   { title: "External clicks", body: "A click to another booking site, such as Jane, after analytics is allowed. It is not a booking and it is not a payment. The address is not stored." },
   { title: "Unattributed paid bookings", body: "The booking still succeeds when analytics is off, the booking choice is missing, or the visit link is invalid or expired. That payment stays in company finance and is not added here later." },

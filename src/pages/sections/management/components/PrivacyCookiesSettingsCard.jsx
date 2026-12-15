@@ -29,6 +29,7 @@ import {
   hasConfiguredNextJsThemeBaseUrl,
 } from "../websiteCatalogUi";
 import PrivacyCookiesHelpDrawer from "./PrivacyCookiesHelpDrawer";
+import PrivacyPresetSection from "./PrivacyPresetSection";
 import {
   policyPageChoices,
   privacyActivationFromStored,
@@ -244,6 +245,33 @@ export default function PrivacyCookiesSettingsCard({
               </Typography>
             ) : null}
           </Box>
+
+          <PrivacyPresetSection
+            consent={draftConsent}
+            publishedConsent={publishedConsent}
+            rolloutEnabled={rolloutEnabled}
+            restricted={settings?.privacy_controls?.third_party_restricted === true}
+            providerRollout={settings?.privacy_controls?.provider_rollout || { ga4: false, googleAds: false, meta: false }}
+            onApply={async (payload) => {
+              if (!companyId) return;
+              const body = { ...payload };
+              if (!body.website_analytics) delete body.website_analytics;
+              setSaving(true);
+              setError("");
+              setMessage("");
+              try {
+                const response = await wb.saveSettings(companyId, body, { publish: false, draftOnly: true });
+                if (onSaved) onSaved(response);
+                setMessage(tt("management.website.privacy.saved", "Privacy settings saved as a draft. Publish the website before visitors see them."));
+              } catch (caught) {
+                setError(caught?.response?.data?.message || tt("management.website.privacy.saveError", "Privacy settings were not saved."));
+              } finally {
+                setSaving(false);
+              }
+            }}
+            onPreview={() => openPreview(false)}
+            saving={saving}
+          />
 
           <Box>
             <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1.5 }}>
