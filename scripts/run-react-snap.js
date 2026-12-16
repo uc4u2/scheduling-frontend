@@ -13,6 +13,8 @@ const reactSnapConfig = packageJson.reactSnap || {};
 const port = reactSnapConfig.port || 45678;
 const host = "127.0.0.1";
 const sourceDir = path.join(__dirname, "..", reactSnapConfig.source || "build");
+const SNAP_MARKER = path.join(sourceDir, "200.html");
+const SNAP_BATCH_SIZE = 20;
 const noisyLogPatterns = [
   "Failed to load Stripe.js",
   "Failed to load resource: net::ERR_FAILED",
@@ -113,11 +115,24 @@ const runSnap = async () => {
     }
     const address = server.address();
     const actualPort = typeof address === "object" && address ? address.port : port;
-    await run({
-      ...reactSnapConfig,
-      port: actualPort,
-      externalServer: true,
-    });
+    const routes = Array.isArray(reactSnapConfig.include) ? reactSnapConfig.include : [];
+    const batches = routes.length
+      ? Array.from({ length: Math.ceil(routes.length / SNAP_BATCH_SIZE) }, (_unused, index) => (
+        routes.slice(index * SNAP_BATCH_SIZE, (index + 1) * SNAP_BATCH_SIZE)
+      ))
+      : [undefined];
+    for (const include of batches) {
+      // react-snap refuses a second invocation when this generated marker is
+      // present. Batching keeps the existing route set deterministic while
+      // avoiding an intermittent navigation error near the end of a large run.
+      fs.rmSync(SNAP_MARKER, { force: true });
+      await run({
+        ...reactSnapConfig,
+        ...(include ? { include } : {}),
+        port: actualPort,
+        externalServer: true,
+      });
+    }
     if (server) server.close();
     process.removeListener("unhandledRejection", handleGlobalFailure);
     process.removeListener("uncaughtException", handleGlobalFailure);
