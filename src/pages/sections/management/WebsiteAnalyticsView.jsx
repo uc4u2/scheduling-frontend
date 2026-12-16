@@ -63,7 +63,7 @@ const EMPTY_REPORT = {
   published_enabled: false,
   draft_status: "Off",
   published_status: "Off",
-  timezone: "America/Toronto",
+  timezone: null,
   range: "30",
   completeness_note: null,
 };
@@ -202,12 +202,17 @@ export default function WebsiteAnalyticsView({ initialReport = null, initialErro
       {error ? <Alert severity="error" sx={{ mt: 3 }}>{error}</Alert> : null}
       {data.completeness_note ? <Alert severity="info" sx={{ mt: 2 }}>{data.completeness_note}</Alert> : null}
       {!loading && !denied && !error && status !== "Active" ? (
-        <Alert severity="info" sx={{ mt: 2 }} action={<Button color="inherit" size="small" onClick={() => setSettingsOpen(true)}>Settings</Button>}>
-          {status === "Not configured" || status === "Turned off"
-            ? "Website analytics is off. Open Settings to save a draft. Live counts stay off until it is published and visitors allow analytics."
-            : status === "Pending activation"
-              ? "You can configure and preview your settings now. Live analytics is not yet active."
-              : "A draft is saved. Publish the website when you want visitors to be asked."}
+        <Alert severity="info" sx={{ mt: 2 }}>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} justifyContent="space-between">
+            <Typography variant="body2">
+              {status === "Not configured" || status === "Turned off"
+                ? "Website analytics is off. Open Settings to save a draft. Live counts stay off until it is published and visitors allow analytics."
+                : status === "Pending activation"
+                  ? "You can configure and preview your settings now. Live analytics is not yet active."
+                  : "A draft is saved. Publish the website when you want visitors to be asked."}
+            </Typography>
+            <Button color="inherit" size="small" onClick={() => setSettingsOpen(true)} sx={{ alignSelf: { xs: "flex-start", sm: "center" }, flexShrink: 0 }}>Settings</Button>
+          </Stack>
         </Alert>
       ) : null}
 
@@ -217,11 +222,14 @@ export default function WebsiteAnalyticsView({ initialReport = null, initialErro
             value={tab}
             onChange={(_event, value) => setTab(value)}
             variant="scrollable"
-            scrollButtons={false}
+            scrollButtons="auto"
+            allowScrollButtonsMobile
             action={tabsAction}
             indicatorColor="primary"
             textColor="primary"
             TabIndicatorProps={{ sx: { height: 2 } }}
+            aria-label="Website analytics sections"
+            sx={{ maxWidth: "100%" }}
           >
             <Tab label="Overview" />
             <Tab label="Live Visitors" />
@@ -311,30 +319,36 @@ function Overview({ data }) {
   const empty = !overview.page_views && !overview.sessions && !overview.live_visitors;
   return (
     <Box sx={{ mt: 2 }} data-analytics-overview>
-      <Typography variant="body2" color="text.secondary">Times use {data.timezone}.</Typography>
+      {data.timezone ? <Typography variant="body2" color="text.secondary">Times use {data.timezone}.</Typography> : null}
       <Grid container spacing={2} sx={{ mt: 0.5 }}>
         <Kpi label="Live visitors" value={overview.live_visitors || 0} icon={overview.live_visitors ? <VisibilityIcon fontSize="small" /> : null} hint="Right now" />
         <Kpi label="Sessions" value={overview.sessions || 0} change={overview.sessions_change} icon={overview.sessions ? <TimelineIcon fontSize="small" /> : null} />
         <Kpi label="Page views" value={overview.page_views || 0} change={overview.page_views_change} icon={overview.page_views ? <ArticleIcon fontSize="small" /> : null} />
         <Kpi label="Average session duration" value={formatDuration(overview.average_duration_seconds)} change={overview.average_duration_change} icon={overview.average_duration_seconds ? <ScheduleIcon fontSize="small" /> : null} />
       </Grid>
-      {empty ? <Typography sx={{ mt: 2 }}>No allowed visits in this period yet.</Typography> : null}
-      <Paper variant="outlined" sx={{ p: 2, mt: 2 }} data-analytics-trends>
-        <Typography variant="subtitle1">Traffic trends</Typography>
-        <Box sx={{ height: 260, mt: 1 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={data.trends || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="date" tick={{ fontSize: 12 }} padding={{ left: 0, right: 0 }} />
-              <YAxis allowDecimals={false} />
-              <Tooltip />
-              <Legend />
-              <Line type="monotone" dataKey="sessions" name="Sessions" stroke="#1f6f8b" dot={(data.trends || []).length < 2} isAnimationActive={false} />
-              <Line type="monotone" dataKey="page_views" name="Page views" stroke="#c47b2b" dot={(data.trends || []).length < 2} isAnimationActive={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </Box>
-      </Paper>
+      {empty ? (
+        <Paper variant="outlined" sx={{ p: 2, mt: 2 }} data-analytics-empty>
+          <Typography variant="subtitle1">No allowed visits in this period yet.</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Traffic trends will appear after visitors allow analytics.</Typography>
+        </Paper>
+      ) : (
+        <Paper variant="outlined" sx={{ p: 2, mt: 2 }} data-analytics-trends>
+          <Typography variant="subtitle1">Traffic trends</Typography>
+          <Box sx={{ height: 260, mt: 1 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={data.trends || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="date" tick={{ fontSize: 12 }} padding={{ left: 0, right: 0 }} />
+                <YAxis allowDecimals={false} />
+                <Tooltip />
+                <Legend />
+                <Line type="monotone" dataKey="sessions" name="Sessions" stroke="#1f6f8b" dot={(data.trends || []).length < 2} isAnimationActive={false} />
+                <Line type="monotone" dataKey="page_views" name="Page views" stroke="#c47b2b" dot={(data.trends || []).length < 2} isAnimationActive={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </Box>
+        </Paper>
+      )}
       <Grid container spacing={2} sx={{ mt: 0.5 }}>
         <Grid item xs={12} md={6}><Sources rows={data.traffic_sources || []} compact /></Grid>
         <Grid item xs={12} md={6}>

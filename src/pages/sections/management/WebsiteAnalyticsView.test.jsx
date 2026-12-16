@@ -124,6 +124,23 @@ describe("website analytics dashboard", () => {
     ));
   });
 
+  it("uses a compact empty state without inventing a timezone", () => {
+    renderView({ initialReport: {
+      ...collected,
+      status: "Turned off",
+      timezone: null,
+      trends: [],
+      traffic_sources: [],
+      devices: [],
+      pages: [],
+      overview: { ...collected.overview, live_visitors: 0, sessions: 0, page_views: 0 },
+    } });
+    expect(screen.queryByText(/^Times use/)).toBeNull();
+    expect(screen.getByText("No allowed visits in this period yet.")).toBeTruthy();
+    expect(screen.queryByText("Traffic trends")).toBeNull();
+    expect(screen.getByRole("tablist", { name: "Website analytics sections" })).toBeTruthy();
+  });
+
   it("loads the selected range from the API and stops polling when hidden", async () => {
     api.get.mockResolvedValue({ data: collected });
     const view = renderView({});

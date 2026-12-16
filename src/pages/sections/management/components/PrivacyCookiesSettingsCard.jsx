@@ -188,7 +188,7 @@ export default function PrivacyCookiesSettingsCard({
               {tt("management.website.privacy.title", "Privacy & Cookies")}
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              {tt("management.website.privacy.description", "Choose when this website asks visitors before loading external media.")}
+              {tt("management.website.privacy.description", "Manage visitor privacy, cookies, website analytics and marketing integrations.")}
             </Typography>
           </Box>
           <Button
