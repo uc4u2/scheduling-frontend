@@ -75,6 +75,21 @@ const NESTED_ANALYTICS_DRAWER_PROPS = {
   sx: { zIndex: (theme) => theme.zIndex.modal + 1 },
 };
 
+const CHART_TOOLTIP_STYLE = {
+  backgroundColor: "#fff",
+  border: "1px solid rgba(15, 23, 42, 0.18)",
+  borderRadius: 8,
+  boxShadow: "0 8px 24px rgba(15, 23, 42, 0.14)",
+  color: "#172554",
+};
+
+function formatChartDate(value) {
+  if (typeof value !== "string") return value;
+  const parsed = new Date(`${value}T12:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
 export default function WebsiteAnalyticsView({ initialReport = null, initialError = "", initialDenied = false }) {
   const [report, setReport] = useState(initialReport);
   const [loading, setLoading] = useState(initialReport == null && !initialError && !initialDenied);
@@ -189,7 +204,7 @@ export default function WebsiteAnalyticsView({ initialReport = null, initialErro
           <Typography variant="body2" color="text.secondary">{data.notice}</Typography>
         </Box>
         <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-          <Chip color={overview.live_visitors ? "success" : "default"} label={`${overview.live_visitors || 0} live`} data-live-count />
+          <Chip color={overview.live_visitors ? "success" : "default"} variant={overview.live_visitors ? "filled" : "outlined"} label={`${overview.live_visitors || 0} live`} data-live-count sx={overview.live_visitors ? { fontWeight: 700 } : undefined} />
           <Select
             size="small"
             value={range}
@@ -284,11 +299,14 @@ export default function WebsiteAnalyticsView({ initialReport = null, initialErro
             <Chip size="small" color="success" label="Live" />
           </Stack>
           <Typography variant="body2" color="text.secondary">{selected ? `${selected.source} / ${selected.channel} · ${selected.device}` : ""}</Typography>
-          <Typography variant="body2" sx={{ mt: 1 }}>On the site for {formatDuration(selected?.duration_seconds)}</Typography>
+          <Typography variant="body2" sx={{ mt: 1 }}>Entry page: {selected?.entry_page || "—"}</Typography>
+          <Typography variant="body2">Browser: {selected?.browser || "Unknown"} · {selected?.operating_system || "Unknown"}</Typography>
+          <Typography variant="body2">{selected?.page_views ?? 0} page views · {formatDuration(selected?.active_seconds)} estimated active time</Typography>
+          <Typography variant="body2">On the site for {formatDuration(selected?.duration_seconds)}</Typography>
           <Typography variant="subtitle2" sx={{ mt: 2 }}>Journey</Typography>
           {(selected?.journey || []).map((step, index) => (
             <Typography key={`${step.category}-${index}`} variant="body2" sx={{ mt: 1 }}>
-              {step.category} · {formatRelative(step.relative_seconds)}
+              {step.page || step.category}{step.current ? " · Current page" : ""} · {formatRelative(step.relative_seconds)} · {formatDuration(step.active_seconds)} active
             </Typography>
           ))}
         </Box>
@@ -345,9 +363,9 @@ function Overview({ data }) {
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data.trends || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="date" tick={{ fontSize: 12 }} padding={{ left: 0, right: 0 }} />
+                <XAxis dataKey="date" tick={{ fontSize: 12 }} tickFormatter={formatChartDate} minTickGap={24} padding={{ left: 0, right: 0 }} />
                 <YAxis allowDecimals={false} />
-                <Tooltip />
+                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} cursor={{ stroke: "transparent", fill: "transparent" }} labelFormatter={formatChartDate} />
                 <Legend />
                 <Line type="monotone" dataKey="sessions" name="Sessions" stroke="#1f6f8b" dot={(data.trends || []).length < 2} isAnimationActive={false} />
                 <Line type="monotone" dataKey="page_views" name="Page views" stroke="#c47b2b" dot={(data.trends || []).length < 2} isAnimationActive={false} />
@@ -367,7 +385,7 @@ function Overview({ data }) {
                   <BarChart data={data.devices}>
                     <XAxis dataKey="device" />
                     <YAxis allowDecimals={false} />
-                    <Tooltip />
+                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} cursor={{ fill: "transparent" }} />
                     <Bar dataKey="sessions" name="Sessions" fill="#1f6f8b" isAnimationActive={false} minPointSize={4} maxBarSize={48} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -458,9 +476,9 @@ function Conversions({ data, basis, onBasis }) {
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={conversions.trend || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="date" tick={{ fontSize: 12 }} padding={{ left: 0, right: 0 }} />
+              <XAxis dataKey="date" tick={{ fontSize: 12 }} tickFormatter={formatChartDate} minTickGap={24} padding={{ left: 0, right: 0 }} />
               <YAxis allowDecimals={false} />
-              <Tooltip />
+              <Tooltip contentStyle={CHART_TOOLTIP_STYLE} cursor={{ fill: "transparent" }} />
               <Line type="monotone" dataKey="confirmed_bookings" name="Confirmed bookings" stroke="#1f6f8b" dot={(conversions.trend || []).length < 2} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
@@ -482,7 +500,7 @@ function Conversions({ data, basis, onBasis }) {
                   <BarChart data={conversions.by_device}>
                     <XAxis dataKey="device" />
                     <YAxis allowDecimals={false} />
-                    <Tooltip />
+                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} cursor={{ fill: "transparent" }} />
                     <Bar dataKey="confirmed_bookings" name="Confirmed bookings" fill="#1f6f8b" isAnimationActive={false} minPointSize={4} maxBarSize={48} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -539,9 +557,9 @@ function Revenue({ data }) {
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={paymentSeries(revenue.trend, primary.currency)} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+                  <XAxis dataKey="date" tick={{ fontSize: 12 }} tickFormatter={formatChartDate} minTickGap={24} />
                   <YAxis allowDecimals={false} />
-                  <Tooltip />
+                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} cursor={{ fill: "transparent" }} />
                   <Line type="monotone" dataKey="collected" name="Collected" stroke="#1f6f8b" dot={paymentSeries(revenue.trend, primary.currency).length < 2} isAnimationActive={false} />
                   <Line type="monotone" dataKey="refunds" name="Refunds" stroke="#c47b2b" dot={paymentSeries(revenue.trend, primary.currency).length < 2} isAnimationActive={false} />
                 </LineChart>
@@ -559,7 +577,7 @@ function Revenue({ data }) {
                   <BarChart data={rows.map((row) => ({ ...row, net_major: Number(row.net_minor || 0) / 100 }))}>
                     <XAxis dataKey="source" tick={{ fontSize: 12 }} />
                     <YAxis />
-                    <Tooltip formatter={(value, _name, item) => [formatMinor(item?.payload?.net_minor, item?.payload?.currency), "Net"]} />
+                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} cursor={{ fill: "transparent" }} formatter={(value, _name, item) => [formatMinor(item?.payload?.net_minor, item?.payload?.currency), "Net"]} />
                     <Bar dataKey="net_major" name="Net" fill="#1f6f8b" isAnimationActive={false} maxBarSize={48} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -627,7 +645,21 @@ function LiveVisitors({ visitors, onOpen }) {
         </TableHead>
         <TableBody>
           {visitors.map((visitor) => (
-            <TableRow key={visitor.label} hover onClick={() => onOpen(visitor)} sx={{ cursor: "pointer" }}>
+            <TableRow
+              key={visitor.label}
+              hover
+              onClick={() => onOpen(visitor)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  onOpen(visitor);
+                }
+              }}
+              role="button"
+              tabIndex={0}
+              aria-label={`View ${visitor.label} journey`}
+              sx={{ cursor: "pointer" }}
+            >
               <TableCell>
                 <Stack direction="row" spacing={1} alignItems="center">
                   {visitor.live ? <LiveDot /> : <Box sx={{ width: 8 }} />}
@@ -647,7 +679,21 @@ function LiveVisitors({ visitors, onOpen }) {
       </Table>
       <Stack spacing={1} data-live-cards sx={{ display: { xs: "flex", md: "none" } }}>
         {visitors.map((visitor) => (
-          <Paper key={visitor.label} variant="outlined" sx={{ p: 1.5 }} onClick={() => onOpen(visitor)}>
+          <Paper
+            key={visitor.label}
+            variant="outlined"
+            onClick={() => onOpen(visitor)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onOpen(visitor);
+              }
+            }}
+            role="button"
+            tabIndex={0}
+            aria-label={`View ${visitor.label} journey`}
+            sx={{ p: 1.5, cursor: "pointer" }}
+          >
             <Stack direction="row" spacing={1} alignItems="center">
               {visitor.live ? <LiveDot /> : null}
               <Typography variant="subtitle2">{visitor.label}{visitor.live ? " · Live" : ""}</Typography>
@@ -673,7 +719,7 @@ function Sources({ rows, compact = false }) {
             <BarChart data={rows}>
               <XAxis dataKey="label" interval={0} tick={{ fontSize: 11 }} />
               <YAxis allowDecimals={false} />
-              <Tooltip />
+              <Tooltip contentStyle={CHART_TOOLTIP_STYLE} cursor={{ fill: "transparent" }} />
               <Bar dataKey="sessions" name="Sessions" fill="#1f6f8b" isAnimationActive={false} minPointSize={8} maxBarSize={56} />
             </BarChart>
           </ResponsiveContainer>
@@ -696,12 +742,12 @@ function Pages({ rows }) {
             <BarChart data={rows}>
               <XAxis dataKey="category" />
               <YAxis allowDecimals={false} />
-              <Tooltip />
+              <Tooltip contentStyle={CHART_TOOLTIP_STYLE} cursor={{ fill: "transparent" }} />
               <Bar dataKey="page_views" name="Page views" fill="#1f6f8b" isAnimationActive={false} minPointSize={8} maxBarSize={56} />
             </BarChart>
           </ResponsiveContainer>
         </Box>
-      ) : <Typography variant="body2" sx={{ mt: 1 }}>No page categories in this period yet.</Typography>}
+      ) : <Typography variant="body2" sx={{ mt: 1 }}>No safe published-page data in this period yet.</Typography>}
       {rows.length ? <SortableTable rows={sorted} sort={sort} onSort={setSort} columns={PAGE_COLUMNS} /> : null}
     </Paper>
   );
@@ -717,10 +763,13 @@ const SOURCE_COLUMNS = [
 ];
 
 const PAGE_COLUMNS = [
-  { key: "category", label: "Category" },
+  { key: "page", label: "Page", render: (row) => row.page || row.category },
   { key: "page_views", label: "Page views" },
   { key: "sessions", label: "Sessions" },
+  { key: "percent", label: "% of views", render: (row) => (row.percent == null ? "—" : `${row.percent}%`) },
   { key: "average_active_seconds", label: "Average active time", render: (row) => formatDuration(row.average_active_seconds) },
+  { key: "entry_count", label: "Entries" },
+  { key: "exit_count", label: "Exits" },
 ];
 
 function paymentSeries(trend, currency) {

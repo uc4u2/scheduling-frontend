@@ -55,11 +55,16 @@ const collected = {
     source: "Instagram",
     channel: "Campaign",
     device: "Mobile",
+    entry_page: "Home",
+    browser: "Chrome",
+    operating_system: "Android",
+    page_views: 2,
+    active_seconds: 42,
     duration_seconds: 75,
     last_activity_seconds: 10,
     journey: [
-      { category: "Home", relative_seconds: 70 },
-      { category: "Services", relative_seconds: 10 },
+      { category: "Home", page: "Home", relative_seconds: 70, active_seconds: 20 },
+      { category: "Services", page: "Services", relative_seconds: 10, active_seconds: 22, current: true },
     ],
   }],
   traffic_sources: [{
@@ -72,7 +77,7 @@ const collected = {
     average_duration_seconds: 75,
   }],
   devices: [{ device: "Mobile", sessions: 1, page_views: 2 }],
-  pages: [{ category: "Services", page_views: 1, sessions: 1, average_active_seconds: null }],
+  pages: [{ category: "Services", page: "Services", page_views: 1, sessions: 1, percent: 50, entry_count: 0, exit_count: 0, average_active_seconds: null }],
 };
 
 function renderView(props) {
@@ -106,7 +111,9 @@ describe("website analytics dashboard", () => {
     expect(screen.getByRole("tab", { name: "Live Visitors" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getAllByTestId("live-indicator").length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByText("Visitor #2")[0]);
-    expect(screen.getByText("Home · 1 min ago")).toBeTruthy();
+    expect(screen.getByText("Home · 1 min ago · 20s active")).toBeTruthy();
+    expect(screen.getByText("Entry page: Home")).toBeTruthy();
+    expect(screen.getByText("Browser: Chrome · Android")).toBeTruthy();
     expect(screen.queryByText(/youtube/i)).toBeNull();
   });
 
