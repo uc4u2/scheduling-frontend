@@ -3246,7 +3246,7 @@ function PageStyleCard({
 
 /* ---------- Main builder ---------- */
 
-export default function VisualSiteBuilder({ companyId: companyIdProp }) {
+export default function VisualSiteBuilder({ companyId: companyIdProp, initialBuilderTabIndex }) {
   // prefer explicit prop if parent passed one
   const { t } = useTranslation();
   const location = useLocation();                 // ✅ use the hook, not window.location
@@ -3310,7 +3310,11 @@ export default function VisualSiteBuilder({ companyId: companyIdProp }) {
   // from the read-only style-gallery preview so postMessage selection events
   // cannot be checked against the wrong iframe after a tab change.
   const nextJsContentPreviewIframeRef = useRef(null);
-  const [builderTabIndex, setBuilderTabIndex] = useState(getBuilderTabDefaultIndex(location?.search || ""));
+  const [builderTabIndex, setBuilderTabIndex] = useState(
+    Number.isInteger(initialBuilderTabIndex)
+      ? initialBuilderTabIndex
+      : getBuilderTabDefaultIndex(location?.search || "")
+  );
   const [selectedModuleId, setSelectedModuleId] = useState("");
   const [selectedModuleFieldPath, setSelectedModuleFieldPath] = useState("");
   const [unsupportedModuleWarning, setUnsupportedModuleWarning] = useState("");

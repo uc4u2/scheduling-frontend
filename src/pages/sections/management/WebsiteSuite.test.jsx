@@ -8,8 +8,9 @@ jest.mock("react-i18next", () => ({
 jest.mock("../../../components/ui/ManagementFrame", () => ({ children }) => <div>{children}</div>);
 jest.mock("./WebsiteManager", () => ({ focusSeo, focusPrivacy }) => <div>{focusSeo ? "SEO manager content" : focusPrivacy ? "Privacy manager content" : "Website manager content"}</div>);
 jest.mock("./WebsiteAnalyticsView", () => () => <div>Website analytics content</div>);
-jest.mock("./WebsiteTemplates", () => () => <div>Template content</div>);
-jest.mock("./VisualSiteBuilder", () => () => <div>Builder content</div>);
+jest.mock("./VisualSiteBuilder", () => ({ initialBuilderTabIndex }) => (
+  <div>{initialBuilderTabIndex === 1 ? "Modern theme collection" : "Builder content"}</div>
+));
 jest.mock("./InlineSiteEditor", () => () => <div>Editor content</div>);
 
 describe("WebsiteSuite tool reopening", () => {
@@ -70,5 +71,15 @@ describe("WebsiteSuite tool reopening", () => {
     fireEvent.click(screen.getByRole("tab", { name: "management.website.analytics.title" }));
     expect(await screen.findByText("Website analytics content")).toBeInTheDocument();
     expect(window.location.search).toContain("websiteTab=analytics");
+  });
+
+  test("opens the modern theme collection from Website Templates", async () => {
+    render(<WebsiteSuite />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "manager.websiteSuite.tabs.templates.label" }));
+
+    expect(await screen.findByText("Modern theme collection")).toBeInTheDocument();
+    expect(screen.queryByText("Template content")).not.toBeInTheDocument();
+    expect(window.location.search).toContain("websiteTab=templates");
   });
 });

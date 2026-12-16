@@ -18,7 +18,6 @@ import FullscreenIcon from "@mui/icons-material/Fullscreen";
 import FullscreenExitIcon from "@mui/icons-material/FullscreenExit";
 import WebsiteManager from "./WebsiteManager";
 import WebsiteAnalyticsView from "./WebsiteAnalyticsView";
-import WebsiteTemplates from "./WebsiteTemplates";
 import VisualSiteBuilder from "./VisualSiteBuilder";
 import InlineSiteEditor from "./InlineSiteEditor";
 import ManagementFrame from "../../../components/ui/ManagementFrame";
@@ -197,7 +196,7 @@ export default function WebsiteSuite({ initialTab = "" }) {
           <Box sx={{ p: 2 }}>
             {activeKey === "manager" && <WebsiteManager />}
             {activeKey === "editor" && <InlineSiteEditor />}
-            {activeKey === "templates" && <WebsiteTemplates />}
+            {activeKey === "templates" && <VisualSiteBuilder initialBuilderTabIndex={1} />}
             {activeKey === "builder" && <VisualSiteBuilder />}
             {activeKey === "seo" && <WebsiteManager focusSeo />}
             {activeKey === "privacy" && <WebsiteManager focusPrivacy />}
