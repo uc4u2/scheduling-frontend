@@ -239,7 +239,13 @@ export default function PrivacyPresetSection({
         })}
       </Box>
 
-      <Drawer anchor="right" open={Boolean(activeProvider)} onClose={() => setActiveProvider("")} PaperProps={{ sx: { width: { xs: "100%", sm: 420 }, p: 2 } }}>
+      <Drawer
+        anchor="right"
+        open={Boolean(activeProvider)}
+        onClose={() => setActiveProvider("")}
+        ModalProps={{ sx: { zIndex: (theme) => theme.zIndex.modal + 1 } }}
+        PaperProps={{ sx: { width: { xs: "100%", sm: 420 }, p: 2 } }}
+      >
         {activeProvider ? (
           <Stack spacing={2} data-marketing-wizard={activeProvider}>
             <Typography variant="h6">{MARKETING_PROVIDER_CARDS.find((card) => card.id === activeProvider)?.title}</Typography>
@@ -285,7 +291,12 @@ export default function PrivacyPresetSection({
         ) : null}
       </Drawer>
 
-      <Dialog open={Boolean(pendingPreset)} onClose={() => setPendingPreset("")} aria-labelledby="privacy-preset-summary-title">
+      <Dialog
+        open={Boolean(pendingPreset)}
+        onClose={() => setPendingPreset("")}
+        aria-labelledby="privacy-preset-summary-title"
+        sx={{ zIndex: (theme) => theme.zIndex.modal + 1 }}
+      >
         <DialogTitle id="privacy-preset-summary-title">{tt("management.website.privacy.reviewTitle", "Review this draft change")}</DialogTitle>
         <DialogContent>
           <Stack spacing={1.25} sx={{ pt: 0.5 }}>

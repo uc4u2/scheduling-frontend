@@ -24,7 +24,13 @@ export default function PrivacyCookiesHelpDrawer({ open, onClose }) {
   }));
 
   return (
-    <Drawer anchor={isSmall ? "bottom" : "right"} open={open} onClose={onClose} PaperProps={{ sx: { bgcolor: "background.paper" } }}>
+    <Drawer
+      anchor={isSmall ? "bottom" : "right"}
+      open={open}
+      onClose={onClose}
+      ModalProps={{ sx: { zIndex: (theme) => theme.zIndex.modal + 1 } }}
+      PaperProps={{ sx: { bgcolor: "background.paper" } }}
+    >
       <Box sx={{ width: isSmall ? "100%" : 460, maxHeight: "100vh", overflowY: "auto", p: { xs: 2.5, sm: 3.5 }, pb: 4, bgcolor: "background.paper" }} role="dialog" aria-labelledby="privacy-cookies-help-title">
         <Stack direction="row" spacing={1} alignItems="center">
           <HelpOutlineIcon color="action" />

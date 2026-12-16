@@ -68,6 +68,13 @@ const EMPTY_REPORT = {
   completeness_note: null,
 };
 
+// Website Analytics is rendered inside the Website & Pages dialog. Drawers
+// normally use the lower `drawer` z-index, which would put them behind that
+// dialog. Keep secondary Analytics panels above their owning dialog.
+const NESTED_ANALYTICS_DRAWER_PROPS = {
+  sx: { zIndex: (theme) => theme.zIndex.modal + 1 },
+};
+
 export default function WebsiteAnalyticsView({ initialReport = null, initialError = "", initialDenied = false }) {
   const [report, setReport] = useState(initialReport);
   const [loading, setLoading] = useState(initialReport == null && !initialError && !initialDenied);
@@ -247,7 +254,7 @@ export default function WebsiteAnalyticsView({ initialReport = null, initialErro
         </Box>
       ) : null}
 
-      <Drawer anchor="right" open={settingsOpen} onClose={() => setSettingsOpen(false)}>
+      <Drawer anchor="right" open={settingsOpen} onClose={() => setSettingsOpen(false)} ModalProps={NESTED_ANALYTICS_DRAWER_PROPS}>
         <Box sx={{ p: 2, width: { xs: "100vw", sm: 380 } }} data-website-analytics-settings>
           <Typography variant="h6">Settings</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Status: {status}</Typography>
@@ -270,7 +277,7 @@ export default function WebsiteAnalyticsView({ initialReport = null, initialErro
         </Box>
       </Drawer>
 
-      <Drawer anchor="right" open={Boolean(selected)} onClose={() => setSelected(null)}>
+      <Drawer anchor="right" open={Boolean(selected)} onClose={() => setSelected(null)} ModalProps={NESTED_ANALYTICS_DRAWER_PROPS}>
         <Box sx={{ p: 2, width: { xs: "100vw", sm: 360 } }} data-live-visitor-drawer>
           <Stack direction="row" spacing={1} alignItems="center">
             <Typography variant="h6">{selected?.label}</Typography>
@@ -287,7 +294,7 @@ export default function WebsiteAnalyticsView({ initialReport = null, initialErro
         </Box>
       </Drawer>
 
-      <Drawer anchor="right" open={help} onClose={() => setHelp(false)}>
+      <Drawer anchor="right" open={help} onClose={() => setHelp(false)} ModalProps={NESTED_ANALYTICS_DRAWER_PROPS}>
         <Box sx={{ p: 2, width: { xs: "100vw", sm: 420 } }} data-website-analytics-help>
           <Typography variant="h6">Website analytics help</Typography>
           {WEBSITE_ANALYTICS_HELP.map((item) => (

@@ -15,6 +15,7 @@ const host = "127.0.0.1";
 const sourceDir = path.join(__dirname, "..", reactSnapConfig.source || "build");
 const SNAP_MARKER = path.join(sourceDir, "200.html");
 const SNAP_BATCH_SIZE = 20;
+const SNAP_BATCH_ATTEMPTS = 3;
 const noisyLogPatterns = [
   "Failed to load Stripe.js",
   "Failed to load resource: net::ERR_FAILED",
@@ -56,6 +57,11 @@ const startServer = (preferredPort) =>
     server.listen(preferredPort, host, () => resolve(server));
   });
 
+const missingSnapshotRoutes = (include) => (include || []).filter((routePath) => {
+  if (routePath === "/") return !fs.existsSync(path.join(sourceDir, "index.html"));
+  return !fs.existsSync(path.join(sourceDir, routePath.replace(/^\//, ""), "index.html"));
+});
+
 const runSnap = async () => {
   installLogFilter();
   let server;
@@ -85,12 +91,11 @@ const runSnap = async () => {
   let handledFatal = false;
   const handleGlobalFailure = (err) => {
     if (handledFatal) return;
-    handledFatal = true;
     if (isIgnorableSnapError(err)) {
       console.warn("react-snap warning ignored:", String((err && err.message) || err));
-      exitWith(0);
       return;
     }
+    handledFatal = true;
     exitWith(1, err);
   };
   process.on("unhandledRejection", handleGlobalFailure);
@@ -122,16 +127,34 @@ const runSnap = async () => {
       ))
       : [undefined];
     for (const include of batches) {
-      // react-snap refuses a second invocation when this generated marker is
-      // present. Batching keeps the existing route set deterministic while
-      // avoiding an intermittent navigation error near the end of a large run.
-      fs.rmSync(SNAP_MARKER, { force: true });
-      await run({
-        ...reactSnapConfig,
-        ...(include ? { include } : {}),
-        port: actualPort,
-        externalServer: true,
-      });
+      let lastError;
+      for (let attempt = 1; attempt <= SNAP_BATCH_ATTEMPTS; attempt += 1) {
+        // react-snap refuses a second invocation when this generated marker is
+        // present. Batching keeps the existing route set deterministic while
+        // avoiding an intermittent navigation error near the end of a large run.
+        fs.rmSync(SNAP_MARKER, { force: true });
+        try {
+          await run({
+            ...reactSnapConfig,
+            ...(include ? { include } : {}),
+            port: actualPort,
+            externalServer: true,
+          });
+        } catch (err) {
+          if (!isIgnorableSnapError(err)) throw err;
+          lastError = err;
+          console.warn(`react-snap batch retry ${attempt}/${SNAP_BATCH_ATTEMPTS}:`, String(err.message || err));
+          continue;
+        }
+        const missing = missingSnapshotRoutes(include);
+        if (!missing.length) {
+          lastError = null;
+          break;
+        }
+        lastError = new Error(`Missing snapshots: ${missing.join(", ")}`);
+        console.warn(`react-snap batch retry ${attempt}/${SNAP_BATCH_ATTEMPTS}:`, lastError.message);
+      }
+      if (lastError) throw lastError;
     }
     if (server) server.close();
     process.removeListener("unhandledRejection", handleGlobalFailure);
