@@ -12,6 +12,9 @@ import {
   Toolbar,
   IconButton,
   Alert,
+  Button,
+  Paper,
+  Stack,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import FullscreenIcon from "@mui/icons-material/Fullscreen";
@@ -21,8 +24,11 @@ import WebsiteAnalyticsView from "./WebsiteAnalyticsView";
 import VisualSiteBuilder from "./VisualSiteBuilder";
 import InlineSiteEditor from "./InlineSiteEditor";
 import ManagementFrame from "../../../components/ui/ManagementFrame";
+import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesignReviewDialog";
+import { WEBSITE_SETUP_SERVICES } from "../../../landing/data/pricingCatalog";
 
 const TAB_KEYS = ["manager", "privacy", "analytics", "editor", "templates", "builder", "seo"];
+const basicWebsiteSetup = WEBSITE_SETUP_SERVICES.items.find(({ key }) => key === "basic");
 
 function initialWebsiteTab(defaultTab = "") {
   try {
@@ -40,6 +46,10 @@ export default function WebsiteSuite({ initialTab = "" }) {
   const [tab, setTab] = useState(requestedTab >= 0 ? requestedTab : 0);
   const [open, setOpen] = useState(requestedTab >= 0);
   const [full, setFull] = useState(true);
+  const [websiteDesignReviewOpen, setWebsiteDesignReviewOpen] = useState(false);
+  const [websiteDesignOfferVisible, setWebsiteDesignOfferVisible] = useState(() => {
+    try { return window.sessionStorage.getItem("website_design_offer_dismissed") !== "1"; } catch { return true; }
+  });
   const openerRef = useRef(null);
   const supportSessionId = useMemo(() => {
     try {
@@ -144,6 +154,21 @@ export default function WebsiteSuite({ initialTab = "" }) {
           Support session active. Changes will apply to the tenant’s website.
         </Alert>
       )}
+      {websiteDesignOfferVisible && (
+        <Paper variant="outlined" sx={{ mb: 2, p: { xs: 2, sm: 2.25 }, borderRadius: 2, bgcolor: "rgba(255, 128, 56, 0.06)", borderColor: "rgba(255, 128, 56, 0.24)" }}>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ sm: "center" }} justifyContent="space-between">
+            <Box>
+              <Typography variant="subtitle1" fontWeight={800}>Need help building your website?</Typography>
+              <Typography variant="body2" color="text.secondary">Let our team design and launch a professional website for your business.</Typography>
+              <Typography variant="caption" sx={{ display: "block", mt: 0.5, fontWeight: 700 }}>From {basicWebsiteSetup.price} · One-time setup</Typography>
+            </Box>
+            <Stack direction="row" spacing={0.5} alignItems="center">
+              <Button variant="contained" size="small" onClick={() => setWebsiteDesignReviewOpen(true)}>Explore website design services</Button>
+              <IconButton size="small" aria-label="Dismiss website design services" onClick={() => { setWebsiteDesignOfferVisible(false); try { window.sessionStorage.setItem("website_design_offer_dismissed", "1"); } catch {} }}><CloseIcon fontSize="small" /></IconButton>
+            </Stack>
+          </Stack>
+        </Paper>
+      )}
       <Tabs
         value={tab}
         onChange={(event, value) => openWebsiteTool(value, event)}
@@ -204,6 +229,7 @@ export default function WebsiteSuite({ initialTab = "" }) {
           </Box>
         </DialogContent>
       </Dialog>
+      <WebsiteDesignReviewDialog open={websiteDesignReviewOpen} onClose={() => setWebsiteDesignReviewOpen(false)} />
     </ManagementFrame>
   );
 }

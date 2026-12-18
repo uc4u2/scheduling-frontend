@@ -5,9 +5,10 @@ import ManagerTicketsView from "./ManagerTicketsView";
 
 const mockApiGet = jest.fn();
 const mockApiPost = jest.fn();
+let mockLocationSearch = "";
 
 jest.mock("react-router-dom", () => ({
-  useLocation: () => ({ search: "" }),
+  useLocation: () => ({ search: mockLocationSearch }),
 }), { virtual: true });
 
 jest.mock("../../../utils/api", () => ({
@@ -22,6 +23,7 @@ jest.mock("../../../utils/api", () => ({
 describe("ManagerTicketsView", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockLocationSearch = "";
     mockApiGet.mockResolvedValue({ data: { tickets: [] } });
   });
 
@@ -45,5 +47,26 @@ describe("ManagerTicketsView", () => {
         screen.queryByText("Describe what you need help with before creating the ticket.")
       ).not.toBeInTheDocument();
     });
+  });
+
+  test("waits for the webhook-confirmed design ticket instead of trusting the return URL", async () => {
+    mockLocationSearch = "?wd=success&session_id=cs_website_design_return_123";
+    mockApiGet.mockImplementation((url) => {
+      if (String(url).includes("website-design/confirmation")) {
+        return Promise.resolve({ data: { status: "confirmed", ticket: { id: 44 } } });
+      }
+      if (String(url).includes("/api/support/tickets/44")) {
+        return Promise.resolve({ data: { id: 44, messages: [] } });
+      }
+      return Promise.resolve({ data: { tickets: [{ id: 44, type: "website_design", subject: "website", status: "new" }] } });
+    });
+
+    render(<ManagerTicketsView />);
+
+    expect(await screen.findByText("Payment confirmed. Your Website Design request is ready.")).toBeInTheDocument();
+    expect(mockApiGet).toHaveBeenCalledWith(
+      "/api/manager/website-design/confirmation",
+      { params: { session_id: "cs_website_design_return_123" } }
+    );
   });
 });

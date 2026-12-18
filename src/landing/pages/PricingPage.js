@@ -163,8 +163,7 @@ const PricingPage = () => {
   const [searchParams] = useSearchParams();
   const marketing = theme.marketing || {};
   const [ctaLoadingKey, setCtaLoadingKey] = useState("");
-  const [setupLoadingKey, setSetupLoadingKey] = useState("");
-  const [addonError, setAddonError] = useState("");
+  const setupLoadingKey = "";
   const [ctaError, setCtaError] = useState("");
   const [promoConfig, setPromoConfig] = useState(null);
 
@@ -467,41 +466,11 @@ const PricingPage = () => {
 
   const handleSetupSelection = useCallback(async (service) => {
     if (!service?.key) return;
-    setAddonError("");
     if (service.ctaMode === "contact") {
       navigate(`/contact?topic=${encodeURIComponent(`website-setup-${service.key}`)}`);
       return;
     }
-    const token =
-      typeof window !== "undefined" ? window.localStorage.getItem("token") : null;
-    if (!token) {
-      navigate("/login?redirect=/pricing");
-      return;
-    }
-    setSetupLoadingKey(service.key);
-    try {
-      const res = await api.post("/api/manager/website-design/checkout");
-      const url = res?.data?.checkout_url;
-      if (url && typeof window !== "undefined") {
-        window.location.href = url;
-        return;
-      }
-      throw new Error("Checkout URL missing.");
-    } catch (error) {
-      const status = error?.response?.status;
-      if (status === 401 || status === 403) {
-        navigate("/login?redirect=/pricing");
-        return;
-      }
-      setAddonError(
-        error?.displayMessage ||
-          error?.response?.data?.error ||
-          error?.message ||
-          "Unable to start checkout."
-      );
-    } finally {
-      setSetupLoadingKey("");
-    }
+    navigate("/upgrade?addon=website_design");
   }, [navigate]);
 
   React.useEffect(() => {
@@ -669,11 +638,6 @@ const PricingPage = () => {
           onSelect={handleSetupSelection}
           loadingKey={setupLoadingKey}
         />
-        {addonError && (
-          <Alert severity="error" sx={{ mt: 2 }}>
-            {addonError}
-          </Alert>
-        )}
         <Paper
           elevation={0}
           sx={{

@@ -12,6 +12,9 @@ jest.mock("./VisualSiteBuilder", () => ({ initialBuilderTabIndex }) => (
   <div>{initialBuilderTabIndex === 1 ? "Modern theme collection" : "Builder content"}</div>
 ));
 jest.mock("./InlineSiteEditor", () => () => <div>Editor content</div>);
+jest.mock("../../../components/website/WebsiteDesignReviewDialog", () => ({ open }) => (
+  open ? <div>Website design review</div> : null
+));
 
 describe("WebsiteSuite tool reopening", () => {
   beforeEach(() => {
@@ -81,5 +84,13 @@ describe("WebsiteSuite tool reopening", () => {
     expect(await screen.findByText("Modern theme collection")).toBeInTheDocument();
     expect(screen.queryByText("Template content")).not.toBeInTheDocument();
     expect(window.location.search).toContain("websiteTab=templates");
+  });
+
+  test("offers the shared website design review before opening a tool", async () => {
+    render(<WebsiteSuite />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Explore website design services" }));
+
+    expect(await screen.findByText("Website design review")).toBeInTheDocument();
   });
 });

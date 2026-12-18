@@ -54,7 +54,8 @@ export default function ManagerTicketsView() {
   const [description, setDescription] = useState("");
   const [descriptionError, setDescriptionError] = useState("");
   const [messageBody, setMessageBody] = useState("");
-  const [showWebsiteDesignSuccess, setShowWebsiteDesignSuccess] = useState(false);
+  const [websiteDesignConfirmation, setWebsiteDesignConfirmation] = useState("");
+  const [websiteDesignConfirmationRetry, setWebsiteDesignConfirmationRetry] = useState(0);
   const [supportNotice, setSupportNotice] = useState("");
   const location = useLocation();
   const theme = useTheme();
@@ -146,11 +147,40 @@ export default function ManagerTicketsView() {
   useEffect(() => {
     const params = new URLSearchParams(location.search || "");
     const isSuccess = params.get("wd") === "success";
-    setShowWebsiteDesignSuccess(isSuccess);
-    if (isSuccess) {
-      loadTickets();
+    const sessionId = String(params.get("session_id") || "").trim();
+    if (!isSuccess) {
+      setWebsiteDesignConfirmation("");
+      return undefined;
     }
-  }, [location.search]);
+
+    setWebsiteDesignConfirmation("We're confirming your payment and preparing your design request.");
+    if (!/^cs_[A-Za-z0-9_]{6,255}$/.test(sessionId)) return undefined;
+
+    let cancelled = false;
+    let timeoutId;
+    let attempt = 0;
+    const checkConfirmation = async () => {
+      attempt += 1;
+      try {
+        const { data } = await api.get("/api/manager/website-design/confirmation", { params: { session_id: sessionId } });
+        if (cancelled) return;
+        if (data?.status === "confirmed" && data?.ticket?.id) {
+          setWebsiteDesignConfirmation("Payment confirmed. Your Website Design request is ready.");
+          await loadTickets();
+          if (!cancelled) setSelectedId(data.ticket.id);
+          return;
+        }
+      } catch {
+        // The normal ticket list remains available while confirmation retries.
+      }
+      if (!cancelled && attempt < 6) timeoutId = window.setTimeout(checkConfirmation, 2000);
+    };
+    checkConfirmation();
+    return () => {
+      cancelled = true;
+      if (timeoutId) window.clearTimeout(timeoutId);
+    };
+  }, [location.search, websiteDesignConfirmationRetry]);
 
   useEffect(() => {
     if (selectedId) {
@@ -282,9 +312,9 @@ export default function ManagerTicketsView() {
           <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
             Create a ticket for website, booking, payroll, billing, or general help.
           </Typography>
-          {showWebsiteDesignSuccess && (
-            <Alert severity="success" sx={{ mt: 2 }}>
-              Payment received. Your Website Design ticket was created. Open it below.
+          {websiteDesignConfirmation && (
+            <Alert severity={websiteDesignConfirmation.startsWith("Payment confirmed") ? "success" : "info"} sx={{ mt: 2 }} action={!websiteDesignConfirmation.startsWith("Payment confirmed") ? <Button color="inherit" size="small" onClick={() => setWebsiteDesignConfirmationRetry((value) => value + 1)}>Check again</Button> : null}>
+              {websiteDesignConfirmation}
             </Alert>
           )}
           <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ mt: 2 }}>

@@ -312,7 +312,7 @@ const WEB_DESIGN_HOME_MODULES = [
             "1 revision round"
           ],
           "id": "setup-basic",
-          "price": "$500 USD",
+          "price": "$499 USD",
           "primaryCta": {
             "href": "/upgrade?addon=website_design",
             "label": "Buy Basic Setup"

@@ -117,7 +117,7 @@ export const WEBSITE_SETUP_SERVICES = {
     {
       key: "basic",
       name: "Basic Website Setup",
-      price: "$500 USD",
+      price: "$499 USD",
       priceNote: "One-time",
       bestFor: "Best for simple websites up to 5 pages.",
       description:

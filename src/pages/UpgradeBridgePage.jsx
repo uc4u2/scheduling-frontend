@@ -10,6 +10,7 @@ import {
   appendCampaignAttributionToParams,
   captureCampaignAttribution,
 } from "../analytics/campaignAttribution";
+import WebsiteDesignReviewDialog from "../components/website/WebsiteDesignReviewDialog";
 
 const VALID_PLANS = new Set(["starter", "pro", "business"]);
 const VALID_INTERVALS = new Set(["monthly", "annual", "yearly"]);
@@ -80,26 +81,7 @@ const UpgradeBridgePage = () => {
           });
           return;
         }
-        try {
-          const res = await api.post("/api/manager/website-design/checkout");
-          const url = res?.data?.checkout_url || res?.data?.url;
-          if (!url) throw new Error("Checkout URL missing.");
-          trackGAEvent("checkout_started", {
-            checkout_type: "website_design",
-          });
-          window.location.href = url;
-        } catch (error) {
-          if (!active) return;
-          setState({
-            loading: false,
-            error:
-              error?.displayMessage ||
-              error?.response?.data?.message ||
-              error?.response?.data?.error ||
-              error?.message ||
-              "Unable to start website setup checkout.",
-          });
-        }
+        setState({ loading: false, error: "" });
         return;
       }
 
@@ -174,6 +156,10 @@ const UpgradeBridgePage = () => {
         </Stack>
       </Box>
     );
+  }
+
+  if (addon === "website_design" && !state.error) {
+    return <WebsiteDesignReviewDialog open onClose={() => window.location.assign(fallbackByRole("manager"))} onCheckoutStarted={() => trackGAEvent("checkout_started", { checkout_type: "website_design" })} />;
   }
 
   return (

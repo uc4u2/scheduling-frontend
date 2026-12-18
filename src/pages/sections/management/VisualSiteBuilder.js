@@ -92,6 +92,7 @@ import WebsiteNavSettingsCard from "../../../components/website/WebsiteNavSettin
 import WebsiteBrandingCard from "../../../components/website/WebsiteBrandingCard";
 import { formatCompanyProfileAddress } from "../../../utils/footerDefaults";
 import WebsiteContactFormEditor from "../../../components/website/WebsiteContactFormEditor";
+import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesignReviewDialog";
 import NavStyleHydrator from "../../../components/website/NavStyleHydrator";
 
 /** Floating + Inline inspectors and schema registry */
@@ -5489,6 +5490,7 @@ async function applyStyleToAllPagesNow(overrideStyle = null) {
 
   // NEW — Help drawer state and jump helpers  (keep this below your new block)
   const [helpOpen, setHelpOpen] = useState(false);
+  const [websiteDesignReviewOpen, setWebsiteDesignReviewOpen] = useState(false);
   const jumpToById = (id) => {
     if (id === "builder-page-settings") {
       setPageSettingsOpen(true);
@@ -8054,6 +8056,9 @@ const autoProvisionIfEmpty = useCallback(
             onClick={() => setBuilderTabIndex(1)}
           >
             {isNextJsContentMode ? "Change Modern Theme" : "Explore Modern Themes"}
+          </Button>
+          <Button size="small" variant="text" onClick={() => setWebsiteDesignReviewOpen(true)}>
+            Hire a Schedulaa designer
           </Button>
           <IconButton size="small" onClick={openToolsMenu}>
             <MoreVertIcon fontSize="small" />
@@ -14102,6 +14107,7 @@ if (authError) {
         onJumpToNavSettings={handleJumpToNav}
         onJumpToAssets={handleJumpToAssets}
       />
+      <WebsiteDesignReviewDialog open={websiteDesignReviewOpen} onClose={() => setWebsiteDesignReviewOpen(false)} />
 
       <Dialog
         open={articleDeleteDialog.open}

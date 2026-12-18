@@ -1,11 +1,11 @@
+import { getAuthRedirectTarget } from "./authRedirect";
+
 jest.mock("./api", () => ({
   __esModule: true,
   default: {
     get: jest.fn(),
   },
 }));
-
-import { getAuthRedirectTarget } from "./authRedirect";
 
 describe("getAuthRedirectTarget", () => {
   beforeEach(() => {
@@ -29,5 +29,14 @@ describe("getAuthRedirectTarget", () => {
         searchParams: new URLSearchParams("site=tenant-b"),
       })
     ).toBe("/dashboard?site=tenant-b");
+  });
+
+  test("preserves a website-design purchase intent until the manager can review it", () => {
+    expect(
+      getAuthRedirectTarget({
+        user: { role: "manager" },
+        searchParams: new URLSearchParams("addon=website_design"),
+      })
+    ).toBe("/upgrade?addon=website_design");
   });
 });
