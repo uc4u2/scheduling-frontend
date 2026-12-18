@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "../../utils/api";
 import useCompanyId from "../../hooks/useCompanyId";
+export { isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel } from "./websiteDesignOfferState";
 
 const OFFER_CHANGED_EVENT = "schedulaa:website-design-offer-changed";
 
@@ -28,14 +29,21 @@ export default function useWebsiteDesignOffer({ enabled = true } = {}) {
     } finally {
       setLoading(false);
     }
-  }, [companyId, enabled]);
+  }, [enabled]);
 
   useEffect(() => {
+    // Never render a prior active company's price while the authenticated
+    // company context is changing and the next tenant-scoped read is pending.
+    setData(null);
+    if (!enabled) {
+      setLoading(false);
+      return undefined;
+    }
     refresh();
     if (typeof window === "undefined") return undefined;
     window.addEventListener(OFFER_CHANGED_EVENT, refresh);
     return () => window.removeEventListener(OFFER_CHANGED_EVENT, refresh);
-  }, [refresh]);
+  }, [companyId, enabled, refresh]);
 
   const save = useCallback(async ({ promotionCode, designInterest } = {}) => {
     const response = await api.post("/api/manager/website-design/offer", {

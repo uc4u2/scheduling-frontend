@@ -94,6 +94,7 @@ import { formatCompanyProfileAddress } from "../../../utils/footerDefaults";
 import WebsiteContactFormEditor from "../../../components/website/WebsiteContactFormEditor";
 import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesignReviewDialog";
 import useWebsiteDesignOffer from "../../../components/website/useWebsiteDesignOffer";
+import { isWebsiteDesignOfferActive } from "../../../components/website/websiteDesignOfferState";
 import NavStyleHydrator from "../../../components/website/NavStyleHydrator";
 
 /** Floating + Inline inspectors and schema registry */
@@ -3250,6 +3251,7 @@ function PageStyleCard({
 
 export default function VisualSiteBuilder({ companyId: companyIdProp, initialBuilderTabIndex }) {
   const { offer: websiteDesignOffer } = useWebsiteDesignOffer();
+  const activeWebsiteDesignOffer = isWebsiteDesignOfferActive(websiteDesignOffer) ? websiteDesignOffer : null;
   // prefer explicit prop if parent passed one
   const { t } = useTranslation();
   const location = useLocation();                 // ✅ use the hook, not window.location
@@ -8060,7 +8062,7 @@ const autoProvisionIfEmpty = useCallback(
             {isNextJsContentMode ? "Change Modern Theme" : "Explore Modern Themes"}
           </Button>
           <Button size="small" variant="text" onClick={() => setWebsiteDesignReviewOpen(true)}>
-            {websiteDesignOffer?.status === "active" ? `Hire a Schedulaa designer · Save ${new Intl.NumberFormat(undefined, { style: "currency", currency: (websiteDesignOffer.currency || "usd").toUpperCase() }).format((websiteDesignOffer.discount_amount || 0) / 100)}` : "Hire a Schedulaa designer"}
+            {activeWebsiteDesignOffer ? `Hire a Schedulaa designer · Save ${new Intl.NumberFormat(undefined, { style: "currency", currency: (activeWebsiteDesignOffer.currency || "usd").toUpperCase() }).format((activeWebsiteDesignOffer.discount_amount || 0) / 100)}` : "Hire a Schedulaa designer"}
           </Button>
           <IconButton size="small" onClick={openToolsMenu}>
             <MoreVertIcon fontSize="small" />

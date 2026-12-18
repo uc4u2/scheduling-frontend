@@ -31,9 +31,11 @@ const TimezoneSelect = ({
   };
 
   return (
-    <Stack spacing={1}>
+    <Stack spacing={1} sx={fullWidth ? { width: "100%" } : undefined}>
       <Autocomplete
         id={inputId}
+        fullWidth={fullWidth}
+        sx={fullWidth ? { width: "100%" } : undefined}
         freeSolo
         options={options}
         value={normalizeTimezoneValue(value || "")}

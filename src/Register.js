@@ -6,11 +6,11 @@ import {
   TextField,
   Box,
   Stack,
-  Tooltip,
   FormControlLabel,
   Checkbox,
   Link as MuiLink,
   CircularProgress,
+  Chip,
   Accordion,
   AccordionSummary,
   AccordionDetails,
@@ -18,6 +18,7 @@ import {
   useTheme,
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 import PasswordField from "./PasswordField";
 import api from "./utils/api";
@@ -27,6 +28,7 @@ import AuthCardShell, { authButtonSx, authInputSx } from "./components/auth/Auth
 import { getSessionUser, getAuthRedirectTarget } from "./utils/authRedirect";
 import { buildMarketingLegalUrl, buildMarketingUrl } from "./config/origins";
 import { getUserTimezone, formatTimezoneLabel } from "./utils/timezone";
+import { WEBSITE_SETUP_SERVICES } from "./landing/data/pricingCatalog";
 import { trackGAEvent, trackGAEventOnce } from "./analytics/ga";
 import {
   firstRegistrationErrorField,
@@ -56,6 +58,12 @@ const USER_AGREEMENT_URL = buildMarketingLegalUrl("/user-agreement");
 const TERMS_URL = buildMarketingLegalUrl("/terms");
 const PRIVACY_URL = buildMarketingLegalUrl("/privacy");
 const DATA_PROCESSING_URL = buildMarketingLegalUrl("/data-processing");
+const BASIC_WEBSITE_SETUP = WEBSITE_SETUP_SERVICES.items.find(({ key }) => key === "basic");
+
+const formatOfferMoney = (amount, currency = "usd") => new Intl.NumberFormat(undefined, {
+  style: "currency",
+  currency: String(currency || "usd").toUpperCase(),
+}).format((amount || 0) / 100);
 
 const Register = ({ slugOverride = "" }) => {
   const [firstName, setFirstName] = useState("");
@@ -89,6 +97,8 @@ const Register = ({ slugOverride = "" }) => {
   const [websiteDesignPromoError, setWebsiteDesignPromoError] = useState("");
   const [websiteDesignPromoBusy, setWebsiteDesignPromoBusy] = useState(false);
   const [websiteDesignInterest, setWebsiteDesignInterest] = useState(false);
+  const [websiteDesignExpanded, setWebsiteDesignExpanded] = useState(false);
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState("");
 
   const navigate = useNavigate();
@@ -108,6 +118,7 @@ const Register = ({ slugOverride = "" }) => {
   const passwordChecklist = useMemo(() => passwordRequirements(password), [password]);
 
   const passwordsMatch = password && password === confirmPassword;
+  const showPasswordRequirements = passwordFocused || Boolean(password) || Boolean(fieldErrors.password);
   const isBusinessOwner = getRoleMeta(role).apiValue === "manager";
   const agreementDocumentUrl = (key, fallback) =>
     agreement?.documents?.find((document) => document.key === key)?.url || fallback;
@@ -333,11 +344,10 @@ const Register = ({ slugOverride = "" }) => {
   if (authChecking) {
     return (
       <AuthCardShell
-        eyebrow="Workspace onboarding"
-        title="Create your account"
+        layout="single"
+        eyebrow="Schedulaa"
+        title="Create your free account"
         subtitle="Checking your session..."
-        heroTitle="Launch a polished booking and operations experience from day one."
-        heroSubtitle="Create a secure account for client access, staffing, scheduling, and growth inside one platform."
       >
         <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="center">
           <CircularProgress size={22} />
@@ -351,31 +361,12 @@ const Register = ({ slugOverride = "" }) => {
 
   return (
     <AuthCardShell
-      eyebrow="Tenant-aware registration"
-      title="Create your account"
-      subtitle={
-        isMobile
-          ? ""
-          : "Set up your Schedulaa workspace and launch scheduling, payroll, and booking from one panel."
-      }
-      heroTitle={isMobile ? "" : "Build a business workspace clients actually trust."}
-      heroSubtitle={
-        isMobile
-          ? ""
-          : "From premium booking flows to operational control, Schedulaa keeps the customer experience and the back office connected."
-      }
+      layout="single"
+      contentMaxWidth={720}
+      eyebrow="Schedulaa"
+      title="Create your free account"
+      subtitle="Build your website and manage your business in one place."
     >
-      {!isMobile ? (
-        <Tooltip
-          title="Enterprise-grade scheduling & payroll, made simple. Whether you're a business owner, team member, or customer, choose your role below and get started."
-          placement="right"
-        >
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2, cursor: "help" }}>
-            Start with business owner for full billing and operations access.
-          </Typography>
-        </Tooltip>
-      ) : null}
-
           {error && (
             <Alert severity="error" sx={{ mb: 2 }}>
               {error}
@@ -402,17 +393,7 @@ const Register = ({ slugOverride = "" }) => {
             }
             noValidate
           >
-            <Stack spacing={isMobile ? 1.8 : 2.5}>
-              <Typography
-                variant="overline"
-                sx={{
-                  color: "text.secondary",
-                  letterSpacing: 1.2,
-                  fontSize: isMobile ? "0.68rem" : undefined,
-                }}
-              >
-                Workspace details
-              </Typography>
+            <Stack spacing={isMobile ? 1.8 : 2.15}>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={isMobile ? 1.8 : 2.5}>
                 <TextField
                   id="register-first_name"
@@ -447,9 +428,6 @@ const Register = ({ slugOverride = "" }) => {
                   helperText={fieldErrors.last_name}
                 />
               </Stack>
-              <Typography variant="caption" color="text.secondary" sx={{ mt: isMobile ? -0.8 : -1.25, px: 0.25 }}>
-                This creates the first owner account for the workspace. Practice details can be completed after signup.
-              </Typography>
               {isBusinessOwner ? (
                 <Stack spacing={isMobile ? 1.4 : 1.8}>
                   <TextField
@@ -505,7 +483,7 @@ const Register = ({ slugOverride = "" }) => {
                     }
                     label={
                       <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.55 }}>
-                        Publish my free starter website immediately after registration.
+                        <strong>Publish my free starter website immediately</strong>
                         <br />
                         Your website will be publicly accessible at <strong>{slugPublicUrl || companySlug || "your-business"}</strong>. You can edit or unpublish it anytime from your dashboard.
                       </Typography>
@@ -514,62 +492,85 @@ const Register = ({ slugOverride = "" }) => {
                   />
                 </Stack>
               ) : null}
-              <TextField
-                id="register-email"
-                label="Email"
-                fullWidth
-                sx={authInputSx}
-                type="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  clearFieldError("email");
-                }}
-                inputProps={{ inputMode: "email", autoCapitalize: "none" }}
-                autoComplete="email"
-                required
-                error={Boolean(fieldErrors.email)}
-                helperText={fieldErrors.email}
-              />
-              <TextField
-                id="register-phone"
-                label="Phone"
-                fullWidth
-                sx={authInputSx}
-                type="tel"
-                value={phone}
-                onChange={(e) => {
-                  setPhone(e.target.value);
-                  clearFieldError("phone");
-                }}
-                inputProps={{ inputMode: "tel" }}
-                autoComplete="tel"
-                required
-                error={Boolean(fieldErrors.phone)}
-                helperText={fieldErrors.phone || "Use a number you can access, for example +1 416 555 0123."}
-              />
-              <PasswordField
-                id="register-password"
-                label="Password"
-                fullWidth
-                sx={authInputSx}
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  clearFieldError("password");
-                }}
-                InputLabelProps={{
-                  shrink: true,
-                  sx: {
-                    transform: "translate(14px, -12px) scale(0.75)",
-                  },
-                }}
-                autoComplete="new-password"
-                error={Boolean(fieldErrors.password)}
-                helperText={fieldErrors.password}
-                required
-              />
-              <Box sx={{ mt: isMobile ? -1.1 : -1.4, px: 0.5 }} aria-live="polite">
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={isMobile ? 1.8 : 2.5}>
+                <TextField
+                  id="register-email"
+                  label="Email"
+                  fullWidth
+                  sx={authInputSx}
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearFieldError("email");
+                  }}
+                  inputProps={{ inputMode: "email", autoCapitalize: "none" }}
+                  autoComplete="email"
+                  required
+                  error={Boolean(fieldErrors.email)}
+                  helperText={fieldErrors.email}
+                />
+                <TextField
+                  id="register-phone"
+                  label="Phone"
+                  fullWidth
+                  sx={authInputSx}
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    clearFieldError("phone");
+                  }}
+                  inputProps={{ inputMode: "tel" }}
+                  autoComplete="tel"
+                  required
+                  error={Boolean(fieldErrors.phone)}
+                  helperText={fieldErrors.phone || "For example: +1 416 555 0123"}
+                />
+              </Stack>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={isMobile ? 1.8 : 2.5}>
+                <PasswordField
+                  id="register-password"
+                  label="Password"
+                  fullWidth
+                  sx={authInputSx}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    clearFieldError("password");
+                  }}
+                  onFocus={() => setPasswordFocused(true)}
+                  onBlur={() => setPasswordFocused(false)}
+                  InputLabelProps={{
+                    shrink: true,
+                    sx: { transform: "translate(14px, -12px) scale(0.75)" },
+                  }}
+                  autoComplete="new-password"
+                  error={Boolean(fieldErrors.password)}
+                  helperText={fieldErrors.password}
+                  required
+                />
+                <PasswordField
+                  id="register-password_confirm"
+                  label="Confirm Password"
+                  fullWidth
+                  sx={authInputSx}
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    clearFieldError("password_confirm");
+                  }}
+                  InputLabelProps={{
+                    shrink: true,
+                    sx: { transform: "translate(14px, -12px) scale(0.75)" },
+                  }}
+                  autoComplete="new-password"
+                  error={Boolean(fieldErrors.password_confirm) || (Boolean(confirmPassword) && !passwordsMatch)}
+                  helperText={fieldErrors.password_confirm || (confirmPassword && !passwordsMatch ? "Passwords do not match." : "")}
+                  required
+                />
+              </Stack>
+              {showPasswordRequirements ? <Box sx={{ mt: isMobile ? -1.1 : -1.4, px: 0.5 }} aria-live="polite">
                 <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.35 }}>
                   Your password needs:
                 </Typography>
@@ -584,45 +585,11 @@ const Register = ({ slugOverride = "" }) => {
                     </Typography>
                   ))}
                 </Stack>
-              </Box>
+              </Box> : null}
 
-              <PasswordField
-                id="register-password_confirm"
-                label="Confirm Password"
-                fullWidth
-                sx={authInputSx}
-                value={confirmPassword}
-                onChange={(e) => {
-                  setConfirmPassword(e.target.value);
-                  clearFieldError("password_confirm");
-                }}
-                InputLabelProps={{
-                  shrink: true,
-                  sx: {
-                    transform: "translate(14px, -12px) scale(0.75)",
-                  },
-                }}
-                autoComplete="new-password"
-                error={Boolean(fieldErrors.password_confirm) || (Boolean(confirmPassword) && !passwordsMatch)}
-                helperText={
-                  fieldErrors.password_confirm || (confirmPassword && !passwordsMatch ? "Passwords do not match." : "")
-                }
-                required
-              />
-
-              <Typography
-                variant="overline"
-                sx={{
-                  color: "text.secondary",
-                  letterSpacing: 1.2,
-                  fontSize: isMobile ? "0.68rem" : undefined,
-                }}
-              >
-                Preferences
-              </Typography>
-
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={isMobile ? 1.8 : 2.5} alignItems="flex-start">
               {role === "customer" ? (
-                <Stack spacing={isMobile ? 0.75 : 1}>
+                <Stack spacing={isMobile ? 0.75 : 1} sx={{ width: "100%" }}>
                   {!isMobile ? (
                     <Alert severity="info">
                       Timezone detected automatically: <strong>{formatTimezoneLabel(timezone) || timezone || "UTC"}</strong>
@@ -668,53 +635,58 @@ const Register = ({ slugOverride = "" }) => {
                 />
               )}
 
-              <RoleSelect
-                label="Role"
-                value={role}
-                onChange={setRole}
-                options={ROLE_OPTIONS}
-                textFieldSx={authInputSx}
-                required
-                helperText={
-                  isMobile
-                    ? ""
-                    : "Select your account type to ensure the right dashboard experience."
-                }
-              />
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                sx={{ mt: isMobile ? -0.5 : -1, fontSize: isMobile ? "0.74rem" : undefined }}
-              >
-                Employees are invited by their manager.
-              </Typography>
+              <Stack spacing={0.5} sx={{ width: "100%" }}>
+                <RoleSelect
+                  label="Role"
+                  value={role}
+                  onChange={setRole}
+                  options={ROLE_OPTIONS}
+                  textFieldSx={authInputSx}
+                  required
+                  helperText={isMobile ? "" : "Choose Business Owner to create and manage a business account."}
+                />
+                <Typography variant="caption" color="text.secondary" sx={{ px: 0.25, fontSize: isMobile ? "0.74rem" : undefined }}>
+                  Employees are invited by their manager.
+                </Typography>
+              </Stack>
+              </Stack>
 
-              {isBusinessOwner ? <Accordion disableGutters elevation={0} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1, "&:before": { display: "none" } }}>
-                <AccordionSummary expandIcon={<ExpandMoreIcon />}><Box><Typography fontWeight={700}>Professional Website Design &amp; Promo Code</Typography><Typography variant="body2" color="text.secondary">Have a promo code or need help building your website?</Typography></Box></AccordionSummary>
-                <AccordionDetails><Stack spacing={1.5}>
-                  <Typography variant="body2" color="text.secondary">Your starter website is free. Our team can professionally customize an existing Schedulaa template for your business, with up to five pages.</Typography>
-                  <Typography variant="subtitle2">Basic Website Setup — US$499</Typography>
-                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-                    <TextField label="Promo code" value={websiteDesignPromoCode} onChange={(event) => { setWebsiteDesignPromoCode(event.target.value); setWebsiteDesignPromoClaim(""); setWebsiteDesignPromoOffer(null); }} fullWidth size="small" />
-                    <Button variant="outlined" onClick={applyWebsiteDesignPromo} disabled={!websiteDesignPromoCode.trim() || websiteDesignPromoBusy}>{websiteDesignPromoBusy ? "Checking…" : "Apply"}</Button>
-                  </Stack>
-                  {websiteDesignPromoOffer ? <Alert severity="success">Regular price: {new Intl.NumberFormat(undefined, { style: "currency", currency: (websiteDesignPromoOffer.currency || "usd").toUpperCase() }).format(websiteDesignPromoOffer.original_amount / 100)}. Discount: {new Intl.NumberFormat(undefined, { style: "currency", currency: (websiteDesignPromoOffer.currency || "usd").toUpperCase() }).format(websiteDesignPromoOffer.discount_amount / 100)}. Final pre-tax price: <strong>{new Intl.NumberFormat(undefined, { style: "currency", currency: (websiteDesignPromoOffer.currency || "usd").toUpperCase() }).format(websiteDesignPromoOffer.final_amount / 100)}</strong>{websiteDesignPromoOffer.stripe_expires_at ? ` • Expires ${new Date(websiteDesignPromoOffer.stripe_expires_at).toLocaleString()}` : ""}. It will be saved after successful registration.</Alert> : null}
-                  {websiteDesignPromoError ? <Alert severity="info">{websiteDesignPromoError}</Alert> : null}
-                  <FormControlLabel control={<Checkbox checked={websiteDesignInterest} onChange={(event) => setWebsiteDesignInterest(event.target.checked)} />} label="I’m interested in professional Website Design setup." />
-                  <Typography variant="caption" color="text.secondary">No payment or commitment required today. Service details are available after registration.</Typography>
-                </Stack></AccordionDetails>
-              </Accordion> : null}
-
-              <Typography
-                variant="overline"
+              {isBusinessOwner ? <Accordion
+                disableGutters
+                elevation={0}
+                expanded={websiteDesignExpanded}
+                onChange={(_, expanded) => setWebsiteDesignExpanded(expanded)}
                 sx={{
-                  color: "text.secondary",
-                  letterSpacing: 1.2,
-                  fontSize: isMobile ? "0.68rem" : undefined,
+                  border: "1px solid rgba(249,115,22,0.26)",
+                  borderRadius: 2,
+                  overflow: "hidden",
+                  bgcolor: "rgba(249,115,22,0.045)",
+                  "&:before": { display: "none" },
                 }}
               >
-                Compliance
-              </Typography>
+                <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls="website-design-promo-content" id="website-design-promo-header">
+                  <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0, flex: 1, pr: 1 }}>
+                    <LocalOfferOutlinedIcon sx={{ color: "#f97316" }} />
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography fontWeight={800}>Professional website design &amp; promo code</Typography>
+                      <Typography variant="body2" color="text.secondary">Have a promo code or need help building your website?</Typography>
+                    </Box>
+                    {!websiteDesignExpanded && websiteDesignPromoOffer ? <Chip size="small" color="success" label={`Save ${formatOfferMoney(websiteDesignPromoOffer.discount_amount, websiteDesignPromoOffer.currency)}`} /> : null}
+                  </Stack>
+                </AccordionSummary>
+                <AccordionDetails id="website-design-promo-content"><Stack spacing={1.5}>
+                  <Typography variant="body2" color="text.secondary">Your starter website is free. Our team can customize an existing Schedulaa template for your business, with up to five pages.</Typography>
+                  <Typography variant="subtitle2">{BASIC_WEBSITE_SETUP?.name || "Basic Website Setup"} — {BASIC_WEBSITE_SETUP?.price || "US$499"}</Typography>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                    <TextField label="Promo code" value={websiteDesignPromoCode} onChange={(event) => { setWebsiteDesignPromoCode(event.target.value); setWebsiteDesignPromoClaim(""); setWebsiteDesignPromoOffer(null); setWebsiteDesignPromoError(""); }} fullWidth size="small" inputProps={{ autoCapitalize: "characters" }} />
+                    <Button variant="outlined" onClick={applyWebsiteDesignPromo} disabled={!websiteDesignPromoCode.trim() || websiteDesignPromoBusy}>{websiteDesignPromoBusy ? "Checking…" : "Apply"}</Button>
+                  </Stack>
+                  {websiteDesignPromoOffer ? <Alert severity="success">Regular price: {formatOfferMoney(websiteDesignPromoOffer.original_amount, websiteDesignPromoOffer.currency)}. Discount: {formatOfferMoney(websiteDesignPromoOffer.discount_amount, websiteDesignPromoOffer.currency)}. Final pre-tax price: <strong>{formatOfferMoney(websiteDesignPromoOffer.final_amount, websiteDesignPromoOffer.currency)}</strong>{websiteDesignPromoOffer.stripe_expires_at ? ` • Expires ${new Date(websiteDesignPromoOffer.stripe_expires_at).toLocaleString()}` : ""}. It will be saved after successful registration.</Alert> : null}
+                  {websiteDesignPromoError ? <Alert severity="info">{websiteDesignPromoError}</Alert> : null}
+                  <FormControlLabel control={<Checkbox checked={websiteDesignInterest} onChange={(event) => setWebsiteDesignInterest(event.target.checked)} />} label="I’m interested in professional Website Design setup." />
+                  <Typography variant="caption" color="text.secondary">Domain registration is not included. Domain connection assistance is included only when an eligible offer says so. Registration is free and no payment is required today. <MuiLink href={buildMarketingUrl("/en/pricing")} target="_blank" rel="noopener">View service details</MuiLink>.</Typography>
+                </Stack></AccordionDetails>
+              </Accordion> : null}
               <FormControlLabel
                 control={
                   <Checkbox

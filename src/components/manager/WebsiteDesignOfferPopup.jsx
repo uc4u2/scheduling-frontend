@@ -16,6 +16,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import WebsiteDesignReviewDialog from "../website/WebsiteDesignReviewDialog";
+import { isWebsiteDesignOfferActive } from "../website/websiteDesignOfferState";
 
 const REMIND_LATER_MS = 3 * 24 * 60 * 60 * 1000;
 
@@ -47,15 +48,6 @@ function hasRealExpiry(offer) {
   return Boolean(offer?.stripe_expires_at && new Date(offer.stripe_expires_at).getTime() > Date.now());
 }
 
-function isEligibleActiveOffer(offer) {
-  if (offer?.status !== "active") return false;
-  const actualExpiry = offer.stripe_expires_at && new Date(offer.stripe_expires_at).getTime();
-  const savedUntil = offer.saved_until && new Date(offer.saved_until).getTime();
-  if (actualExpiry && actualExpiry <= Date.now()) return false;
-  if (!actualExpiry && savedUntil && savedUntil <= Date.now()) return false;
-  return true;
-}
-
 function expiryLabel(value) {
   const remaining = new Date(value).getTime() - Date.now();
   if (!Number.isFinite(remaining) || remaining <= 0) return "Expired";
@@ -76,7 +68,7 @@ export default function WebsiteDesignOfferPopup({
   const [reviewOpen, setReviewOpen] = useState(false);
   const companyId = currentUserInfo?.company?.id;
   const managerId = currentUserInfo?.id;
-  const activeOffer = isEligibleActiveOffer(offer) ? offer : null;
+  const activeOffer = isWebsiteDesignOfferActive(offer) ? offer : null;
   const welcomeEligible = Boolean(
     currentUserInfo?.is_primary && currentUserInfo?.website_setup_welcome_eligible_at
   );

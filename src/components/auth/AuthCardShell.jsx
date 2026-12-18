@@ -84,11 +84,14 @@ export default function AuthCardShell({
   subtitle,
   eyebrow = "Schedulaa",
   children,
+  layout = "split",
+  contentMaxWidth = 470,
   heroImage = "/images/auth/chatgpt-auth-reference.png",
   heroTitle = "Unified booking, staffing, payroll, and client access.",
   heroSubtitle = "Built for teams that need premium scheduling without losing operational control.",
   heroCards = defaultHeroCards,
 }) {
+  const isSingleColumn = layout === "single";
   const hasMobileHeroCopy = Boolean(heroTitle || heroSubtitle);
   const inheritedTheme = useTheme();
   const authTheme = React.useMemo(
@@ -119,10 +122,10 @@ export default function AuthCardShell({
             "radial-gradient(circle at 12% 18%, rgba(249,115,22,0.12), transparent 34%), radial-gradient(circle at 88% 14%, rgba(251,191,36,0.12), transparent 28%), linear-gradient(180deg, #f8fafc 0%, #f7f5f2 46%, #eef2f7 100%)",
         }}
       >
-        <Container maxWidth="lg" sx={{ px: { xs: 0, sm: 1 } }}>
+        <Container maxWidth={isSingleColumn ? "md" : "lg"} sx={{ px: { xs: 0, sm: 1 } }}>
         <Box
           sx={{
-            display: "grid",
+            display: isSingleColumn ? "block" : "grid",
             gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 0.92fr) minmax(360px, 1.08fr)" },
             gap: { xs: 0, lg: 0 },
             alignItems: "stretch",
@@ -137,9 +140,9 @@ export default function AuthCardShell({
           <Paper
             elevation={0}
             sx={(theme) => ({
-              p: { xs: 3, sm: 4, lg: 5.25 },
-              borderRadius: 0,
-              minHeight: { xs: "auto", lg: 760 },
+              p: { xs: 3, sm: 4, lg: isSingleColumn ? 4.5 : 5.25 },
+              borderRadius: isSingleColumn ? { xs: 4, lg: 5 } : 0,
+              minHeight: { xs: "auto", lg: isSingleColumn ? "auto" : 760 },
               display: "flex",
               flexDirection: "column",
               justifyContent: "center",
@@ -147,7 +150,7 @@ export default function AuthCardShell({
                 theme.palette.mode === "dark"
                   ? "linear-gradient(180deg, rgba(17,24,39,0.96), rgba(15,23,42,0.92))"
                   : "linear-gradient(180deg, rgba(255,255,255,0.97), rgba(247,250,252,0.95))",
-              borderRight: { xs: "none", lg: `1px solid ${alpha(theme.palette.common.white, 0.44)}` },
+              borderRight: isSingleColumn ? "none" : { xs: "none", lg: `1px solid ${alpha(theme.palette.common.white, 0.44)}` },
             })}
           >
             <Stack spacing={3}>
@@ -180,7 +183,7 @@ export default function AuthCardShell({
                 </Avatar>
               </Stack>
 
-              <Box
+              {!isSingleColumn ? <Box
                 sx={{
                   display: { xs: "block", lg: "none" },
                   position: "relative",
@@ -230,7 +233,7 @@ export default function AuthCardShell({
                     </Box>
                   ) : null}
                 </Box>
-              </Box>
+              </Box> : null}
 
               <Box>
                 <Typography
@@ -257,11 +260,11 @@ export default function AuthCardShell({
                 ) : null}
               </Box>
 
-              <Box sx={{ maxWidth: 470 }}>{children}</Box>
+              <Box sx={{ maxWidth: contentMaxWidth }}>{children}</Box>
             </Stack>
           </Paper>
 
-          <Box
+          {!isSingleColumn ? <Box
             sx={{
               display: { xs: "none", lg: "block" },
               position: "relative",
@@ -377,7 +380,7 @@ export default function AuthCardShell({
                 </Typography>
               </Box>
             </Box>
-          </Box>
+          </Box> : null}
         </Box>
         </Container>
       </Box>

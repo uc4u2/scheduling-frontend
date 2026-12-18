@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Box, Button, Card, CardActions, CardContent, Chip, Divider, Link, Stack, TextField, Typography } from "@mui/material";
 import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesignReviewDialog";
 import useWebsiteDesignOffer from "../../../components/website/useWebsiteDesignOffer";
+import { isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel } from "../../../components/website/websiteDesignOfferState";
 
 const money = (amount, currency = "usd") => amount == null ? "—" : new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(amount / 100);
 
@@ -21,12 +22,12 @@ export default function WebsiteDesignOffersPage() {
   const [message, setMessage] = useState("");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const expiration = useMemo(() => offer?.stripe_expires_at || offer?.saved_until || null, [offer]);
+  const offerWindow = useMemo(() => websiteDesignOfferWindowLabel(offer), [offer]);
   useEffect(() => {
-    if (!offer?.stripe_expires_at) return undefined;
+    if (!offerWindow?.value) return undefined;
     const interval = window.setInterval(() => setNow(Date.now()), 60000);
     return () => window.clearInterval(interval);
-  }, [offer?.stripe_expires_at]);
+  }, [offerWindow?.value]);
   const apply = async () => {
     setBusy(true); setMessage("");
     try { await save({ promotionCode: code.trim() }); setCode(""); }
@@ -35,7 +36,8 @@ export default function WebsiteDesignOffersPage() {
   };
   const clear = async () => { setBusy(true); setMessage(""); try { await remove(); } finally { setBusy(false); } };
   const currency = offer?.currency || websitePackage?.currency || "usd";
-  const active = offer?.status === "active";
+  const active = isWebsiteDesignOfferActive(offer, now);
+  const savedOfferElapsed = Boolean(offer?.status === "active" && !active);
   return <Box sx={{ maxWidth: 900, mx: "auto", p: { xs: 2, md: 3 } }}>
     <Typography variant="h4" fontWeight={800}>Offers</Typography>
     <Typography color="text.secondary" sx={{ mt: 0.5, mb: 3 }}>Save a professional Website Design offer for your business. There is no payment commitment until secure checkout.</Typography>
@@ -43,14 +45,15 @@ export default function WebsiteDesignOffersPage() {
       <CardContent><Stack spacing={2}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} justifyContent="space-between">
           <Typography variant="h6" fontWeight={800}>{websitePackage?.name || "Basic Website Setup"}</Typography>
-          <Chip label={offer?.status || "Available"} color={active ? "success" : "default"} />
+          <Chip label={active ? "active" : savedOfferElapsed ? "saved period ended" : offer?.status || "Available"} color={active ? "success" : "default"} />
         </Stack>
         <Typography variant="h5" fontWeight={800}>{money(offer?.original_amount ?? websitePackage?.original_amount ?? 49900, currency)}</Typography>
         {active ? <Alert severity="success">Code <strong>{offer.promotion_code}</strong> saves {money(offer.discount_amount, currency)}. Your pre-tax setup price is <strong>{money(offer.final_amount, currency)}</strong>.</Alert> : null}
         {offer?.status === "expired" ? <Alert severity="warning">This saved promotion has expired. You can apply another code at any time.</Alert> : null}
+        {savedOfferElapsed ? <Alert severity="warning">The 30-day saved-offer period ended. This does not mean Stripe has expired the code; apply it again to check current eligibility.</Alert> : null}
         {offer?.status === "unavailable" ? <Alert severity="warning">This saved promotion is no longer available. Review or replace it before checkout.</Alert> : null}
         {offer?.status === "redeemed" ? <Alert severity="success">This Website Design offer has been purchased. Your request is available in Support Tickets.</Alert> : null}
-        {expiration ? <Typography variant="body2" color="text.secondary">{offer?.stripe_expires_at ? "Offer expires" : "Saved until"}: {new Date(expiration).toLocaleString()}{offer?.stripe_expires_at ? ` · ${remainingTime(expiration, now)}` : ""}</Typography> : null}
+        {offerWindow ? <Typography variant="body2" color="text.secondary">{offerWindow.label}: {new Date(offerWindow.value).toLocaleString()}{offerWindow.isStripeExpiry ? ` · ${remainingTime(offerWindow.value, now)}` : ""}</Typography> : null}
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
           <TextField label="Promo code" value={code} onChange={(event) => setCode(event.target.value)} fullWidth disabled={busy} />
           <Button variant="outlined" onClick={apply} disabled={busy || !code.trim()}>{busy ? "Applying…" : active ? "Change" : "Apply"}</Button>

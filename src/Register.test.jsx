@@ -64,7 +64,7 @@ describe("Register", () => {
     });
 
     renderRegister();
-    await screen.findByText("Start with business owner for full billing and operations access.");
+    await screen.findByRole("heading", { name: "Create your free account" });
 
     fireEvent.change(screen.getByLabelText(/First Name/), { target: { value: "Avery" } });
     fireEvent.change(screen.getByLabelText(/Last Name/), { target: { value: "Taylor" } });
@@ -88,7 +88,7 @@ describe("Register", () => {
   it("sends the server-provided agreement version and keeps publication opt-in off by default", async () => {
     api.post.mockResolvedValue({ data: { message: "Manager account created successfully" } });
     renderRegister();
-    await screen.findByText("Start with business owner for full billing and operations access.");
+    await screen.findByRole("heading", { name: "Create your free account" });
     fireEvent.change(screen.getByLabelText(/First Name/), { target: { value: "Avery" } });
     fireEvent.change(screen.getByLabelText(/Last Name/), { target: { value: "Taylor" } });
     fireEvent.change(screen.getByLabelText(/Business name/), { target: { value: "Avery Studio" } });
@@ -109,5 +109,32 @@ describe("Register", () => {
       marketing_consent: false,
       business_name: "Avery Studio",
     }));
+  });
+
+  it("keeps the optional Website Design promotion section collapsed until the owner opens it", async () => {
+    api.post.mockResolvedValue({
+      data: {
+        claim: "signed-registration-claim",
+        offer: {
+          original_amount: 49900,
+          discount_amount: 20000,
+          final_amount: 29900,
+          currency: "usd",
+        },
+      },
+    });
+    renderRegister();
+    await screen.findByRole("heading", { name: "Create your free account" });
+
+    const accordion = screen.getByRole("button", { name: /Professional website design & promo code/i });
+    expect(screen.getByLabelText("Promo code")).not.toBeVisible();
+    fireEvent.click(accordion);
+    fireEvent.change(screen.getByLabelText("Promo code"), { target: { value: "SAVE200" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText(/Final pre-tax price:/)).toHaveTextContent("$299.00");
+    fireEvent.click(accordion);
+    expect(await screen.findByText("Save $200.00")).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledWith("/api/public/website-design/promo/validate", { code: "SAVE200" });
   });
 });

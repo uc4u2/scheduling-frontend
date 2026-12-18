@@ -390,6 +390,8 @@ export default function SearchPage() {
               <Typography variant="body2">
                 Starter website: {createdTenant.starter_website_published ? "published" : "saved as a draft"}.
               </Typography>
+              {createdTenant.website_design_offer ? <Typography variant="body2">Website Design offer: saved.</Typography> : null}
+              {createdTenant.website_design_offer_error ? <Alert severity="info">The tenant was created, but the optional Website Design code could not be saved. The owner can try it later from Offers.</Alert> : null}
               {createdTenant.invitation_expires_at ? (
                 <Typography variant="body2">
                   Invitation expires: {formatViewerDateTime(createdTenant.invitation_expires_at)}.
