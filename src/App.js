@@ -332,6 +332,7 @@ const MARKETING_PATHS = [
 const RESERVED_SLUG_PREFIXES = new Set([
   'about',
   'acceptable-use',
+  'activate-owner',
   'admin',
   'sales',
   'analytics',
@@ -606,6 +607,7 @@ const AppContent = ({ token, setToken }) => {
   const isAuthRoute = Boolean(
     matchPath({ path: "/login" }, location.pathname) ||
       matchPath({ path: "/register" }, location.pathname) ||
+      matchPath({ path: "/activate-owner" }, location.pathname) ||
       matchPath({ path: "/upgrade" }, location.pathname) ||
       matchPath({ path: "/reset-password" }, location.pathname) ||
       matchPath({ path: "/reset-password/*" }, location.pathname)
