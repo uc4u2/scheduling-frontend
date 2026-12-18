@@ -314,6 +314,7 @@ export default function Tenant360Page() {
   const sslStatus = website.ssl_status || "unknown";
   const publishStatus = website.is_live ? "live" : "draft";
   const marketingConsent = tenant.platform_marketing_consent || {};
+  const primaryOwnerActivation = tenant.primary_owner_activation || {};
   const marketingConsentStatus = marketingConsent.status || "no_consent";
   const marketingConsentLabel = {
     subscribed: "Subscribed",
@@ -374,7 +375,7 @@ export default function Tenant360Page() {
             {tenant.slug} • {tenant.email || "—"} {tenant.phone ? `• ${tenant.phone}` : ""}
           </Typography>
           <Typography variant="body2">
-            Company ID: {tenant.id} • Timezone: {tenant.timezone || "—"}
+            Company ID: {tenant.id} • Business timezone: {tenant.timezone || "—"} • Displayed times: {viewerTimezone}
           </Typography>
         </Stack>
         <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: "wrap" }}>
@@ -476,7 +477,7 @@ export default function Tenant360Page() {
                 <ListItemText primary="Account status" secondary={tenant.account_status || "active"} />
               </ListItem>
               <ListItem>
-                <ListItemText primary="Disabled at" secondary={tenant.disabled_at || "—"} />
+                <ListItemText primary="Disabled at" secondary={formatViewerDateTime(tenant.disabled_at)} />
               </ListItem>
               <ListItem>
                 <ListItemText primary="Disabled reason" secondary={tenant.disabled_reason || "—"} />
@@ -551,7 +552,39 @@ export default function Tenant360Page() {
                 />
               </ListItem>
               <ListItem>
-                <ListItemText primary="Last booking" secondary={stats.last_booking_at || "—"} />
+                <ListItemText primary="Last booking" secondary={formatViewerDateTime(stats.last_booking_at)} />
+              </ListItem>
+              <ListItem>
+                <ListItemText
+                  primary="Primary owner activation"
+                  secondary={primaryOwnerActivation.state || "Not required"}
+                />
+              </ListItem>
+              {primaryOwnerActivation.invited_at ? (
+                <ListItem>
+                  <ListItemText primary="Activation invited" secondary={formatViewerDateTime(primaryOwnerActivation.invited_at)} />
+                </ListItem>
+              ) : null}
+              {primaryOwnerActivation.expires_at ? (
+                <ListItem>
+                  <ListItemText primary="Activation expires" secondary={formatViewerDateTime(primaryOwnerActivation.expires_at)} />
+                </ListItem>
+              ) : null}
+              {primaryOwnerActivation.completed_at ? (
+                <ListItem>
+                  <ListItemText primary="Activation completed" secondary={formatViewerDateTime(primaryOwnerActivation.completed_at)} />
+                </ListItem>
+              ) : null}
+              {primaryOwnerActivation.agreement_accepted_at ? (
+                <ListItem>
+                  <ListItemText primary="Owner agreement accepted" secondary={formatViewerDateTime(primaryOwnerActivation.agreement_accepted_at)} />
+                </ListItem>
+              ) : null}
+              <ListItem>
+                <ListItemText
+                  primary="Marketing consent"
+                  secondary={`${marketingConsentLabel}${marketingConsent.consented_at ? ` • ${formatViewerDateTime(marketingConsent.consented_at)}` : ""}`}
+                />
               </ListItem>
             </List>
           </Paper>
@@ -576,10 +609,10 @@ export default function Tenant360Page() {
                 <ListItemText primary="SSL error" secondary={website.ssl_error || "—"} />
               </ListItem>
               <ListItem>
-                <ListItemText primary="Published at" secondary={website.branding_published_at || "—"} />
+                <ListItemText primary="Published at" secondary={formatViewerDateTime(website.branding_published_at)} />
               </ListItem>
               <ListItem>
-                <ListItemText primary="Last publish" secondary={website.last_published_at || "—"} />
+                <ListItemText primary="Last publish" secondary={formatViewerDateTime(website.last_published_at)} />
               </ListItem>
             </List>
           </Paper>

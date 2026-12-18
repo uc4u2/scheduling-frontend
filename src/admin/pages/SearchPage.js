@@ -27,6 +27,8 @@ import {
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import platformAdminApi from "../../api/platformAdminApi";
+import { formatDateTimeInTz } from "../../utils/datetime";
+import { getUserTimezone } from "../../utils/timezone";
 
 export default function SearchPage() {
   const [query, setQuery] = useState("");
@@ -57,6 +59,13 @@ export default function SearchPage() {
     publish_starter_website: false,
   });
   const navigate = useNavigate();
+  const viewerTimezone = useMemo(() => getUserTimezone(), []);
+
+  const formatViewerDateTime = (value) => {
+    if (!value) return "—";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return value;
+    return formatDateTimeInTz(value, viewerTimezone) || value;
+  };
 
   useEffect(() => {
     if (!createOpen || !tenantForm.company_slug.trim()) {
@@ -121,7 +130,11 @@ export default function SearchPage() {
     setCreateError("");
     try {
       const { data } = await platformAdminApi.post(`/tenants/${createdTenant.company_id}/primary-owner-invitation/resend`);
-      setCreatedTenant((current) => ({ ...current, invitation_sent: data.invitation_sent }));
+      setCreatedTenant((current) => ({
+        ...current,
+        invitation_sent: data.invitation_sent,
+        invitation_expires_at: data.expires_at || current.invitation_expires_at,
+      }));
     } catch (error) {
       setCreateError(error?.response?.data?.message || "We could not resend the invitation yet.");
     } finally {
@@ -149,6 +162,7 @@ export default function SearchPage() {
       plan: plan || undefined,
       status: status || undefined,
       has_domain: hasDomain || undefined,
+      viewer_timezone: viewerTimezone,
     };
     const { data } = await platformAdminApi.get("/tenants", { params });
     setResults(data?.tenants || []);
@@ -184,11 +198,11 @@ export default function SearchPage() {
       tenant.custom_domain || "",
       tenant.plan || "starter",
       tenant.status || "inactive",
-      tenant.created_at ? tenant.created_at.slice(0, 10) : "",
+      formatViewerDateTime(tenant.created_at),
       tenant.staff_count ?? 0,
       tenant.manager_count ?? 0,
       tenant.bookings_last_30 ?? 0,
-      tenant.last_booking_at ? tenant.last_booking_at.slice(0, 10) : "",
+      formatViewerDateTime(tenant.last_booking_at),
     ]);
     const escapeCell = (value) => {
       const str = String(value ?? "");
@@ -313,11 +327,11 @@ export default function SearchPage() {
                   <TableCell>{tenant.custom_domain || "—"}</TableCell>
                   <TableCell>{tenant.plan || "starter"}</TableCell>
                   <TableCell>{tenant.status || "inactive"}</TableCell>
-                  <TableCell>{tenant.created_at ? tenant.created_at.slice(0, 10) : "—"}</TableCell>
+                  <TableCell>{formatViewerDateTime(tenant.created_at)}</TableCell>
                   <TableCell align="right">{tenant.staff_count ?? 0}</TableCell>
                   <TableCell align="right">{tenant.manager_count ?? 0}</TableCell>
                   <TableCell align="right">{tenant.bookings_last_30 ?? 0}</TableCell>
-                  <TableCell>{tenant.last_booking_at ? tenant.last_booking_at.slice(0, 10) : "—"}</TableCell>
+                  <TableCell>{formatViewerDateTime(tenant.last_booking_at)}</TableCell>
                   <TableCell>
                     <Button variant="outlined" size="small" onClick={() => navigate(`/admin/tenants/${tenant.id}`)}>
                       Open
@@ -357,6 +371,11 @@ export default function SearchPage() {
               <Typography variant="body2">
                 Starter website: {createdTenant.starter_website_published ? "published" : "saved as a draft"}.
               </Typography>
+              {createdTenant.invitation_expires_at ? (
+                <Typography variant="body2">
+                  Invitation expires: {formatViewerDateTime(createdTenant.invitation_expires_at)}.
+                </Typography>
+              ) : null}
             </Stack>
           ) : (
             <Stack spacing={2} sx={{ mt: 0.5 }}>
