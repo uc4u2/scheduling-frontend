@@ -6,7 +6,7 @@ import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import RemoveCircleOutlineRoundedIcon from "@mui/icons-material/RemoveCircleOutlineRounded";
 import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesignReviewDialog";
 import useWebsiteDesignOffer from "../../../components/website/useWebsiteDesignOffer";
-import { isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel } from "../../../components/website/websiteDesignOfferState";
+import { isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel, websiteDesignPromotionErrorMessage } from "../../../components/website/websiteDesignOfferState";
 import { buildMarketingUrl } from "../../../config/origins";
 
 const MARKETING_GROWTH_SETUP_URL = buildMarketingUrl("/en/contact?topic=website-setup-growth");
@@ -54,7 +54,7 @@ export default function WebsiteDesignOffersPage() {
   const apply = async () => {
     setBusy(true); setMessage("");
     try { await save({ promotionCode: code.trim() }); setCode(""); }
-    catch (requestError) { setMessage(requestError?.response?.data?.error || "We could not save that promotion."); }
+    catch (requestError) { setMessage(websiteDesignPromotionErrorMessage(requestError?.response?.data?.error, "We could not save that promotion.")); }
     finally { setBusy(false); }
   };
   const clear = async () => { setBusy(true); setMessage(""); try { await remove(); } finally { setBusy(false); } };

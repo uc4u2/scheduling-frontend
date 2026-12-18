@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "../../utils/api";
 import useCompanyId from "../../hooks/useCompanyId";
-export { isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel } from "./websiteDesignOfferState";
+import {
+  isWebsiteDesignOfferActive,
+  websiteDesignOfferWindowLabel,
+  websiteDesignPromotionErrorMessage,
+} from "./websiteDesignOfferState";
+
+export {
+  isWebsiteDesignOfferActive,
+  websiteDesignOfferWindowLabel,
+  websiteDesignPromotionErrorMessage,
+};
 
 const OFFER_CHANGED_EVENT = "schedulaa:website-design-offer-changed";
 
@@ -24,7 +34,7 @@ export default function useWebsiteDesignOffer({ enabled = true } = {}) {
       setError("");
       return response.data;
     } catch (requestError) {
-      setError(requestError?.response?.data?.error || "Unable to load your Website Design offer.");
+      setError(websiteDesignPromotionErrorMessage(requestError?.response?.data?.error, "Unable to load your Website Design offer."));
       return null;
     } finally {
       setLoading(false);

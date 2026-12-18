@@ -12,3 +12,13 @@ export function websiteDesignOfferWindowLabel(offer) {
   if (offer.saved_until) return { label: "Saved until", value: offer.saved_until, isStripeExpiry: false };
   return null;
 }
+
+export function websiteDesignPromotionErrorMessage(errorCode, fallback = "That promo code is unavailable for Website Design.") {
+  if (errorCode === "promotion_validation_unavailable") {
+    return "We could not verify that promo code right now. Please try again shortly.";
+  }
+  if (errorCode === "promotion_unavailable") {
+    return "That promo code is unavailable for Website Design. You can try another code or continue at the regular price.";
+  }
+  return fallback;
+}

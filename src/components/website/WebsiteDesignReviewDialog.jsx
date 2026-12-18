@@ -6,7 +6,7 @@ import useCompanyId from "../../hooks/useCompanyId";
 import { WEBSITE_SETUP_SERVICES } from "../../landing/data/pricingCatalog";
 import { buildMarketingUrl } from "../../config/origins";
 import useWebsiteDesignOffer from "./useWebsiteDesignOffer";
-import { isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel } from "./websiteDesignOfferState";
+import { isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel, websiteDesignPromotionErrorMessage } from "./websiteDesignOfferState";
 
 const basicWebsiteSetup = WEBSITE_SETUP_SERVICES.items.find(({ key }) => key === "basic");
 const MARKETING_GROWTH_SETUP_URL = buildMarketingUrl("/en/contact?topic=website-setup-growth");
@@ -47,7 +47,7 @@ export default function WebsiteDesignReviewDialog({ open, onClose, onCheckoutSta
     } catch (requestError) {
       const response = requestError?.response?.data;
       if (response?.error === "saved_offer_unavailable") await refresh();
-      setError(response?.message || requestError?.displayMessage || response?.error || requestError?.message || "Unable to start secure checkout. Please try again.");
+      setError(response?.message || requestError?.displayMessage || websiteDesignPromotionErrorMessage(response?.error, "Unable to start secure checkout. Please try again."));
       setSubmitting(false);
     }
   };

@@ -31,6 +31,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import platformAdminApi from "../../api/platformAdminApi";
 import TimezoneSelect from "../../components/TimezoneSelect";
+import { websiteDesignPromotionErrorMessage } from "../../components/website/websiteDesignOfferState";
 import { formatDateTimeInTz } from "../../utils/datetime";
 import { getUserTimezone } from "../../utils/timezone";
 
@@ -139,7 +140,7 @@ export default function SearchPage() {
       setWebsiteDesignOffer(data?.offer || null);
     } catch (error) {
       setWebsiteDesignOffer(null);
-      setWebsiteDesignOfferError(error?.response?.data?.error || "Promotion unavailable for Website Design.");
+      setWebsiteDesignOfferError(websiteDesignPromotionErrorMessage(error?.response?.data?.error, "Promotion unavailable for Website Design."));
     } finally { setWebsiteDesignOfferBusy(false); }
   };
 
