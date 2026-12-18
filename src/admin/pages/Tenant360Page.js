@@ -313,6 +313,13 @@ export default function Tenant360Page() {
   const domainStatus = website.domain_status || "none";
   const sslStatus = website.ssl_status || "unknown";
   const publishStatus = website.is_live ? "live" : "draft";
+  const marketingConsent = tenant.platform_marketing_consent || {};
+  const marketingConsentStatus = marketingConsent.status || "no_consent";
+  const marketingConsentLabel = {
+    subscribed: "Subscribed",
+    unsubscribed: "Unsubscribed",
+    no_consent: "No consent recorded",
+  }[marketingConsentStatus] || "No consent recorded";
   const accountStatus = String(tenant.account_status || "active").toLowerCase();
   const riskStatus = String(tenant.risk_status || "normal").toLowerCase();
   const dnsTxtOk = domainDiag?.dns?.txt?.ok;
@@ -411,6 +418,12 @@ export default function Tenant360Page() {
             label={`Publish: ${publishStatus}`}
             color={publishStatus === "live" ? "success" : "default"}
             variant={publishStatus === "live" ? "filled" : "outlined"}
+            sx={badgeSx}
+          />
+          <Chip
+            label={`Marketing: ${marketingConsentLabel}`}
+            color={marketingConsentStatus === "subscribed" ? "success" : marketingConsentStatus === "unsubscribed" ? "warning" : "default"}
+            variant={marketingConsentStatus === "subscribed" ? "filled" : "outlined"}
             sx={badgeSx}
           />
         </Stack>

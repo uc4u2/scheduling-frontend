@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Box,
   Button,
@@ -16,6 +16,14 @@ import {
   InputLabel,
   Select,
   MenuItem,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Checkbox,
+  FormControlLabel,
+  Alert,
+  CircularProgress,
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import platformAdminApi from "../../api/platformAdminApi";
@@ -30,7 +38,103 @@ export default function SearchPage() {
   const [hasDomain, setHasDomain] = useState("");
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createSubmitting, setCreateSubmitting] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [createdTenant, setCreatedTenant] = useState(null);
+  const [slugAvailability, setSlugAvailability] = useState(null);
+  const [slugChecking, setSlugChecking] = useState(false);
+  const [tenantForm, setTenantForm] = useState({
+    business_name: "",
+    company_slug: "",
+    first_name: "",
+    last_name: "",
+    email: "",
+    phone: "",
+    timezone: "America/Toronto",
+    industry: "",
+    customer_authorized_creation: false,
+    publish_starter_website: false,
+  });
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!createOpen || !tenantForm.company_slug.trim()) {
+      setSlugAvailability(null);
+      return undefined;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setSlugChecking(true);
+      try {
+        const { data } = await platformAdminApi.get("/tenants/slug-availability", { params: { slug: tenantForm.company_slug } });
+        if (active) {
+          setSlugAvailability(data);
+          if (data?.slug && data.slug !== tenantForm.company_slug) {
+            setTenantForm((current) => ({ ...current, company_slug: data.slug }));
+          }
+        }
+      } catch (error) {
+        if (active) setSlugAvailability({ available: false, error: error?.response?.data?.error || "Unable to check this address." });
+      } finally {
+        if (active) setSlugChecking(false);
+      }
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [createOpen, tenantForm.company_slug]);
+
+  const updateTenantField = (field, value) => {
+    setTenantForm((current) => {
+      if (field !== "business_name" || current.company_slug) return { ...current, [field]: value };
+      const suggested = String(value || "")
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 100);
+      return { ...current, business_name: value, company_slug: suggested };
+    });
+    setCreateError("");
+  };
+
+  const createTenant = async () => {
+    setCreateSubmitting(true);
+    setCreateError("");
+    try {
+      const { data } = await platformAdminApi.post("/tenants", tenantForm);
+      setCreatedTenant(data);
+    } catch (error) {
+      const fieldErrors = error?.response?.data?.field_errors || {};
+      const message = Object.values(fieldErrors)[0] || error?.response?.data?.message || "We could not create this tenant. Review the details and try again.";
+      setCreateError(message);
+    } finally {
+      setCreateSubmitting(false);
+    }
+  };
+
+  const resendInvitation = async () => {
+    if (!createdTenant?.company_id) return;
+    setCreateSubmitting(true);
+    setCreateError("");
+    try {
+      const { data } = await platformAdminApi.post(`/tenants/${createdTenant.company_id}/primary-owner-invitation/resend`);
+      setCreatedTenant((current) => ({ ...current, invitation_sent: data.invitation_sent }));
+    } catch (error) {
+      setCreateError(error?.response?.data?.message || "We could not resend the invitation yet.");
+    } finally {
+      setCreateSubmitting(false);
+    }
+  };
+
+  const closeCreateDialog = () => {
+    if (createSubmitting) return;
+    setCreateOpen(false);
+    setCreatedTenant(null);
+    setCreateError("");
+  };
 
   const search = async () => {
     const { data } = await platformAdminApi.get(`/search?q=${encodeURIComponent(query)}`);
@@ -110,7 +214,7 @@ export default function SearchPage() {
   return (
     <Box>
       <Typography variant="h5" sx={{ mb: 2 }}>Tenant Search</Typography>
-      <Stack direction="row" spacing={2} sx={{ mb: 2 }}>
+      <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ mb: 2 }}>
         <TextField
           fullWidth
           label="Search by name, slug, or email"
@@ -119,6 +223,9 @@ export default function SearchPage() {
         />
         <Button variant="contained" onClick={search}>Search</Button>
         <Button variant="outlined" onClick={fetchTenants}>Search + Filters</Button>
+        <Button variant="contained" color="primary" onClick={() => setCreateOpen(true)}>
+          Create Tenant
+        </Button>
       </Stack>
       <Paper sx={{ p: 2, mb: 2 }}>
         <Typography variant="subtitle1" sx={{ mb: 2 }}>Tenant Insights</Typography>
@@ -236,6 +343,68 @@ export default function SearchPage() {
           />
         )}
       </Paper>
+      <Dialog open={createOpen} onClose={closeCreateDialog} fullWidth maxWidth="sm">
+        <DialogTitle>Create tenant</DialogTitle>
+        <DialogContent dividers>
+          {createdTenant ? (
+            <Stack spacing={2}>
+              <Alert severity={createdTenant.invitation_sent ? "success" : "warning"}>
+                {createdTenant.invitation_sent
+                  ? "The primary owner invitation was queued."
+                  : "The tenant was created, but the activation invitation was not queued. You can resend it below."}
+              </Alert>
+              <Typography variant="body2">Website address: {createdTenant.public_url_preview}</Typography>
+              <Typography variant="body2">
+                Starter website: {createdTenant.starter_website_published ? "published" : "saved as a draft"}.
+              </Typography>
+            </Stack>
+          ) : (
+            <Stack spacing={2} sx={{ mt: 0.5 }}>
+              {createError ? <Alert severity="error">{createError}</Alert> : null}
+              <Typography variant="subtitle2">Business information</Typography>
+              <TextField label="Business name" value={tenantForm.business_name} onChange={(e) => updateTenantField("business_name", e.target.value)} required fullWidth />
+              <TextField
+                label="Company slug"
+                value={tenantForm.company_slug}
+                onChange={(e) => updateTenantField("company_slug", e.target.value)}
+                required
+                fullWidth
+                error={slugAvailability?.available === false}
+                helperText={slugChecking ? "Checking availability…" : slugAvailability?.available === true ? `Available: ${slugAvailability.public_url_preview}` : slugAvailability?.error || "The public website address for this business."}
+                InputProps={{ endAdornment: slugChecking ? <CircularProgress size={18} /> : null }}
+              />
+              <TextField label="Timezone" value={tenantForm.timezone} onChange={(e) => updateTenantField("timezone", e.target.value)} required fullWidth />
+              <TextField label="Industry (optional)" value={tenantForm.industry} onChange={(e) => updateTenantField("industry", e.target.value)} fullWidth />
+              <Typography variant="subtitle2">Primary owner</Typography>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <TextField label="First name" value={tenantForm.first_name} onChange={(e) => updateTenantField("first_name", e.target.value)} required fullWidth />
+                <TextField label="Last name" value={tenantForm.last_name} onChange={(e) => updateTenantField("last_name", e.target.value)} required fullWidth />
+              </Stack>
+              <TextField label="Email" type="email" value={tenantForm.email} onChange={(e) => updateTenantField("email", e.target.value)} required fullWidth />
+              <TextField label="Phone" value={tenantForm.phone} onChange={(e) => updateTenantField("phone", e.target.value)} required fullWidth />
+              <FormControlLabel
+                control={<Checkbox checked={tenantForm.publish_starter_website} onChange={(e) => updateTenantField("publish_starter_website", e.target.checked)} />}
+                label="The customer has authorized the immediate publication of their starter website using the business name and public information shown above."
+                sx={{ alignItems: "flex-start" }}
+              />
+              <FormControlLabel
+                control={<Checkbox checked={tenantForm.customer_authorized_creation} onChange={(e) => updateTenantField("customer_authorized_creation", e.target.checked)} />}
+                label="I confirm that the customer has authorized me to create this Schedulaa account on their behalf and send them an activation invitation."
+                sx={{ alignItems: "flex-start" }}
+              />
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions>
+          {createdTenant && !createdTenant.invitation_sent ? <Button onClick={resendInvitation} disabled={createSubmitting}>Resend invitation</Button> : null}
+          <Button onClick={closeCreateDialog} disabled={createSubmitting}>{createdTenant ? "Done" : "Cancel"}</Button>
+          {!createdTenant ? (
+            <Button variant="contained" onClick={createTenant} disabled={createSubmitting || slugChecking || slugAvailability?.available !== true || !tenantForm.customer_authorized_creation}>
+              {createSubmitting ? "Creating…" : "Create tenant & send invitation"}
+            </Button>
+          ) : null}
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

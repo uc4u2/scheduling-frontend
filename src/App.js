@@ -117,6 +117,7 @@ import PayslipPortalPage from "./landing/pages/payroll/PayslipPortalPage";
 import XeroCallback from "./pages/XeroCallback";
 import Login from "./Login";
 import Register from "./Register";
+import OwnerActivationPage from "./OwnerActivationPage";
 import ForgotPassword from "./ForgotPassword";
 import ResetPassword from "./ResetPassword";
 import RecruiterDashboard from "./RecruiterDashboard";
@@ -1131,6 +1132,7 @@ const AppContent = ({ token, setToken }) => {
           />
           <Route path="/packages/return" element={<PackageCheckoutReturn />} />
           <Route path="/signup" element={<Navigate to="/register" replace />} />
+          <Route path="/activate-owner" element={<OwnerActivationPage />} />
           <Route
             path="/register"
             element={

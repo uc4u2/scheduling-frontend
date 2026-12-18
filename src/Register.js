@@ -48,7 +48,6 @@ const ROLE_OPTIONS = [
 const getRoleMeta = (value) =>
   ROLE_OPTIONS.find((option) => option.value === value) || ROLE_OPTIONS[1];
 
-const AGREEMENT_VERSION = "2025-11";
 const USER_AGREEMENT_URL = buildMarketingLegalUrl("/user-agreement");
 const TERMS_URL = buildMarketingLegalUrl("/terms");
 const PRIVACY_URL = buildMarketingLegalUrl("/privacy");
@@ -70,6 +69,16 @@ const Register = ({ slugOverride = "" }) => {
   const [loading, setLoading] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [agreement, setAgreement] = useState(null);
+  const [agreementLoading, setAgreementLoading] = useState(true);
+  const [businessName, setBusinessName] = useState("");
+  const [companySlug, setCompanySlug] = useState("");
+  const [slugEdited, setSlugEdited] = useState(false);
+  const [slugChecking, setSlugChecking] = useState(false);
+  const [slugAvailable, setSlugAvailable] = useState(null);
+  const [slugPublicUrl, setSlugPublicUrl] = useState("");
+  const [publishStarterWebsite, setPublishStarterWebsite] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState("");
 
   const navigate = useNavigate();
@@ -89,6 +98,9 @@ const Register = ({ slugOverride = "" }) => {
   const passwordChecklist = useMemo(() => passwordRequirements(password), [password]);
 
   const passwordsMatch = password && password === confirmPassword;
+  const isBusinessOwner = getRoleMeta(role).apiValue === "manager";
+  const agreementDocumentUrl = (key, fallback) =>
+    agreement?.documents?.find((document) => document.key === key)?.url || fallback;
   const clearFieldError = (field) => {
     setFieldErrors((current) => {
       if (!current[field]) return current;
@@ -133,6 +145,20 @@ const Register = ({ slugOverride = "" }) => {
     }
 
     try {
+      if (targetRole === "manager" && !businessName.trim()) {
+        setFieldErrors({ business_name: "Business name is required." });
+        setError("A few details need your attention.");
+        focusField("business_name");
+        setLoading(false);
+        return;
+      }
+      if (targetRole === "manager" && slugAvailable !== true) {
+        setFieldErrors({ company_slug: "Choose an available website address before continuing." });
+        setError("A few details need your attention.");
+        focusField("company_slug");
+        setLoading(false);
+        return;
+      }
       const response = await api.post(`/register`, {
         first_name: firstName,
         last_name: lastName,
@@ -143,9 +169,12 @@ const Register = ({ slugOverride = "" }) => {
         timezone,
         role: targetRole,
         company_slug: targetRole === "client" ? clientSite || undefined : undefined,
+        business_name: targetRole === "manager" ? businessName.trim() : undefined,
+        slug: targetRole === "manager" ? companySlug : undefined,
+        publish_starter_website: targetRole === "manager" ? publishStarterWebsite : undefined,
+        marketing_consent: targetRole === "manager" ? marketingConsent : undefined,
         agreed_to_terms: acceptedTerms,
-        terms_version: AGREEMENT_VERSION,
-        terms_agreed_at: new Date().toISOString(),
+        terms_version: targetRole === "manager" ? agreement?.version : undefined,
       });
       trackGAEvent("registration_complete", {
         account_role: targetRole,
@@ -221,6 +250,59 @@ const Register = ({ slugOverride = "" }) => {
       } catch {}
     }
   }, [intervalParam, searchParams]);
+
+  React.useEffect(() => {
+    let active = true;
+    api.get("/api/public/business-owner-agreement")
+      .then((response) => {
+        if (active) setAgreement(response.data || null);
+      })
+      .catch(() => {
+        if (active) setError("We could not load the current agreement. Please refresh and try again.");
+      })
+      .finally(() => {
+        if (active) setAgreementLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  React.useEffect(() => {
+    if (!isBusinessOwner || slugEdited) return;
+    const suggested = businessName
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 100);
+    setCompanySlug(suggested);
+  }, [businessName, isBusinessOwner, slugEdited]);
+
+  React.useEffect(() => {
+    if (!isBusinessOwner || !companySlug) {
+      setSlugAvailable(null);
+      return undefined;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setSlugChecking(true);
+      try {
+        const response = await api.get("/api/public/company-slug-availability", { params: { slug: companySlug } });
+        if (active) {
+          setCompanySlug(response.data?.slug || companySlug);
+          setSlugAvailable(response.data?.available === true);
+          setSlugPublicUrl(response.data?.public_url_preview || "");
+        }
+      } catch {
+        if (active) setSlugAvailable(false);
+      } finally {
+        if (active) setSlugChecking(false);
+      }
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [companySlug, isBusinessOwner]);
 
   if (authChecking) {
     return (
@@ -342,6 +424,70 @@ const Register = ({ slugOverride = "" }) => {
               <Typography variant="caption" color="text.secondary" sx={{ mt: isMobile ? -0.8 : -1.25, px: 0.25 }}>
                 This creates the first owner account for the workspace. Practice details can be completed after signup.
               </Typography>
+              {isBusinessOwner ? (
+                <Stack spacing={isMobile ? 1.4 : 1.8}>
+                  <TextField
+                    id="register-business_name"
+                    label="Business name"
+                    fullWidth
+                    sx={authInputSx}
+                    value={businessName}
+                    onChange={(e) => {
+                      setBusinessName(e.target.value);
+                      clearFieldError("business_name");
+                    }}
+                    helperText={fieldErrors.business_name || "Use your own name if you are a sole proprietor."}
+                    error={Boolean(fieldErrors.business_name)}
+                    required
+                  />
+                  <TextField
+                    id="register-company_slug"
+                    label="Your Schedulaa web address"
+                    fullWidth
+                    sx={authInputSx}
+                    value={companySlug}
+                    onChange={(e) => {
+                      setSlugEdited(true);
+                      setCompanySlug(e.target.value);
+                      setSlugAvailable(null);
+                      clearFieldError("company_slug");
+                    }}
+                    helperText={
+                      fieldErrors.company_slug ||
+                      (slugChecking
+                        ? "Checking availability…"
+                        : slugAvailable === true
+                          ? `Available: ${slugPublicUrl || companySlug}`
+                          : slugAvailable === false
+                            ? "This address is unavailable or invalid. Choose another one."
+                            : "We suggest this from your business name. You can edit it."
+                      )
+                    }
+                    error={Boolean(fieldErrors.company_slug) || slugAvailable === false}
+                    InputProps={{ endAdornment: slugChecking ? <CircularProgress size={18} /> : null }}
+                    required
+                  />
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        inputProps={{ id: "register-publish_starter_website" }}
+                        checked={publishStarterWebsite}
+                        onChange={(e) => setPublishStarterWebsite(e.target.checked)}
+                        color="primary"
+                        size={isMobile ? "small" : "medium"}
+                      />
+                    }
+                    label={
+                      <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.55 }}>
+                        Publish my free starter website immediately after registration.
+                        <br />
+                        Your website will be publicly accessible at <strong>{slugPublicUrl || companySlug || "your-business"}</strong>. You can edit or unpublish it anytime from your dashboard.
+                      </Typography>
+                    }
+                    sx={{ alignItems: "flex-start", ml: -0.25 }}
+                  />
+                </Stack>
+              ) : null}
               <TextField
                 id="register-email"
                 label="Email"
@@ -546,21 +692,21 @@ const Register = ({ slugOverride = "" }) => {
                     color="text.secondary"
                     sx={{ fontSize: isMobile ? "0.94rem" : undefined, lineHeight: isMobile ? 1.55 : undefined }}
                   >
-                    I agree to the{" "}
-                    <MuiLink href={USER_AGREEMENT_URL} target="_blank" rel="noopener" sx={{ fontWeight: 600 }}>
+                    {isBusinessOwner ? "I confirm that I am authorized to create and manage this business account. I agree to the " : "I agree to the "}
+                    <MuiLink href={agreementDocumentUrl("user_agreement", USER_AGREEMENT_URL)} target="_blank" rel="noopener" sx={{ fontWeight: 600 }}>
                       User Agreement
                     </MuiLink>
                     ,{" "}
-                    <MuiLink href={TERMS_URL} target="_blank" rel="noopener" sx={{ fontWeight: 600 }}>
+                    <MuiLink href={agreementDocumentUrl("terms", TERMS_URL)} target="_blank" rel="noopener" sx={{ fontWeight: 600 }}>
                       Terms of Service
                     </MuiLink>
-                    ,{" "}
-                    <MuiLink href={PRIVACY_URL} target="_blank" rel="noopener" sx={{ fontWeight: 600 }}>
-                      Privacy Policy
-                    </MuiLink>
-                    , and{" "}
-                    <MuiLink href={DATA_PROCESSING_URL} target="_blank" rel="noopener" sx={{ fontWeight: 600 }}>
+                    {isBusinessOwner ? " including the " : ", the "}
+                    <MuiLink href={agreementDocumentUrl("data_processing", DATA_PROCESSING_URL)} target="_blank" rel="noopener" sx={{ fontWeight: 600 }}>
                       Data Processing Addendum
+                    </MuiLink>
+                    {isBusinessOwner ? " where applicable, and acknowledge the " : ", and the "}
+                    <MuiLink href={agreementDocumentUrl("privacy", PRIVACY_URL)} target="_blank" rel="noopener" sx={{ fontWeight: 600 }}>
+                      Privacy Policy
                     </MuiLink>
                     .
                   </Typography>
@@ -572,12 +718,31 @@ const Register = ({ slugOverride = "" }) => {
                   {fieldErrors.agreed_to_terms}
                 </Typography>
               ) : null}
+              {isBusinessOwner ? (
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      inputProps={{ id: "register-marketing_consent" }}
+                      checked={marketingConsent}
+                      onChange={(e) => setMarketingConsent(e.target.checked)}
+                      color="primary"
+                      size={isMobile ? "small" : "medium"}
+                    />
+                  }
+                  label={
+                    <Typography variant="body2" color="text.secondary" sx={{ fontSize: isMobile ? "0.94rem" : undefined, lineHeight: isMobile ? 1.55 : undefined }}>
+                      I&apos;d like to receive occasional product updates, helpful tips, and special offers from Schedulaa. I can unsubscribe at any time.
+                    </Typography>
+                  }
+                  sx={{ alignItems: "flex-start", ml: -0.25 }}
+                />
+              ) : null}
 
               <Button
                 variant="contained"
                 fullWidth
                 type="submit"
-                disabled={loading}
+                disabled={loading || (isBusinessOwner && (agreementLoading || !agreement))}
                 sx={authButtonSx}
               >
                 {loading ? "Registering..." : "Create account"}
