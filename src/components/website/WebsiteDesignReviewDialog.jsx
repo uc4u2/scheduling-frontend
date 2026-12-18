@@ -9,7 +9,8 @@ import useWebsiteDesignOffer from "./useWebsiteDesignOffer";
 import { isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel } from "./websiteDesignOfferState";
 
 const basicWebsiteSetup = WEBSITE_SETUP_SERVICES.items.find(({ key }) => key === "basic");
-const MARKETING_PRICING_URL = buildMarketingUrl("/en/pricing");
+const MARKETING_GROWTH_SETUP_URL = buildMarketingUrl("/en/contact?topic=website-setup-growth");
+const MARKETING_PREMIUM_SETUP_URL = buildMarketingUrl("/en/contact?topic=website-setup-premium");
 
 export default function WebsiteDesignReviewDialog({ open, onClose, onCheckoutStarted }) {
   const navigate = useNavigate();
@@ -70,7 +71,7 @@ export default function WebsiteDesignReviewDialog({ open, onClose, onCheckoutSta
           <Stack component="ul" spacing={0.75} sx={{ pl: 2.5, my: 0 }}>{(websitePackage?.includes || basicWebsiteSetup.includes).map((item) => <Typography component="li" variant="body2" key={item}>{item}</Typography>)}</Stack>
           {(websitePackage?.excludes || []).length ? <><Typography variant="subtitle2">Not included</Typography><Stack component="ul" spacing={0.75} sx={{ pl: 2.5, my: 0 }}>{websitePackage.excludes.map((item) => <Typography component="li" variant="body2" key={item}>{item}</Typography>)}</Stack></> : null}
           <Alert severity="info" variant="outlined">Your Schedulaa subscription and domain registration costs are separate. {activeOffer ? "Stripe will revalidate your saved promotion before Checkout." : "Have a promo code? Enter it at checkout, or save it from Offers first."}</Alert>
-          <Typography variant="body2" color="text.secondary">Need a larger website? <Link href={MARKETING_PRICING_URL}>Explore Growth</Link> or <Link href={MARKETING_PRICING_URL}>Premium setup</Link>.</Typography>
+          <Typography variant="body2" color="text.secondary">Need a larger website? <Link href={MARKETING_GROWTH_SETUP_URL}>Explore Growth</Link> or <Link href={MARKETING_PREMIUM_SETUP_URL}>Premium setup</Link>.</Typography>
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
       </DialogContent>

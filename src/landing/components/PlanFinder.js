@@ -620,7 +620,7 @@ const PlanFinder = ({
                 ) : recommendation?.setupKey === "growth" ? (
                   <Button
                     component="a"
-                    href={buildMarketingUrl("/en/pricing")}
+                    href={buildMarketingUrl("/en/contact?topic=website-setup-growth")}
                     variant="outlined"
                     sx={{ mt: 2, borderRadius: 999, textTransform: "none" }}
                     fullWidth
@@ -630,7 +630,7 @@ const PlanFinder = ({
                 ) : recommendation?.setupKey === "premium" ? (
                   <Button
                     component="a"
-                    href={buildMarketingUrl("/en/pricing")}
+                    href={buildMarketingUrl("/en/contact?topic=website-setup-premium")}
                     variant="outlined"
                     sx={{ mt: 2, borderRadius: 999, textTransform: "none" }}
                     fullWidth

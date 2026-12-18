@@ -9,7 +9,8 @@ import useWebsiteDesignOffer from "../../../components/website/useWebsiteDesignO
 import { isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel } from "../../../components/website/websiteDesignOfferState";
 import { buildMarketingUrl } from "../../../config/origins";
 
-const MARKETING_PRICING_URL = buildMarketingUrl("/en/pricing");
+const MARKETING_GROWTH_SETUP_URL = buildMarketingUrl("/en/contact?topic=website-setup-growth");
+const MARKETING_PREMIUM_SETUP_URL = buildMarketingUrl("/en/contact?topic=website-setup-premium");
 
 const money = (amount, currency = "usd") => amount == null ? "—" : new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(amount / 100);
 
@@ -120,7 +121,7 @@ export default function WebsiteDesignOffersPage() {
             <ScopeList items={websitePackage?.excludes || []} />
           </Box>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>Need more? <Link href={MARKETING_PRICING_URL}>Discuss Growth Setup</Link> or <Link href={MARKETING_PRICING_URL}>Discuss Premium Setup</Link>.</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>Need more? <Link href={MARKETING_GROWTH_SETUP_URL}>Discuss Growth Setup</Link> or <Link href={MARKETING_PREMIUM_SETUP_URL}>Discuss Premium Setup</Link>.</Typography>
       </Stack></CardContent>
       <CardActions sx={{ px: { xs: 2.25, sm: 3 }, py: 2.25, bgcolor: (theme) => alpha(theme.palette.primary.main, 0.025), borderTop: (theme) => `1px solid ${alpha(theme.palette.primary.main, 0.1)}` }}><Button variant="contained" size="large" onClick={() => setReviewOpen(true)} disabled={loading || offer?.status === "redeemed"}>Review Website Design setup</Button></CardActions>
     </Card>
