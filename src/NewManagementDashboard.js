@@ -50,6 +50,7 @@ import {
   Collapse,
   Snackbar,
   Alert,
+  Badge,
   GlobalStyles,
 } from "@mui/material";
 import ShiftSwapPanel from "./components/ShiftSwapPanel";
@@ -148,6 +149,7 @@ import SavedPayrollsPortal from "./pages/sections/SavedPayrollsPortal";
 import AddRecruiter from "./AddRecruiter";
 import WebsiteSuite from "./pages/sections/management/WebsiteSuite";
 import WebsiteDesignOffersPage from "./pages/sections/management/WebsiteDesignOffersPage";
+import useWebsiteDesignOffer from "./components/website/useWebsiteDesignOffer";
 import OperationsLauncher from "./pages/sections/management/OperationsLauncher";
 import ManagerClientsWorkspace from "./pages/sections/management/ManagerClientsWorkspace";
 import ManagementFrame from "./components/ui/ManagementFrame";
@@ -2983,6 +2985,7 @@ const NewManagementDashboard = ({
     const stored = (typeof window !== "undefined" && window.localStorage.getItem("role")) || "";
     return String(stored).toLowerCase() === "manager";
   }, [currentUserInfo]);
+  const { offer: navigationWebsiteDesignOffer } = useWebsiteDesignOffer({ enabled: isManager });
   const canManageOnboarding = Boolean(currentUserInfo?.can_manage_onboarding);
   const canManageOnboardingLimited = Boolean(currentUserInfo?.can_manage_onboarding_limited);
   const canManageShifts = Boolean(currentUserInfo?.can_manage_shifts);
@@ -5234,7 +5237,7 @@ const NewManagementDashboard = ({
                     </ListItemIcon>
                     {drawerExpanded && (
                       <ListItemText
-                        primary={item.navLabel || item.label}
+                        primary={item.key === "offers" ? <Badge color="warning" variant="dot" invisible={navigationWebsiteDesignOffer?.status !== "active"} sx={{ "& .MuiBadge-badge": { right: -8, top: 8 } }}>{item.navLabel || item.label}</Badge> : item.navLabel || item.label}
                         primaryTypographyProps={{ sx: { whiteSpace: "nowrap", overflow: "visible" } }}
                         sx={{ pr: 1 }}
                       />

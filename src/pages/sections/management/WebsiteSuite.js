@@ -25,6 +25,7 @@ import VisualSiteBuilder from "./VisualSiteBuilder";
 import InlineSiteEditor from "./InlineSiteEditor";
 import ManagementFrame from "../../../components/ui/ManagementFrame";
 import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesignReviewDialog";
+import useWebsiteDesignOffer from "../../../components/website/useWebsiteDesignOffer";
 import { WEBSITE_SETUP_SERVICES } from "../../../landing/data/pricingCatalog";
 
 const TAB_KEYS = ["manager", "privacy", "analytics", "editor", "templates", "builder", "seo"];
@@ -47,6 +48,7 @@ export default function WebsiteSuite({ initialTab = "" }) {
   const [open, setOpen] = useState(requestedTab >= 0);
   const [full, setFull] = useState(true);
   const [websiteDesignReviewOpen, setWebsiteDesignReviewOpen] = useState(false);
+  const { offer: websiteDesignOffer } = useWebsiteDesignOffer();
   const [websiteDesignOfferVisible, setWebsiteDesignOfferVisible] = useState(() => {
     try { return window.sessionStorage.getItem("website_design_offer_dismissed") !== "1"; } catch { return true; }
   });
@@ -160,7 +162,7 @@ export default function WebsiteSuite({ initialTab = "" }) {
             <Box>
               <Typography variant="subtitle1" fontWeight={800}>Need help building your website?</Typography>
               <Typography variant="body2" color="text.secondary">Let our team design and launch a professional website for your business.</Typography>
-              <Typography variant="caption" sx={{ display: "block", mt: 0.5, fontWeight: 700 }}>From {basicWebsiteSetup.price} · One-time setup</Typography>
+              <Typography variant="caption" sx={{ display: "block", mt: 0.5, fontWeight: 700 }}>{websiteDesignOffer?.status === "active" ? `${websiteDesignOffer.promotion_code}: ${new Intl.NumberFormat(undefined, { style: "currency", currency: (websiteDesignOffer.currency || "usd").toUpperCase() }).format((websiteDesignOffer.final_amount || 0) / 100)} after ${new Intl.NumberFormat(undefined, { style: "currency", currency: (websiteDesignOffer.currency || "usd").toUpperCase() }).format((websiteDesignOffer.discount_amount || 0) / 100)} savings` : `From ${basicWebsiteSetup.price} · One-time setup`}</Typography>
             </Box>
             <Stack direction="row" spacing={0.5} alignItems="center">
               <Button variant="contained" size="small" onClick={() => setWebsiteDesignReviewOpen(true)}>Explore website design services</Button>

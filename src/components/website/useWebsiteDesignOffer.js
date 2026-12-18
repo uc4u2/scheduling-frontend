@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "../../utils/api";
+import useCompanyId from "../../hooks/useCompanyId";
+
+const OFFER_CHANGED_EVENT = "schedulaa:website-design-offer-changed";
+
+function announceOfferChange() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(OFFER_CHANGED_EVENT));
+}
 
 export default function useWebsiteDesignOffer({ enabled = true } = {}) {
+  const companyId = useCompanyId();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(Boolean(enabled));
   const [error, setError] = useState("");
@@ -20,9 +28,14 @@ export default function useWebsiteDesignOffer({ enabled = true } = {}) {
     } finally {
       setLoading(false);
     }
-  }, [enabled]);
+  }, [companyId, enabled]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    refresh();
+    if (typeof window === "undefined") return undefined;
+    window.addEventListener(OFFER_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(OFFER_CHANGED_EVENT, refresh);
+  }, [refresh]);
 
   const save = useCallback(async ({ promotionCode, designInterest } = {}) => {
     const response = await api.post("/api/manager/website-design/offer", {
@@ -30,12 +43,14 @@ export default function useWebsiteDesignOffer({ enabled = true } = {}) {
       ...(designInterest ? { design_interest: true } : {}),
     });
     setData(response.data);
+    announceOfferChange();
     return response.data;
   }, []);
 
   const remove = useCallback(async () => {
     const response = await api.delete("/api/manager/website-design/offer");
     setData(response.data);
+    announceOfferChange();
     return response.data;
   }, []);
 

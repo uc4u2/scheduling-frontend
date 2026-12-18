@@ -93,6 +93,7 @@ import WebsiteBrandingCard from "../../../components/website/WebsiteBrandingCard
 import { formatCompanyProfileAddress } from "../../../utils/footerDefaults";
 import WebsiteContactFormEditor from "../../../components/website/WebsiteContactFormEditor";
 import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesignReviewDialog";
+import useWebsiteDesignOffer from "../../../components/website/useWebsiteDesignOffer";
 import NavStyleHydrator from "../../../components/website/NavStyleHydrator";
 
 /** Floating + Inline inspectors and schema registry */
@@ -3248,6 +3249,7 @@ function PageStyleCard({
 /* ---------- Main builder ---------- */
 
 export default function VisualSiteBuilder({ companyId: companyIdProp, initialBuilderTabIndex }) {
+  const { offer: websiteDesignOffer } = useWebsiteDesignOffer();
   // prefer explicit prop if parent passed one
   const { t } = useTranslation();
   const location = useLocation();                 // ✅ use the hook, not window.location
@@ -8058,7 +8060,7 @@ const autoProvisionIfEmpty = useCallback(
             {isNextJsContentMode ? "Change Modern Theme" : "Explore Modern Themes"}
           </Button>
           <Button size="small" variant="text" onClick={() => setWebsiteDesignReviewOpen(true)}>
-            Hire a Schedulaa designer
+            {websiteDesignOffer?.status === "active" ? `Hire a Schedulaa designer · Save ${new Intl.NumberFormat(undefined, { style: "currency", currency: (websiteDesignOffer.currency || "usd").toUpperCase() }).format((websiteDesignOffer.discount_amount || 0) / 100)}` : "Hire a Schedulaa designer"}
           </Button>
           <IconButton size="small" onClick={openToolsMenu}>
             <MoreVertIcon fontSize="small" />

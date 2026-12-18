@@ -15,6 +15,7 @@ jest.mock("./InlineSiteEditor", () => () => <div>Editor content</div>);
 jest.mock("../../../components/website/WebsiteDesignReviewDialog", () => ({ open }) => (
   open ? <div>Website design review</div> : null
 ));
+jest.mock("../../../components/website/useWebsiteDesignOffer", () => () => ({ offer: null }));
 
 describe("WebsiteSuite tool reopening", () => {
   beforeEach(() => {
