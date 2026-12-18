@@ -27,6 +27,7 @@ import {
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import platformAdminApi from "../../api/platformAdminApi";
+import TimezoneSelect from "../../components/TimezoneSelect";
 import { formatDateTimeInTz } from "../../utils/datetime";
 import { getUserTimezone } from "../../utils/timezone";
 
@@ -392,7 +393,14 @@ export default function SearchPage() {
                 helperText={slugChecking ? "Checking availability…" : slugAvailability?.available === true ? `Available: ${slugAvailability.public_url_preview}` : slugAvailability?.error || "The public website address for this business."}
                 InputProps={{ endAdornment: slugChecking ? <CircularProgress size={18} /> : null }}
               />
-              <TextField label="Timezone" value={tenantForm.timezone} onChange={(e) => updateTenantField("timezone", e.target.value)} required fullWidth />
+              <TimezoneSelect
+                inputId="create-tenant-timezone"
+                label="Timezone"
+                value={tenantForm.timezone}
+                onChange={(value) => updateTenantField("timezone", value)}
+                showQuickAction
+                required
+              />
               <TextField label="Industry (optional)" value={tenantForm.industry} onChange={(e) => updateTenantField("industry", e.target.value)} fullWidth />
               <Typography variant="subtitle2">Primary owner</Typography>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
