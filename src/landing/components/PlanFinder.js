@@ -24,7 +24,7 @@ import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
-import { Link } from "react-router-dom";
+import { buildMarketingUrl } from "../../config/origins";
 
 import {
   PLAN_FINDER_CONFIG,
@@ -619,8 +619,8 @@ const PlanFinder = ({
                   </Button>
                 ) : recommendation?.setupKey === "growth" ? (
                   <Button
-                    component={Link}
-                    to="/contact?topic=website-setup-growth"
+                    component="a"
+                    href={buildMarketingUrl("/en/pricing")}
                     variant="outlined"
                     sx={{ mt: 2, borderRadius: 999, textTransform: "none" }}
                     fullWidth
@@ -629,8 +629,8 @@ const PlanFinder = ({
                   </Button>
                 ) : recommendation?.setupKey === "premium" ? (
                   <Button
-                    component={Link}
-                    to="/contact?topic=website-setup-premium"
+                    component="a"
+                    href={buildMarketingUrl("/en/pricing")}
                     variant="outlined"
                     sx={{ mt: 2, borderRadius: 999, textTransform: "none" }}
                     fullWidth

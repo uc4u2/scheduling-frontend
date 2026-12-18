@@ -1,8 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Box, Button, Card, CardActions, CardContent, Chip, Divider, Link, Stack, TextField, Typography } from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
+import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
+import RemoveCircleOutlineRoundedIcon from "@mui/icons-material/RemoveCircleOutlineRounded";
 import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesignReviewDialog";
 import useWebsiteDesignOffer from "../../../components/website/useWebsiteDesignOffer";
 import { isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel } from "../../../components/website/websiteDesignOfferState";
+import { buildMarketingUrl } from "../../../config/origins";
+
+const MARKETING_PRICING_URL = buildMarketingUrl("/en/pricing");
 
 const money = (amount, currency = "usd") => amount == null ? "—" : new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(amount / 100);
 
@@ -13,6 +20,21 @@ function remainingTime(value, now) {
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   return `${days}d ${hours}h remaining`;
+}
+
+function ScopeList({ items, included }) {
+  const Icon = included ? CheckCircleOutlineRoundedIcon : RemoveCircleOutlineRoundedIcon;
+  const color = included ? "success.main" : "text.secondary";
+  return (
+    <Stack component="ul" spacing={1.1} sx={{ listStyle: "none", m: 0, p: 0 }}>
+      {items.map((item) => (
+        <Stack component="li" direction="row" spacing={1.1} alignItems="flex-start" key={item}>
+          <Icon sx={{ color, fontSize: 19, mt: 0.1, flexShrink: 0 }} />
+          <Typography variant="body2" sx={{ lineHeight: 1.55 }}>{item}</Typography>
+        </Stack>
+      ))}
+    </Stack>
+  );
 }
 
 export default function WebsiteDesignOffersPage() {
@@ -36,38 +58,71 @@ export default function WebsiteDesignOffersPage() {
   };
   const clear = async () => { setBusy(true); setMessage(""); try { await remove(); } finally { setBusy(false); } };
   const currency = offer?.currency || websitePackage?.currency || "usd";
+  const originalAmount = offer?.original_amount ?? websitePackage?.original_amount ?? 49900;
   const active = isWebsiteDesignOfferActive(offer, now);
   const savedOfferElapsed = Boolean(offer?.status === "active" && !active);
-  return <Box sx={{ maxWidth: 900, mx: "auto", p: { xs: 2, md: 3 } }}>
-    <Typography variant="h4" fontWeight={800}>Offers</Typography>
-    <Typography color="text.secondary" sx={{ mt: 0.5, mb: 3 }}>Save a professional Website Design offer for your business. There is no payment commitment until secure checkout.</Typography>
-    <Card variant="outlined">
-      <CardContent><Stack spacing={2}>
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} justifyContent="space-between">
-          <Typography variant="h6" fontWeight={800}>{websitePackage?.name || "Basic Website Setup"}</Typography>
-          <Chip label={active ? "active" : savedOfferElapsed ? "saved period ended" : offer?.status || "Available"} color={active ? "success" : "default"} />
+  return <Box sx={{ maxWidth: 1060, mx: "auto", p: { xs: 2, sm: 3, md: 4 } }}>
+    <Box sx={{ mb: { xs: 3, md: 4 }, p: { xs: 2.5, sm: 3 }, borderRadius: 3, border: (theme) => `1px solid ${alpha(theme.palette.primary.main, 0.13)}`, background: (theme) => `linear-gradient(120deg, ${alpha(theme.palette.primary.main, 0.09)}, ${alpha(theme.palette.warning.main, 0.06)})` }}>
+      <Stack direction="row" spacing={1.5} alignItems="center">
+        <Box sx={{ width: 44, height: 44, borderRadius: 2, display: "grid", placeItems: "center", bgcolor: (theme) => alpha(theme.palette.warning.main, 0.15), color: "warning.dark" }}>
+          <LocalOfferOutlinedIcon />
+        </Box>
+        <Box>
+          <Typography variant="overline" sx={{ color: "text.secondary", fontWeight: 800, letterSpacing: 1.2, lineHeight: 1 }}>Website services</Typography>
+          <Typography variant="h4" fontWeight={800} sx={{ mt: 0.2 }}>Offers</Typography>
+        </Box>
+      </Stack>
+      <Typography color="text.secondary" sx={{ mt: 1.75, maxWidth: 650, lineHeight: 1.65 }}>Save a professional Website Design offer for your business. There is no payment commitment until secure checkout.</Typography>
+    </Box>
+    <Card elevation={0} sx={{ overflow: "hidden", border: (theme) => `1px solid ${alpha(theme.palette.primary.main, 0.2)}`, boxShadow: (theme) => `0 18px 40px ${alpha(theme.palette.primary.main, 0.09)}` }}>
+      <Box sx={{ px: { xs: 2.25, sm: 3 }, py: 2, bgcolor: (theme) => alpha(theme.palette.primary.main, 0.055), borderBottom: (theme) => `1px solid ${alpha(theme.palette.primary.main, 0.13)}` }}>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ sm: "center" }} justifyContent="space-between">
+          <Box>
+            <Typography variant="overline" sx={{ color: "primary.main", fontWeight: 800, letterSpacing: 1.05, lineHeight: 1 }}>Professional setup</Typography>
+            <Typography variant="h6" fontWeight={800} sx={{ mt: 0.45 }}>{websitePackage?.name || "Basic Website Setup"}</Typography>
+          </Box>
+          <Chip label={active ? "Offer available" : savedOfferElapsed ? "Saved period ended" : offer?.status === "redeemed" ? "Purchased" : offer?.status || "Available"} color={active ? "success" : "default"} variant={active ? "filled" : "outlined"} sx={{ fontWeight: 700, alignSelf: { xs: "flex-start", sm: "center" } }} />
         </Stack>
-        <Typography variant="h5" fontWeight={800}>{money(offer?.original_amount ?? websitePackage?.original_amount ?? 49900, currency)}</Typography>
-        {active ? <Alert severity="success">Code <strong>{offer.promotion_code}</strong> saves {money(offer.discount_amount, currency)}. Your pre-tax setup price is <strong>{money(offer.final_amount, currency)}</strong>.</Alert> : null}
+      </Box>
+      <CardContent sx={{ p: { xs: 2.25, sm: 3 } }}><Stack spacing={2.5}>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} justifyContent="space-between" alignItems={{ sm: "flex-end" }}>
+          <Box>
+            <Typography variant="body2" color="text.secondary" fontWeight={700}>One-time professional setup</Typography>
+            {active ? <Typography variant="body2" color="text.secondary" sx={{ textDecoration: "line-through", mt: 0.35 }}>{money(originalAmount, currency)}</Typography> : null}
+            <Typography variant="h3" fontWeight={850} sx={{ letterSpacing: -1, lineHeight: 1.15, mt: active ? 0.15 : 0.55 }}>{money(active ? offer.final_amount : originalAmount, currency)}</Typography>
+            {active ? <Typography variant="body2" color="success.dark" fontWeight={700} sx={{ mt: 0.4 }}>You save {money(offer.discount_amount, currency)}</Typography> : null}
+          </Box>
+          <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 290, lineHeight: 1.55 }}>Bring your branding and content; our team configures an existing Schedulaa template for you.</Typography>
+        </Stack>
+        {active ? <Alert severity="success" variant="outlined" sx={{ alignItems: "center" }}>Code <strong>{offer.promotion_code}</strong> is saved for this business. Your pre-tax setup price is <strong>{money(offer.final_amount, currency)}</strong>.</Alert> : null}
         {offer?.status === "expired" ? <Alert severity="warning">This saved promotion has expired. You can apply another code at any time.</Alert> : null}
         {savedOfferElapsed ? <Alert severity="warning">The 30-day saved-offer period ended. This does not mean Stripe has expired the code; apply it again to check current eligibility.</Alert> : null}
         {offer?.status === "unavailable" ? <Alert severity="warning">This saved promotion is no longer available. Review or replace it before checkout.</Alert> : null}
         {offer?.status === "redeemed" ? <Alert severity="success">This Website Design offer has been purchased. Your request is available in Support Tickets.</Alert> : null}
         {offerWindow ? <Typography variant="body2" color="text.secondary">{offerWindow.label}: {new Date(offerWindow.value).toLocaleString()}{offerWindow.isStripeExpiry ? ` · ${remainingTime(offerWindow.value, now)}` : ""}</Typography> : null}
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-          <TextField label="Promo code" value={code} onChange={(event) => setCode(event.target.value)} fullWidth disabled={busy} />
-          <Button variant="outlined" onClick={apply} disabled={busy || !code.trim()}>{busy ? "Applying…" : active ? "Change" : "Apply"}</Button>
+        <Box sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: 2, bgcolor: (theme) => alpha(theme.palette.primary.main, 0.035), border: (theme) => `1px solid ${alpha(theme.palette.primary.main, 0.12)}` }}>
+          <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1 }}>Have a promo code?</Typography>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+            <TextField label="Promo code" value={code} onChange={(event) => setCode(event.target.value)} fullWidth disabled={busy} size="small" />
+            <Button variant="outlined" onClick={apply} disabled={busy || !code.trim()} sx={{ minWidth: 108 }}>{busy ? "Applying…" : active ? "Change" : "Apply"}</Button>
           {offer?.promotion_code ? <Button color="inherit" onClick={clear} disabled={busy}>Remove</Button> : null}
-        </Stack>
+          </Stack>
+        </Box>
         {message || error ? <Alert severity="error">{message || error}</Alert> : null}
         <Divider />
-        <Typography variant="subtitle2">Included</Typography>
-        <Box component="ul" sx={{ my: 0, pl: 2.5 }}>{(websitePackage?.includes || []).map((item) => <li key={item}><Typography variant="body2">{item}</Typography></li>)}</Box>
-        <Typography variant="subtitle2">Not included</Typography>
-        <Box component="ul" sx={{ my: 0, pl: 2.5 }}>{(websitePackage?.excludes || []).map((item) => <li key={item}><Typography variant="body2">{item}</Typography></li>)}</Box>
-        <Typography variant="body2" color="text.secondary">Need more? <Link href="/contact?topic=website-setup-growth">Discuss Growth Setup</Link> or <Link href="/contact?topic=website-setup-premium">Discuss Premium Setup</Link>.</Typography>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: { xs: 2.5, md: 4 } }}>
+          <Box>
+            <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1.25 }}>Included</Typography>
+            <ScopeList items={websitePackage?.includes || []} included />
+          </Box>
+          <Box>
+            <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1.25 }}>Not included</Typography>
+            <ScopeList items={websitePackage?.excludes || []} />
+          </Box>
+        </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>Need more? <Link href={MARKETING_PRICING_URL}>Discuss Growth Setup</Link> or <Link href={MARKETING_PRICING_URL}>Discuss Premium Setup</Link>.</Typography>
       </Stack></CardContent>
-      <CardActions sx={{ px: 2, pb: 2 }}><Button variant="contained" onClick={() => setReviewOpen(true)} disabled={loading || offer?.status === "redeemed"}>Review Website Design setup</Button></CardActions>
+      <CardActions sx={{ px: { xs: 2.25, sm: 3 }, py: 2.25, bgcolor: (theme) => alpha(theme.palette.primary.main, 0.025), borderTop: (theme) => `1px solid ${alpha(theme.palette.primary.main, 0.1)}` }}><Button variant="contained" size="large" onClick={() => setReviewOpen(true)} disabled={loading || offer?.status === "redeemed"}>Review Website Design setup</Button></CardActions>
     </Card>
     <WebsiteDesignReviewDialog open={reviewOpen} onClose={() => setReviewOpen(false)} />
   </Box>;

@@ -23,6 +23,8 @@ test("reviews the standard package and keeps promotion codes in Stripe checkout"
   expect(screen.getByText("Basic Website Setup")).toBeInTheDocument();
   expect(screen.getByText("$499 USD")).toBeInTheDocument();
   expect(screen.getByText(/Have a promo code\? Enter it at checkout/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Explore Growth" })).toHaveAttribute("href", expect.stringContaining("/en/pricing"));
+  expect(screen.getByRole("link", { name: "Premium setup" })).toHaveAttribute("href", expect.stringContaining("/en/pricing"));
   expect(screen.getByRole("button", { name: "Continue to secure checkout" })).toBeInTheDocument();
 });
 
