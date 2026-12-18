@@ -11,9 +11,13 @@ import {
   Checkbox,
   Link as MuiLink,
   CircularProgress,
+  Accordion,
+  AccordionSummary,
+  AccordionDetails,
   useMediaQuery,
   useTheme,
 } from "@mui/material";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 import PasswordField from "./PasswordField";
 import api from "./utils/api";
@@ -79,6 +83,12 @@ const Register = ({ slugOverride = "" }) => {
   const [slugPublicUrl, setSlugPublicUrl] = useState("");
   const [publishStarterWebsite, setPublishStarterWebsite] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
+  const [websiteDesignPromoCode, setWebsiteDesignPromoCode] = useState("");
+  const [websiteDesignPromoClaim, setWebsiteDesignPromoClaim] = useState("");
+  const [websiteDesignPromoOffer, setWebsiteDesignPromoOffer] = useState(null);
+  const [websiteDesignPromoError, setWebsiteDesignPromoError] = useState("");
+  const [websiteDesignPromoBusy, setWebsiteDesignPromoBusy] = useState(false);
+  const [websiteDesignInterest, setWebsiteDesignInterest] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState("");
 
   const navigate = useNavigate();
@@ -113,6 +123,20 @@ const Register = ({ slugOverride = "" }) => {
   const focusField = (field) => {
     if (!field || typeof document === "undefined") return;
     window.setTimeout(() => document.getElementById(`register-${field}`)?.focus(), 0);
+  };
+
+  const applyWebsiteDesignPromo = async () => {
+    setWebsiteDesignPromoBusy(true);
+    setWebsiteDesignPromoError("");
+    try {
+      const { data } = await api.post("/api/public/website-design/promo/validate", { code: websiteDesignPromoCode.trim() });
+      setWebsiteDesignPromoClaim(data?.claim || "");
+      setWebsiteDesignPromoOffer(data?.offer || null);
+    } catch (requestError) {
+      setWebsiteDesignPromoClaim("");
+      setWebsiteDesignPromoOffer(null);
+      setWebsiteDesignPromoError(requestError?.response?.data?.error === "promotion_validation_unavailable" ? "We could not check that code right now. You can still create your free account." : "That code is unavailable for Website Design. You can still create your free account.");
+    } finally { setWebsiteDesignPromoBusy(false); }
   };
 
   const handleRegister = async (e) => {
@@ -173,6 +197,8 @@ const Register = ({ slugOverride = "" }) => {
         slug: targetRole === "manager" ? companySlug : undefined,
         publish_starter_website: targetRole === "manager" ? publishStarterWebsite : undefined,
         marketing_consent: targetRole === "manager" ? marketingConsent : undefined,
+        website_design_promo_claim: targetRole === "manager" ? websiteDesignPromoClaim || undefined : undefined,
+        website_design_interest: targetRole === "manager" ? websiteDesignInterest : undefined,
         agreed_to_terms: acceptedTerms,
         terms_version: targetRole === "manager" ? agreement?.version : undefined,
       });
@@ -180,7 +206,7 @@ const Register = ({ slugOverride = "" }) => {
         account_role: targetRole,
         selected_plan: selectedPlan || "none",
       });
-      setMessage(response.data.message);
+      setMessage(`${response.data.message}${targetRole === "manager" && (websiteDesignPromoClaim || websiteDesignInterest) ? response.data.website_design_offer_saved ? " Your Website Design offer was saved." : " Your account was created, but the optional Website Design offer could not be saved." : ""}`);
       if (targetRole === "client" && clientSite) {
         localStorage.setItem("site", clientSite);
       }
@@ -662,6 +688,22 @@ const Register = ({ slugOverride = "" }) => {
               >
                 Employees are invited by their manager.
               </Typography>
+
+              {isBusinessOwner ? <Accordion disableGutters elevation={0} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1, "&:before": { display: "none" } }}>
+                <AccordionSummary expandIcon={<ExpandMoreIcon />}><Box><Typography fontWeight={700}>Professional Website Design &amp; Promo Code</Typography><Typography variant="body2" color="text.secondary">Have a promo code or need help building your website?</Typography></Box></AccordionSummary>
+                <AccordionDetails><Stack spacing={1.5}>
+                  <Typography variant="body2" color="text.secondary">Your starter website is free. Our team can professionally customize an existing Schedulaa template for your business, with up to five pages.</Typography>
+                  <Typography variant="subtitle2">Basic Website Setup — US$499</Typography>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                    <TextField label="Promo code" value={websiteDesignPromoCode} onChange={(event) => { setWebsiteDesignPromoCode(event.target.value); setWebsiteDesignPromoClaim(""); setWebsiteDesignPromoOffer(null); }} fullWidth size="small" />
+                    <Button variant="outlined" onClick={applyWebsiteDesignPromo} disabled={!websiteDesignPromoCode.trim() || websiteDesignPromoBusy}>{websiteDesignPromoBusy ? "Checking…" : "Apply"}</Button>
+                  </Stack>
+                  {websiteDesignPromoOffer ? <Alert severity="success">Regular price: {new Intl.NumberFormat(undefined, { style: "currency", currency: (websiteDesignPromoOffer.currency || "usd").toUpperCase() }).format(websiteDesignPromoOffer.original_amount / 100)}. Discount: {new Intl.NumberFormat(undefined, { style: "currency", currency: (websiteDesignPromoOffer.currency || "usd").toUpperCase() }).format(websiteDesignPromoOffer.discount_amount / 100)}. Final pre-tax price: <strong>{new Intl.NumberFormat(undefined, { style: "currency", currency: (websiteDesignPromoOffer.currency || "usd").toUpperCase() }).format(websiteDesignPromoOffer.final_amount / 100)}</strong>{websiteDesignPromoOffer.stripe_expires_at ? ` • Expires ${new Date(websiteDesignPromoOffer.stripe_expires_at).toLocaleString()}` : ""}. It will be saved after successful registration.</Alert> : null}
+                  {websiteDesignPromoError ? <Alert severity="info">{websiteDesignPromoError}</Alert> : null}
+                  <FormControlLabel control={<Checkbox checked={websiteDesignInterest} onChange={(event) => setWebsiteDesignInterest(event.target.checked)} />} label="I’m interested in professional Website Design setup." />
+                  <Typography variant="caption" color="text.secondary">No payment or commitment required today. Service details are available after registration.</Typography>
+                </Stack></AccordionDetails>
+              </Accordion> : null}
 
               <Typography
                 variant="overline"

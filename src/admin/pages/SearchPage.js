@@ -24,6 +24,9 @@ import {
   FormControlLabel,
   Alert,
   CircularProgress,
+  Accordion,
+  AccordionSummary,
+  AccordionDetails,
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import platformAdminApi from "../../api/platformAdminApi";
@@ -47,6 +50,9 @@ export default function SearchPage() {
   const [createdTenant, setCreatedTenant] = useState(null);
   const [slugAvailability, setSlugAvailability] = useState(null);
   const [slugChecking, setSlugChecking] = useState(false);
+  const [websiteDesignOffer, setWebsiteDesignOffer] = useState(null);
+  const [websiteDesignOfferError, setWebsiteDesignOfferError] = useState("");
+  const [websiteDesignOfferBusy, setWebsiteDesignOfferBusy] = useState(false);
   const [tenantForm, setTenantForm] = useState({
     business_name: "",
     company_slug: "",
@@ -58,6 +64,7 @@ export default function SearchPage() {
     industry: "",
     customer_authorized_creation: false,
     publish_starter_website: false,
+    website_design_promotion_code: "",
   });
   const navigate = useNavigate();
   const viewerTimezone = useMemo(() => getUserTimezone(), []);
@@ -123,6 +130,17 @@ export default function SearchPage() {
     } finally {
       setCreateSubmitting(false);
     }
+  };
+
+  const validateWebsiteDesignOffer = async () => {
+    setWebsiteDesignOfferBusy(true); setWebsiteDesignOfferError("");
+    try {
+      const { data } = await platformAdminApi.post("/website-design/promo/validate", { code: tenantForm.website_design_promotion_code });
+      setWebsiteDesignOffer(data?.offer || null);
+    } catch (error) {
+      setWebsiteDesignOffer(null);
+      setWebsiteDesignOfferError(error?.response?.data?.error || "Promotion unavailable for Website Design.");
+    } finally { setWebsiteDesignOfferBusy(false); }
   };
 
   const resendInvitation = async () => {
@@ -409,6 +427,18 @@ export default function SearchPage() {
               </Stack>
               <TextField label="Email" type="email" value={tenantForm.email} onChange={(e) => updateTenantField("email", e.target.value)} required fullWidth />
               <TextField label="Phone" value={tenantForm.phone} onChange={(e) => updateTenantField("phone", e.target.value)} required fullWidth />
+              <Accordion disableGutters elevation={0} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1, "&:before": { display: "none" } }}>
+                <AccordionSummary expandIcon={<span>⌄</span>}><Typography fontWeight={700}>Website Design promo code (optional)</Typography></AccordionSummary>
+                <AccordionDetails><Stack spacing={1.25}>
+                  <Typography variant="body2" color="text.secondary">Save an eligible Website Design offer for this customer. This does not initiate payment or record customer interest.</Typography>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                    <TextField label="Promo code" value={tenantForm.website_design_promotion_code} onChange={(e) => { updateTenantField("website_design_promotion_code", e.target.value); setWebsiteDesignOffer(null); }} fullWidth />
+                    <Button variant="outlined" onClick={validateWebsiteDesignOffer} disabled={websiteDesignOfferBusy || !tenantForm.website_design_promotion_code.trim()}>{websiteDesignOfferBusy ? "Checking…" : "Validate"}</Button>
+                  </Stack>
+                  {websiteDesignOffer ? <Alert severity="success">{websiteDesignOffer.promotion_code} will save {new Intl.NumberFormat(undefined, { style: "currency", currency: (websiteDesignOffer.currency || "usd").toUpperCase() }).format(websiteDesignOffer.discount_amount / 100)}. Final pre-tax price: {new Intl.NumberFormat(undefined, { style: "currency", currency: (websiteDesignOffer.currency || "usd").toUpperCase() }).format(websiteDesignOffer.final_amount / 100)}.</Alert> : null}
+                  {websiteDesignOfferError ? <Alert severity="error">{websiteDesignOfferError}</Alert> : null}
+                </Stack></AccordionDetails>
+              </Accordion>
               <FormControlLabel
                 control={<Checkbox checked={tenantForm.publish_starter_website} onChange={(e) => updateTenantField("publish_starter_website", e.target.checked)} />}
                 label="The customer has authorized the immediate publication of their starter website using the business name and public information shown above."

@@ -92,6 +92,7 @@ import {
   PersonAddAlt as PersonAddAltIcon,
   InfoOutlined,
   HelpOutline as HelpOutlineIcon,
+  LocalOfferOutlined,
   PhotoCamera as PhotoCameraIcon,
   SwapHoriz as SwapHorizIcon,
   RocketLaunchOutlined,
@@ -146,6 +147,7 @@ import Tax from "./pages/sections/Tax";
 import SavedPayrollsPortal from "./pages/sections/SavedPayrollsPortal";
 import AddRecruiter from "./AddRecruiter";
 import WebsiteSuite from "./pages/sections/management/WebsiteSuite";
+import WebsiteDesignOffersPage from "./pages/sections/management/WebsiteDesignOffersPage";
 import OperationsLauncher from "./pages/sections/management/OperationsLauncher";
 import ManagerClientsWorkspace from "./pages/sections/management/ManagerClientsWorkspace";
 import ManagementFrame from "./components/ui/ManagementFrame";
@@ -317,6 +319,8 @@ const menuConfig = [
 
   // Website & pages
   { labelKey: "manager.menu.websitePages", key: "website-pages", icon: <Article />, tooltip: "Website & Pages: site builder, pages, SEO, and publish." },
+
+  { label: "Offers", key: "offers", icon: <LocalOfferOutlined sx={{ color: "#f97316" }} />, tooltip: "Professional setup offers and promo codes." },
 
   // Support tickets
   { label: "Support Tickets", key: "tickets", icon: <HelpOutlineIcon /> },
@@ -4960,6 +4964,9 @@ const NewManagementDashboard = ({
 
       case "website-pages":
         return <WebsiteSuite />;
+
+      case "offers":
+        return <WebsiteDesignOffersPage />;
 
       case "website-analytics":
         // Preserve old analytics deep links while keeping the Website & Pages

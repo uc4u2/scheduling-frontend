@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import api from "../../utils/api";
 import useCompanyId from "../../hooks/useCompanyId";
 import { WEBSITE_SETUP_SERVICES } from "../../landing/data/pricingCatalog";
+import useWebsiteDesignOffer from "./useWebsiteDesignOffer";
 
 const basicWebsiteSetup = WEBSITE_SETUP_SERVICES.items.find(({ key }) => key === "basic");
 
@@ -14,6 +15,7 @@ export default function WebsiteDesignReviewDialog({ open, onClose, onCheckoutSta
   const [loadingCompany, setLoadingCompany] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const { offer, package: websitePackage, loading: loadingOffer, refresh, remove } = useWebsiteDesignOffer({ enabled: open });
 
   useEffect(() => {
     if (!open || !companyId) return undefined;
@@ -35,7 +37,9 @@ export default function WebsiteDesignReviewDialog({ open, onClose, onCheckoutSta
       onCheckoutStarted?.();
       window.location.assign(data.checkout_url);
     } catch (requestError) {
-      setError(requestError?.displayMessage || requestError?.response?.data?.message || requestError?.response?.data?.error || requestError?.message || "Unable to start secure checkout. Please try again.");
+      const response = requestError?.response?.data;
+      if (response?.error === "saved_offer_unavailable") await refresh();
+      setError(response?.message || requestError?.displayMessage || response?.error || requestError?.message || "Unable to start secure checkout. Please try again.");
       setSubmitting(false);
     }
   };
@@ -49,19 +53,21 @@ export default function WebsiteDesignReviewDialog({ open, onClose, onCheckoutSta
           <Typography variant="subtitle1" fontWeight={800}>{loadingCompany ? <CircularProgress size={18} /> : companyName || "your active business"}</Typography>
           <Divider />
           <Stack spacing={0.5}>
-            <Typography variant="h6" fontWeight={800}>{basicWebsiteSetup.name}</Typography>
-            <Typography variant="h5" fontWeight={800}>{basicWebsiteSetup.price}</Typography>
+            <Typography variant="h6" fontWeight={800}>{websitePackage?.name || basicWebsiteSetup.name}</Typography>
+            <Typography variant="h5" fontWeight={800}>{offer?.original_amount != null ? new Intl.NumberFormat(undefined, { style: "currency", currency: (offer.currency || "usd").toUpperCase() }).format(offer.original_amount / 100) : basicWebsiteSetup.price}</Typography>
             <Typography variant="body2" color="text.secondary">One-time professional setup</Typography>
           </Stack>
-          <Stack component="ul" spacing={0.75} sx={{ pl: 2.5, my: 0 }}>{basicWebsiteSetup.includes.map((item) => <Typography component="li" variant="body2" key={item}>{item}</Typography>)}</Stack>
-          <Alert severity="info" variant="outlined">Your Schedulaa subscription is separate. Have a promo code? Enter it at checkout.</Alert>
+          {offer?.status === "active" ? <Alert severity="success" variant="outlined">Promotion <strong>{offer.promotion_code}</strong> applied. Discount: {new Intl.NumberFormat(undefined, { style: "currency", currency: (offer.currency || "usd").toUpperCase() }).format((offer.discount_amount || 0) / 100)}. Final pre-tax price: <strong>{new Intl.NumberFormat(undefined, { style: "currency", currency: (offer.currency || "usd").toUpperCase() }).format((offer.final_amount || 0) / 100)}</strong>. {offer.stripe_expires_at ? `Expires ${new Date(offer.stripe_expires_at).toLocaleString()}.` : offer.saved_until ? `Saved until ${new Date(offer.saved_until).toLocaleString()}.` : ""} <Link component="button" type="button" onClick={() => remove()}>Remove code</Link></Alert> : null}
+          <Stack component="ul" spacing={0.75} sx={{ pl: 2.5, my: 0 }}>{(websitePackage?.includes || basicWebsiteSetup.includes).map((item) => <Typography component="li" variant="body2" key={item}>{item}</Typography>)}</Stack>
+          {(websitePackage?.excludes || []).length ? <><Typography variant="subtitle2">Not included</Typography><Stack component="ul" spacing={0.75} sx={{ pl: 2.5, my: 0 }}>{websitePackage.excludes.map((item) => <Typography component="li" variant="body2" key={item}>{item}</Typography>)}</Stack></> : null}
+          <Alert severity="info" variant="outlined">Your Schedulaa subscription and domain registration costs are separate. {offer?.status === "active" ? "Your saved promotion will be revalidated before Checkout." : "Have a promo code? Enter it at checkout, or save it from Offers first."}</Alert>
           <Typography variant="body2" color="text.secondary">Need a larger website? <Link component="button" type="button" onClick={() => navigate("/contact?topic=website-setup-growth")}>Talk to us about Growth or Premium setup</Link>.</Typography>
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 2 }}>
         <Button onClick={onClose} disabled={submitting}>Cancel</Button>
-        <Button variant="contained" onClick={beginCheckout} disabled={submitting || loadingCompany}>{submitting ? "Opening secure checkout…" : "Continue to secure checkout"}</Button>
+        <Button variant="contained" onClick={beginCheckout} disabled={submitting || loadingCompany || loadingOffer || offer?.status === "redeemed"}>{submitting ? "Opening secure checkout…" : "Continue to secure checkout"}</Button>
       </DialogActions>
     </Dialog>
   );

@@ -315,6 +315,7 @@ export default function Tenant360Page() {
   const publishStatus = website.is_live ? "live" : "draft";
   const marketingConsent = tenant.platform_marketing_consent || {};
   const primaryOwnerActivation = tenant.primary_owner_activation || {};
+  const websiteDesignOffer = tenant.website_design_offer || {};
   const marketingConsentStatus = marketingConsent.status || "no_consent";
   const marketingConsentLabel = {
     subscribed: "Subscribed",
@@ -492,6 +493,12 @@ export default function Tenant360Page() {
                 <ListItemText
                   primary="Risk score"
                   secondary={tenant.risk_profile?.risk_score ?? 0}
+                />
+              </ListItem>
+              <ListItem>
+                <ListItemText
+                  primary="Website Design & Offers"
+                  secondary={websiteDesignOffer.promotion_code ? `${websiteDesignOffer.promotion_code} • ${websiteDesignOffer.status || "saved"} • ${websiteDesignOffer.final_amount != null ? `${(websiteDesignOffer.final_amount / 100).toFixed(2)} ${(websiteDesignOffer.currency || "USD").toUpperCase()}` : ""}` : websiteDesignOffer.design_interest_at ? "Website Design interest recorded" : "No Website Design offer saved"}
                 />
               </ListItem>
               <ListItem>
