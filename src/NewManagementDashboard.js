@@ -5237,7 +5237,7 @@ const NewManagementDashboard = ({
                     </ListItemIcon>
                     {drawerExpanded && (
                       <ListItemText
-                        primary={item.key === "offers" ? <Badge color="warning" variant="dot" invisible={navigationWebsiteDesignOffer?.status !== "active"} sx={{ "& .MuiBadge-badge": { right: -8, top: 8 } }}>{item.navLabel || item.label}</Badge> : item.navLabel || item.label}
+                        primary={item.key === "offers" ? <Badge color="warning" badgeContent={1} invisible={navigationWebsiteDesignOffer?.status !== "active"} sx={{ "& .MuiBadge-badge": { right: -8, top: 8 } }}>{item.navLabel || item.label}</Badge> : item.navLabel || item.label}
                         primaryTypographyProps={{ sx: { whiteSpace: "nowrap", overflow: "visible" } }}
                         sx={{ pr: 1 }}
                       />
