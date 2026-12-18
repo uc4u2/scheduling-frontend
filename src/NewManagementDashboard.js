@@ -178,6 +178,7 @@ import MobileManagerHome from "./components/manager/MobileManagerHome";
 import useManagerDashboardPreferences from "./components/manager/useManagerDashboardPreferences";
 import BusinessFinanceShell from "./pages/finance/BusinessFinanceShell";
 import OwnershipTransferDialog from "./components/manager/OwnershipTransferDialog";
+import WebsiteDesignOfferPopup from "./components/manager/WebsiteDesignOfferPopup";
 
 // NEW — FullCalendar for the Setmore-style panel
 import FullCalendar from "@fullcalendar/react";
@@ -2985,7 +2986,10 @@ const NewManagementDashboard = ({
     const stored = (typeof window !== "undefined" && window.localStorage.getItem("role")) || "";
     return String(stored).toLowerCase() === "manager";
   }, [currentUserInfo]);
-  const { offer: navigationWebsiteDesignOffer } = useWebsiteDesignOffer({ enabled: isManager });
+  const {
+    offer: navigationWebsiteDesignOffer,
+    package: navigationWebsiteDesignPackage,
+  } = useWebsiteDesignOffer({ enabled: isManager });
   const canManageOnboarding = Boolean(currentUserInfo?.can_manage_onboarding);
   const canManageOnboardingLimited = Boolean(currentUserInfo?.can_manage_onboarding_limited);
   const canManageShifts = Boolean(currentUserInfo?.can_manage_shifts);
@@ -5410,6 +5414,14 @@ const NewManagementDashboard = ({
         {selectedView !== "team" && <GlobalBillingBanner />}
         {renderView()}
       </Box>
+      <WebsiteDesignOfferPopup
+        enabled={Boolean(token && isManager && currentUserInfo && !supportMode)}
+        currentUserInfo={currentUserInfo}
+        offer={navigationWebsiteDesignOffer}
+        websitePackage={navigationWebsiteDesignPackage}
+        onBuildItYourself={() => handleNavSelect("website-pages")}
+        onOpenOffers={() => handleNavSelect("offers")}
+      />
     </Box>
   );
 };
