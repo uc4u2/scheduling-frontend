@@ -115,3 +115,16 @@ test("requires applying a public Basic offer before discounted checkout", async 
   expect(screen.getByLabelText("Promo code")).toHaveValue("PUBLIC");
   expect(screen.queryByTestId("review-dialog")).not.toBeInTheDocument();
 });
+
+test("Basic badge counts only distinct, unclaimed and unexpired assignments", async () => {
+  mockHookOverride = () => ({ offer: null, package: { name: "Basic Website Setup", original_amount: 49900, currency: "usd" },
+    loading: false, resolved: true, error: "", refresh: jest.fn(), save: jest.fn(), remove: jest.fn(), assignedOffers: [
+      { id: 1, status: "available", promotion: { id: 100, promotion_identity: "same", final_amount: 29900, currency: "usd" } },
+      { id: 2, status: "available", promotion: { id: 100, promotion_identity: "same", final_amount: 29900, currency: "usd" } },
+      { id: 3, status: "available", promotion: { id: 101, expires_at: "2020-01-01T00:00:00Z" } },
+      { id: 4, status: "claimed", promotion: { id: 102 } },
+    ] });
+  render(<WebsiteDesignOffersPage />);
+  expect(screen.getByText("1 offer")).toBeInTheDocument();
+  await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/api/manager/website-design/services"));
+});
