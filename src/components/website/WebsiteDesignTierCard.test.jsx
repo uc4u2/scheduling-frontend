@@ -27,3 +27,18 @@ test("does not advertise an already expired assignment", () => {
   expect(screen.getByText("US$1,500")).toBeInTheDocument();
   expect(screen.queryByText("US$700")).not.toBeInTheDocument();
 });
+
+test("offers distinct additional assignments and skips exhausted promotions", () => {
+  mockAssignedOffers = [
+    { id: 6, status: "available", promotion: { id: 60, campaign_name: "First", service_key: "website_design_growth", final_amount: 70000, currency: "usd" } },
+    { id: 7, status: "available", promotion: { id: 70, campaign_name: "Second", service_key: "website_design_growth", final_amount: 80000, currency: "usd" } },
+    { id: 8, status: "available", promotion: { id: 80, campaign_name: "Exhausted", service_key: "website_design_growth", final_amount: 50000, currency: "usd", max_redemptions: 2, stripe_times_redeemed: 2 } },
+  ];
+  render(<WebsiteDesignTierCard service={{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 150000, currency: "usd", includes: [] }} />);
+  expect(screen.getByText("2 offers")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "View details" }));
+  expect(screen.getByText("Second")).toBeInTheDocument();
+  expect(screen.queryByText("Exhausted")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Claim this offer" }));
+  expect(mockClaim).toHaveBeenCalledWith(7, { confirmReplace: false });
+});

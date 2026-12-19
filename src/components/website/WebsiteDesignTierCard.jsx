@@ -10,13 +10,25 @@ export default function WebsiteDesignTierCard({ service, requestedCode, onOtherS
   const { offer, assignedOffers, loading, error, resolved, refresh, claimAssignedOffer } = useWebsiteDesignOffer({ serviceKey: service.service_key });
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [confirmReplace, setConfirmReplace] = useState(false);
+  const [replaceTarget, setReplaceTarget] = useState(null);
   const [message, setMessage] = useState("");
   const [now, setNow] = useState(Date.now());
   useEffect(() => { if (requestedCode) setDetailsOpen(true); }, [requestedCode]);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60000); return () => window.clearInterval(timer); }, []);
   const active = isWebsiteDesignOfferActive(offer, now) ? offer : null;
-  const assignment = assignedOffers.find((item) => item.status === "available" && item.promotion?.service_key === service.service_key && (!item.promotion.expires_at || new Date(item.promotion.expires_at).getTime() > now));
+  const seen = new Set();
+  const availableAssignments = assignedOffers.filter((item) => {
+    const promotion = item.promotion;
+    if (item.status !== "available" || promotion?.service_key !== service.service_key) return false;
+    if (promotion.expires_at && new Date(promotion.expires_at).getTime() <= now) return false;
+    if (promotion.max_redemptions != null && (promotion.stripe_times_redeemed || 0) >= promotion.max_redemptions) return false;
+    const identity = promotion.promotion_identity || promotion.id || item.id;
+    if (seen.has(identity) || (active?.promotion_identity && active.promotion_identity === promotion.promotion_identity)) return false;
+    seen.add(identity);
+    return true;
+  });
+  const assignment = active ? null : availableAssignments[0];
+  const otherAssignments = active ? availableAssignments : availableAssignments.slice(1);
   const display = active || assignment?.promotion;
   const expiresAt = display?.stripe_expires_at || (!active ? display?.expires_at : null);
   const minutesRemaining = expiresAt ? Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 60000)) : null;
@@ -24,20 +36,20 @@ export default function WebsiteDesignTierCard({ service, requestedCode, onOtherS
   const ready = resolved && !loading && !error && service.available && !purchased;
   const price = display?.final_amount ?? service.original_amount;
   const currency = display?.currency || service.currency;
-  const claim = async (replace = false) => {
+  const claim = async (target, replace = false) => {
     try {
-      await claimAssignedOffer(assignment.id, { confirmReplace: replace });
-      setConfirmReplace(false);
+      await claimAssignedOffer(target.id, { confirmReplace: replace });
+      setReplaceTarget(null);
       setMessage("");
     } catch (failure) {
-      if (failure?.response?.data?.error === "existing_saved_offer_requires_confirmation") setConfirmReplace(true);
+      if (failure?.response?.data?.error === "existing_saved_offer_requires_confirmation") setReplaceTarget(target);
       else setMessage("This offer could not be claimed. Please try again.");
     }
   };
   return <>
     <Card variant="outlined" sx={{ borderRadius: 2.5, height: "100%" }}><CardContent><Stack spacing={1.25} alignItems="flex-start">
       <Typography variant="h6" fontWeight={800}>{service.name}</Typography>
-      {assignment ? <Chip size="small" label="Special offer" sx={{ color: "#9a3412", bgcolor: "#ffedd5", border: "1px solid #fdba74" }} /> : service.service_key === "website_design_growth" ? <Chip size="small" label="Recommended" /> : null}
+      {!purchased && availableAssignments.length ? <Chip size="small" label={`${availableAssignments.length} offer${availableAssignments.length === 1 ? "" : "s"}`} sx={{ color: "#9a3412", bgcolor: "#ffedd5", border: "1px solid #fdba74" }} /> : service.service_key === "website_design_growth" ? <Chip size="small" label="Recommended" /> : null}
       {minutesRemaining != null && Number.isFinite(minutesRemaining) ? <Typography variant="caption" color="text.secondary">Offer ends in {Math.floor(minutesRemaining / 1440)}d {Math.floor((minutesRemaining % 1440) / 60)}h {minutesRemaining % 60}m</Typography> : null}
       {!resolved || loading ? <Typography>Loading offer…</Typography> : error ? <Button onClick={refresh}>Retry</Button> : !service.available ? <Typography color="text.secondary">Pricing unavailable</Typography> : purchased ? <Typography>Purchased</Typography> : <Typography fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>}
       <Button variant="outlined" onClick={() => setDetailsOpen(true)}>View details</Button>
@@ -46,8 +58,9 @@ export default function WebsiteDesignTierCard({ service, requestedCode, onOtherS
       {message ? <Alert severity="error">{message}</Alert> : null}
       {!ready ? <Typography>{purchased ? "This service has been purchased." : "Pricing or offer details are unavailable. Please try again."}</Typography> : <><Typography variant="h5" fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>{display ? <Typography color="text.secondary">Regular {formatWebsiteDesignMoney(display.original_amount, currency)} · Save {formatWebsiteDesignMoney(display.discount_amount, currency)}</Typography> : null}{active ? <Typography>{active.promotion_code} applied</Typography> : assignment ? <Typography>No payment required to claim.</Typography> : null}<Box component="ul">{(service.includes || []).map((item) => <li key={item}>{item}</li>)}</Box><WebsiteDesignCommitments commitments={display?.campaign_commitments || {}} /><Typography variant="body2" color="text.secondary">One-time setup. Subscription and domain registration costs are separate. Additional custom requirements may be quoted separately.</Typography></>}
       {ready ? <WebsiteDesignPromoEntry key={requestedCode || service.service_key} initialCode={requestedCode || ""} expectedServiceKey={service.service_key} onOtherService={(key, code) => { setDetailsOpen(false); onOtherService?.(key, code); }} /> : null}
-    </Stack></DialogContent><DialogActions><Button onClick={() => setDetailsOpen(false)}>Close</Button>{ready ? <Button variant="contained" onClick={() => assignment && !active ? claim() : setReviewOpen(true)}>{assignment && !active ? "Claim offer" : "Review setup"}</Button> : null}</DialogActions></Dialog>
-    <Dialog open={confirmReplace} onClose={() => setConfirmReplace(false)}><DialogTitle>Replace your saved offer?</DialogTitle><DialogActions><Button onClick={() => setConfirmReplace(false)}>Cancel</Button><Button onClick={() => claim(true)}>Replace offer</Button></DialogActions></Dialog>
+      {ready && otherAssignments.length ? <Stack spacing={1}><Typography fontWeight={700}>Other available offers</Typography>{otherAssignments.map((item) => <Box key={item.id} sx={{ p: 1.5, border: 1, borderColor: "divider", borderRadius: 2 }}><Typography fontWeight={700}>{item.promotion.campaign_name || "Website setup offer"}</Typography><Typography variant="body2">{formatWebsiteDesignMoney(item.promotion.final_amount, item.promotion.currency)}</Typography><Button onClick={() => claim(item)}>Claim this offer</Button></Box>)}</Stack> : null}
+    </Stack></DialogContent><DialogActions><Button onClick={() => setDetailsOpen(false)}>Close</Button>{ready ? <Button variant="contained" onClick={() => assignment && !active ? claim(assignment) : setReviewOpen(true)}>{assignment && !active ? "Claim offer" : "Review setup"}</Button> : null}</DialogActions></Dialog>
+    <Dialog open={Boolean(replaceTarget)} onClose={() => setReplaceTarget(null)}><DialogTitle>Replace your saved offer?</DialogTitle><DialogActions><Button onClick={() => setReplaceTarget(null)}>Cancel</Button><Button onClick={() => claim(replaceTarget, true)}>Replace offer</Button></DialogActions></Dialog>
     <WebsiteDesignReviewDialog open={reviewOpen} onClose={() => setReviewOpen(false)} serviceKey={service.service_key} regularPrice={service} />
   </>;
 }
