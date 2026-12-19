@@ -4,11 +4,14 @@ import WebsiteDesignTierCard from "./WebsiteDesignTierCard";
 
 const mockClaim = jest.fn();
 let mockAssignedOffers = [{ id: 4, status: "available", promotion: { service_key: "website_design_growth", original_amount: 150000, final_amount: 70000, discount_amount: 80000, currency: "usd" } }];
+let mockFailure = false;
+const mockRefresh = jest.fn();
 jest.mock("../../utils/api", () => ({ __esModule: true, default: { post: jest.fn() } }));
 jest.mock("./useWebsiteDesignOffer", () => () => ({
   offer: null,
   assignedOffers: mockAssignedOffers,
-  resolved: true, loading: false, error: "", refresh: jest.fn(), claimAssignedOffer: mockClaim,
+  package: { available: true, original_amount: 150000, currency: "usd" },
+  resolved: !mockFailure, loading: false, error: mockFailure ? "Unavailable" : "", refresh: mockRefresh, claimAssignedOffer: mockClaim,
 }));
 jest.mock("./WebsiteDesignReviewDialog", () => () => null);
 
@@ -41,4 +44,20 @@ test("offers distinct additional assignments and skips exhausted promotions", ()
   expect(screen.queryByText("Exhausted")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Claim this offer" }));
   expect(mockClaim).toHaveBeenCalledWith(7, { confirmReplace: false });
+});
+
+test("uses the verified price rather than stale card data", () => {
+  mockAssignedOffers = [];
+  render(<WebsiteDesignTierCard service={{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 100000, currency: "usd" }} />);
+  expect(screen.getByText("US$1,500")).toBeInTheDocument();
+  expect(screen.queryByText("US$1,000")).not.toBeInTheDocument();
+});
+
+test("offers Retry rather than a price when the tier cannot be resolved", () => {
+  mockFailure = true;
+  render(<WebsiteDesignTierCard service={{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 150000, currency: "usd" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(mockRefresh).toHaveBeenCalled();
+  expect(screen.queryByText("US$1,500")).not.toBeInTheDocument();
+  mockFailure = false;
 });

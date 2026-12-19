@@ -7,7 +7,7 @@ import WebsiteDesignPromoEntry from "./WebsiteDesignPromoEntry";
 import { formatWebsiteDesignMoney, isWebsiteDesignOfferActive } from "./websiteDesignOfferState";
 
 export default function WebsiteDesignTierCard({ service, requestedCode, onOtherService }) {
-  const { offer, assignedOffers, loading, error, resolved, refresh, claimAssignedOffer } = useWebsiteDesignOffer({ serviceKey: service.service_key });
+  const { offer, assignedOffers, package: verifiedPackage, loading, error, resolved, refresh, claimAssignedOffer } = useWebsiteDesignOffer({ serviceKey: service.service_key });
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [replaceTarget, setReplaceTarget] = useState(null);
@@ -33,9 +33,9 @@ export default function WebsiteDesignTierCard({ service, requestedCode, onOtherS
   const expiresAt = display?.stripe_expires_at || (!active ? display?.expires_at : null);
   const minutesRemaining = expiresAt ? Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 60000)) : null;
   const purchased = Boolean(offer?.paid_at || offer?.status === "redeemed");
-  const ready = resolved && !loading && !error && service.available && !purchased;
-  const price = display?.final_amount ?? service.original_amount;
-  const currency = display?.currency || service.currency;
+  const ready = resolved && !loading && !error && verifiedPackage?.available && !purchased;
+  const price = display?.final_amount ?? verifiedPackage?.original_amount;
+  const currency = display?.currency || verifiedPackage?.currency;
   const claim = async (target, replace = false) => {
     try {
       await claimAssignedOffer(target.id, { confirmReplace: replace });
@@ -51,7 +51,7 @@ export default function WebsiteDesignTierCard({ service, requestedCode, onOtherS
       <Typography variant="h6" fontWeight={800}>{service.name}</Typography>
       {!purchased && availableAssignments.length ? <Chip size="small" label={`${availableAssignments.length} offer${availableAssignments.length === 1 ? "" : "s"}`} sx={{ color: "#9a3412", bgcolor: "#ffedd5", border: "1px solid #fdba74" }} /> : service.service_key === "website_design_growth" ? <Chip size="small" label="Recommended" /> : null}
       {minutesRemaining != null && Number.isFinite(minutesRemaining) ? <Typography variant="caption" color="text.secondary">Offer ends in {Math.floor(minutesRemaining / 1440)}d {Math.floor((minutesRemaining % 1440) / 60)}h {minutesRemaining % 60}m</Typography> : null}
-      {!resolved || loading ? <Typography>Loading offer…</Typography> : error ? <Button onClick={refresh}>Retry</Button> : !service.available ? <Typography color="text.secondary">Pricing unavailable</Typography> : purchased ? <Typography>Purchased</Typography> : <Typography fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>}
+      {loading ? <Typography>Loading offer…</Typography> : error || !resolved ? <Button onClick={refresh}>Retry</Button> : !verifiedPackage?.available ? <Typography color="text.secondary">Pricing unavailable</Typography> : purchased ? <Typography>Purchased</Typography> : <Typography fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>}
       <Button variant="outlined" onClick={() => setDetailsOpen(true)}>View details</Button>
     </Stack></CardContent></Card>
     <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} fullWidth maxWidth="sm"><DialogTitle>{service.name}</DialogTitle><DialogContent dividers><Stack spacing={2}>

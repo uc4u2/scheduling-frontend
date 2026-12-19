@@ -1,12 +1,13 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import WebsiteDesignOffersPage from "./WebsiteDesignOffersPage";
 
 const mockSave = jest.fn();
 const mockRemove = jest.fn();
 const mockGet = jest.fn();
+let mockHookOverride = null;
 
-jest.mock("../../../components/website/useWebsiteDesignOffer", () => () => ({
+jest.mock("../../../components/website/useWebsiteDesignOffer", () => (options) => mockHookOverride ? mockHookOverride(options) : ({
   offer: {
     status: "active",
     promotion_code: "SAVE200",
@@ -35,6 +36,7 @@ jest.mock("../../../components/website/WebsiteDesignReviewDialog", () => ({ open
 jest.mock("../../../utils/api", () => ({ __esModule: true, default: { get: (...args) => mockGet(...args) } }));
 
 beforeEach(() => {
+  mockHookOverride = null;
   mockGet.mockResolvedValue({ data: { promotions: [] } });
   mockSave.mockResolvedValue({});
   mockRemove.mockResolvedValue({});
@@ -69,4 +71,36 @@ test("moves the purchase action before the collapsed package information without
   expect(button.compareDocumentPosition(accordion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByText("Ivory Studio")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Preview website" })).not.toBeInTheDocument();
+});
+
+test("keeps other services visible when the Basic price lookup fails", async () => {
+  const retry = jest.fn();
+  mockHookOverride = (options) => options?.serviceKey === "website_design_growth"
+    ? { offer: null, package: { available: true, original_amount: 150000, currency: "usd" }, loading: false, resolved: true, error: "", refresh: retry, assignedOffers: [] }
+    : { offer: null, package: null, loading: false, resolved: false, error: "Unavailable", refresh: retry, assignedOffers: [] };
+  mockGet.mockResolvedValue({ data: { services: [{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 150000, currency: "usd" }] } });
+  render(<WebsiteDesignOffersPage />);
+
+  expect(screen.getByText("Basic Website Setup")).toBeInTheDocument();
+  expect(await screen.findByText("US$1,500")).toBeInTheDocument();
+  expect(screen.getByText("Premium Website Setup")).toBeInTheDocument();
+  expect(screen.getByText("Marketing Credits")).toBeInTheDocument();
+  expect(screen.queryByText(/US\$499/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(retry).toHaveBeenCalled();
+});
+
+test("does not advertise expired or exhausted Basic assignments", async () => {
+  mockHookOverride = () => ({
+    offer: null, package: { name: "Basic Website Setup", original_amount: 49900, currency: "usd" },
+    loading: false, resolved: true, error: "", refresh: jest.fn(), save: jest.fn(), remove: jest.fn(),
+    assignedOffers: [
+      { id: 1, status: "available", promotion: { id: 1, expires_at: "2020-01-01T00:00:00Z", final_amount: 29900, discount_amount: 20000 } },
+      { id: 2, status: "available", promotion: { id: 2, max_redemptions: 2, stripe_times_redeemed: 2, final_amount: 29900, discount_amount: 20000 } },
+    ],
+  });
+  render(<WebsiteDesignOffersPage initialWebsiteDesignDetail />);
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: /Get my website set up — US\$499/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Claim offer" })).not.toBeInTheDocument();
 });
