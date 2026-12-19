@@ -18,6 +18,18 @@ const OFFER_CHANGED_EVENT = "schedulaa:website-design-offer-changed";
 // Coalesce their tenant-scoped reads so a transition cannot create a burst of
 // identical authenticated requests (or let an older response win a newer one).
 const inFlightOfferReads = new Map();
+const inFlightCatalogues = new Map();
+
+function readCatalogue(companyId) {
+  const key = String(companyId);
+  if (!inFlightCatalogues.has(key)) {
+    const request = api.get("/api/manager/website-design/services")
+      .then((response) => response.data?.services || [])
+      .finally(() => inFlightCatalogues.delete(key));
+    inFlightCatalogues.set(key, request);
+  }
+  return inFlightCatalogues.get(key);
+}
 
 function readOffer(companyId, serviceKey) {
   const key = `${companyId}:${serviceKey}`;
@@ -50,13 +62,16 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
     setLoading(true);
     setError("");
     try {
-      const payload = await readOffer(companyId, serviceKey);
+      const [payload, services] = await Promise.all([readOffer(companyId, serviceKey), readCatalogue(companyId)]);
+      const service = services.find((item) => item.service_key === serviceKey);
+      if (!service?.available || service.original_amount == null) throw new Error("Website Design price unavailable");
+      const verifiedPayload = { ...payload, package: { ...payload.package, ...service } };
       if (requestVersion.current === version) {
-        setData(payload);
+        setData(verifiedPayload);
         setDataContext(contextKey);
         setResolved(true);
       }
-      return payload;
+      return verifiedPayload;
     } catch (requestError) {
       if (requestVersion.current === version) {
         setData(null);
@@ -93,38 +108,31 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
       ...(designInterest ? { design_interest: true } : {}),
       ...(confirmReplace ? { confirm_replace: true } : {}),
     });
-    if (response.data?.offer?.service_key === serviceKey) {
-      setData(response.data);
-      setDataContext(contextKey);
-      setResolved(true);
-    }
+    setResolved(false);
     announceOfferChange();
+    await refresh();
     return response.data;
-  }, [serviceKey, contextKey]);
+  }, [refresh]);
 
   const remove = useCallback(async () => {
     const response = await api.delete("/api/manager/website-design/offer", { params: { service_key: serviceKey } });
-    setData(response.data);
-    setDataContext(contextKey);
-    setResolved(true);
+    setResolved(false);
     announceOfferChange();
+    await refresh();
     return response.data;
-  }, [serviceKey, contextKey]);
+  }, [serviceKey, refresh]);
 
   const claimAssignedOffer = useCallback(async (assignmentId, { confirmReplace = false } = {}) => {
     const response = await api.post(`/api/manager/website-design/assigned-offers/${assignmentId}/claim`, {
       confirm_replace: confirmReplace,
     });
-    if (response.data?.offer?.service_key === serviceKey) {
-      setData(response.data);
-      setDataContext(contextKey);
-      setResolved(true);
-    }
+    setResolved(false);
     announceOfferChange();
+    await refresh();
     return response.data;
-  }, [serviceKey, contextKey]);
+  }, [refresh]);
 
-  const currentData = dataContext === contextKey ? data : null;
+  const currentData = dataContext === contextKey && resolved && !loading ? data : null;
 
   return {
     data: currentData,
