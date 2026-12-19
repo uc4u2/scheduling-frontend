@@ -72,6 +72,9 @@ test("moves the purchase action before the collapsed package information without
   expect(button.compareDocumentPosition(accordion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByText("Ivory Studio")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Preview website" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Back to all offers" }));
+  expect(screen.getByText("Marketing Credits")).toBeInTheDocument();
+  await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/api/manager/website-design/services"));
 });
 
 test("keeps other services visible when the Basic price lookup fails", async () => {

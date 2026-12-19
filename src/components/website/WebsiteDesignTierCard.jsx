@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from "@mui/material";
+import TrendingUpRoundedIcon from "@mui/icons-material/TrendingUpRounded";
+import WorkspacePremiumRoundedIcon from "@mui/icons-material/WorkspacePremiumRounded";
 import useWebsiteDesignOffer from "./useWebsiteDesignOffer";
 import WebsiteDesignReviewDialog from "./WebsiteDesignReviewDialog";
 import WebsiteDesignCommitments from "./WebsiteDesignCommitments";
@@ -57,6 +59,8 @@ export default function WebsiteDesignTierCard({ service, requestedCode, requeste
   return <>
     <Card variant="outlined" sx={{ borderRadius: 2.5, height: "100%" }}><CardContent><Stack spacing={1.25} alignItems="flex-start">
       <Typography variant="h6" fontWeight={800}>{service.name}</Typography>
+      {service.service_key === "website_design_growth" ? <TrendingUpRoundedIcon color="primary" aria-hidden="true" /> : <WorkspacePremiumRoundedIcon color="primary" aria-hidden="true" />}
+      <Typography variant="body2" color="text.secondary">{service.service_key === "website_design_growth" ? "A branded website with more room for your services and products." : "A personalized website with additional pages and content support."}</Typography>
       <Stack direction="row" spacing={1} flexWrap="wrap">{service.service_key === "website_design_growth" ? <Chip size="small" label="Recommended" /> : null}{!purchased && availableAssignments.length ? <Chip size="small" label={`${availableAssignments.length} offer${availableAssignments.length === 1 ? "" : "s"}`} sx={{ color: "#9a3412", bgcolor: "#ffedd5", border: "1px solid #fdba74" }} /> : null}</Stack>
       {minutesRemaining != null && Number.isFinite(minutesRemaining) ? <Typography variant="caption" color="text.secondary">Offer ends in {Math.floor(minutesRemaining / 1440)}d {Math.floor((minutesRemaining % 1440) / 60)}h {minutesRemaining % 60}m</Typography> : null}
       {loading ? <Typography>Loading offer…</Typography> : error || !resolved ? <Button onClick={refresh}>Retry</Button> : !verifiedPackage?.available ? <Typography color="text.secondary">Pricing unavailable</Typography> : purchased ? <Typography>Purchased</Typography> : <Typography fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>}
