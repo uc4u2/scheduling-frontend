@@ -1,16 +1,18 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from "@mui/material";
 import useWebsiteDesignOffer from "./useWebsiteDesignOffer";
 import WebsiteDesignReviewDialog from "./WebsiteDesignReviewDialog";
 import WebsiteDesignCommitments from "./WebsiteDesignCommitments";
+import WebsiteDesignPromoEntry from "./WebsiteDesignPromoEntry";
 import { formatWebsiteDesignMoney, isWebsiteDesignOfferActive } from "./websiteDesignOfferState";
 
-export default function WebsiteDesignTierCard({ service }) {
+export default function WebsiteDesignTierCard({ service, requestedCode, onOtherService }) {
   const { offer, assignedOffers, loading, error, resolved, refresh, claimAssignedOffer } = useWebsiteDesignOffer({ serviceKey: service.service_key });
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [message, setMessage] = useState("");
+  useEffect(() => { if (requestedCode) setDetailsOpen(true); }, [requestedCode]);
   const active = isWebsiteDesignOfferActive(offer) ? offer : null;
   const assignment = assignedOffers.find((item) => item.status === "available" && item.promotion?.service_key === service.service_key && (!item.promotion.expires_at || new Date(item.promotion.expires_at).getTime() > Date.now()));
   const display = active || assignment?.promotion;
@@ -38,6 +40,7 @@ export default function WebsiteDesignTierCard({ service }) {
     <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} fullWidth maxWidth="sm"><DialogTitle>{service.name}</DialogTitle><DialogContent dividers><Stack spacing={2}>
       {message ? <Alert severity="error">{message}</Alert> : null}
       {!ready ? <Typography>{purchased ? "This service has been purchased." : "Pricing or offer details are unavailable. Please try again."}</Typography> : <><Typography variant="h5" fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>{display ? <Typography color="text.secondary">Regular {formatWebsiteDesignMoney(display.original_amount, currency)} · Save {formatWebsiteDesignMoney(display.discount_amount, currency)}</Typography> : null}{active ? <Typography>{active.promotion_code} applied</Typography> : assignment ? <Typography>No payment required to claim.</Typography> : null}<Box component="ul">{(service.includes || []).map((item) => <li key={item}>{item}</li>)}</Box><WebsiteDesignCommitments commitments={display?.campaign_commitments || {}} /><Typography variant="body2" color="text.secondary">One-time setup. Subscription and domain registration costs are separate. Additional custom requirements may be quoted separately.</Typography></>}
+      {ready ? <WebsiteDesignPromoEntry key={requestedCode || service.service_key} initialCode={requestedCode || ""} expectedServiceKey={service.service_key} onOtherService={(key, code) => { setDetailsOpen(false); onOtherService?.(key, code); }} /> : null}
     </Stack></DialogContent><DialogActions><Button onClick={() => setDetailsOpen(false)}>Close</Button>{ready ? <Button variant="contained" onClick={() => assignment && !active ? claim() : setReviewOpen(true)}>{assignment && !active ? "Claim offer" : "Review setup"}</Button> : null}</DialogActions></Dialog>
     <Dialog open={confirmReplace} onClose={() => setConfirmReplace(false)}><DialogTitle>Replace your saved offer?</DialogTitle><DialogActions><Button onClick={() => setConfirmReplace(false)}>Cancel</Button><Button onClick={() => claim(true)}>Replace offer</Button></DialogActions></Dialog>
     <WebsiteDesignReviewDialog open={reviewOpen} onClose={() => setReviewOpen(false)} serviceKey={service.service_key} regularPrice={service} />
