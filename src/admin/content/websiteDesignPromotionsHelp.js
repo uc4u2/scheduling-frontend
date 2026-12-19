@@ -36,8 +36,20 @@ export const websiteDesignPromotionsHelp = [
     content: "Use Assign from an active campaign, Tenant Search, or Tenant 360. Choose the businesses, optionally enable the dismissible dashboard popup, then review the exact recipient count before confirmation. The review is snapshotted, so later search or filter changes cannot silently add recipients. An assignment puts an offer in a customer’s Offers centre; it does not charge them, reserve a Stripe redemption, replace a saved offer, or create a sales lead.",
   },
   {
-    title: "Claim, email, and revoke",
-    content: "Customers claim an assigned offer from Manager Offers. If they already have another saved promotion, they must explicitly choose whether to replace it. Claiming is not payment; the normal secure Website Design review and Checkout remain unchanged. Promotional email is currently unavailable because registered owners are not SalesLead CRM recipients. Dashboard visibility and popups do not require marketing consent. Revoke removes only the targeted assignment, preserves paid history, and does not disable a separately public promo code.",
+    title: "Select businesses and review recipients",
+    content: "Tenant Search supports individual selection, the current page, and Select all matching businesses. You can remove individual businesses after selecting all matching. The reviewed recipient list is snapshotted before assignment, so later filter changes never expand it. Free and inactive-subscription businesses can still receive Website Design offers; disabled or deleted businesses are skipped.",
+  },
+  {
+    title: "Claim, redeem, and revoke",
+    content: "Customers claim an assigned offer from Manager Offers. If they already have another saved promotion, they must explicitly choose whether to replace it. Claiming is not payment; the normal secure Website Design review and Checkout remain unchanged. A verified successful payment for the matching promotion marks it redeemed. Revoke removes only the targeted assignment, preserves paid history, and does not disable a separately public promo code.",
+  },
+  {
+    title: "Export eligible Google Contacts",
+    content: "Use Export selected contacts in Tenant Search, or Export eligible contacts from a campaign’s Assignments view. The point-in-time CSV includes only primary owners with current affirmative marketing consent who are not unsubscribed or suppressed. It never sends email, creates CRM leads, or changes consent. Choose a Google Contacts label, import the UTF-8 CSV into Google Contacts, and use BCC for privacy when emailing externally. Refresh an export before a future campaign and process external unsubscribe requests through the existing suppression workflow.",
+  },
+  {
+    title: "Future email and campaign capabilities",
+    content: "Automated owner CRM audiences, editable promotional email, consent-aware reminders, promotional QR attribution, conversion reporting, subscription discounts (including a possible first-six-month discount), and other add-on campaigns are future work. They are not enabled by assigning or exporting an offer today.",
   },
   {
     title: "Worked example (illustrative)",

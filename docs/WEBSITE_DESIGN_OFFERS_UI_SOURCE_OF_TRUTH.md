@@ -24,7 +24,9 @@ This document describes the React application presentation of the backend-owned 
 - Fixed discount input is expressed in customer-visible major units (for example `200.00`) and converted with string parsing in `src/admin/utils/websiteDesignPromotionMoney.js` to the existing minor-unit backend field (`20000`). No floating-point conversion is used.
 - Existing drafts and duplicates are hydrated from minor units into a two-decimal input. Blank maximum redemptions means Unlimited; a supplied value must be a positive integer.
 - The first wizard step presents a live summary from the configured Stripe Price, using the same converted discount value used in the draft/publish payload.
-- Tenant Search, Tenant 360, and the promotion catalogue reuse one compact assignment dialog. It snapshots the reviewed business IDs before confirmation, supports an optional dashboard popup, and presents promotional email as unavailable until the existing Sales CRM has a consent-safe registered-owner recipient adapter. This UI never creates SalesLead records or sends marketing mail itself.
+- Tenant Search, Tenant 360, and the promotion catalogue reuse one compact assignment dialog. Tenant Search supports Gmail-style individual/current-page selection plus a server-side **Select all matching businesses** snapshot with manual exclusions. It snapshots the reviewed business IDs before confirmation and supports an optional dashboard popup.
+- Tenant Search has separate administrative business-data CSV export and consent-safe Google Contacts export. The latter displays a point-in-time eligibility summary and downloads only primary owners eligible for platform marketing; it does not send email, create SalesLead records, or alter consent. Campaign assignment reports can export available/claimed assignment contacts using the same backend service.
+- Automated promotional email, an owner CRM recipient adapter, reminders, QR attribution, conversion reporting, subscription discounts, and other campaign types remain future work. They are not enabled by the assignment or export UI.
 
 ## Validation notes
 

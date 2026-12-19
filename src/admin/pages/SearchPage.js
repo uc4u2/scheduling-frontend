@@ -57,6 +57,12 @@ export default function SearchPage() {
   const [websiteDesignOfferError, setWebsiteDesignOfferError] = useState("");
   const [websiteDesignOfferBusy, setWebsiteDesignOfferBusy] = useState(false);
   const [selectedCompanyIds, setSelectedCompanyIds] = useState([]);
+  const [allMatchingSelection, setAllMatchingSelection] = useState(null);
+  const [excludedCompanyIds, setExcludedCompanyIds] = useState([]);
+  const [contactsExportOpen, setContactsExportOpen] = useState(false);
+  const [contactsExportSummary, setContactsExportSummary] = useState(null);
+  const [contactsExportLabel, setContactsExportLabel] = useState("Schedulaa");
+  const [contactsExportBusy, setContactsExportBusy] = useState(false);
   const [assignmentOpen, setAssignmentOpen] = useState(false);
   const [assignmentPromotions, setAssignmentPromotions] = useState([]);
   const [tenantForm, setTenantForm] = useState({
@@ -74,6 +80,27 @@ export default function SearchPage() {
   });
   const navigate = useNavigate();
   const viewerTimezone = useMemo(() => getUserTimezone(), []);
+
+  const resetAudienceSelection = () => {
+    setSelectedCompanyIds([]);
+    setAllMatchingSelection(null);
+    setExcludedCompanyIds([]);
+  };
+
+  const currentAudienceFilters = () => ({
+    all_matching: true,
+    q: query || undefined,
+    created_from: createdFrom || undefined,
+    created_to: createdTo || undefined,
+    plan: plan || undefined,
+    subscription_status: status || undefined,
+    has_domain: hasDomain || undefined,
+  });
+
+  const audienceSelection = () => allMatchingSelection || { company_ids: selectedCompanyIds };
+  const selectedCount = allMatchingSelection
+    ? Math.max(0, (allMatchingSelection.matching_count || 0) - excludedCompanyIds.length)
+    : selectedCompanyIds.length;
 
   const formatViewerDateTime = (value) => {
     if (!value) return "—";
@@ -177,7 +204,7 @@ export default function SearchPage() {
   const search = async () => {
     const { data } = await platformAdminApi.get(`/search?q=${encodeURIComponent(query)}`);
     setResults(data?.tenants || []);
-    setSelectedCompanyIds([]);
+    resetAudienceSelection();
   };
 
   const fetchTenants = async () => {
@@ -193,7 +220,7 @@ export default function SearchPage() {
     const { data } = await platformAdminApi.get("/tenants", { params: { ...params, limit: 200 } });
     setResults(data?.tenants || []);
     setPage(0);
-    setSelectedCompanyIds([]);
+    resetAudienceSelection();
   };
 
   const openAssignment = async () => {
@@ -205,7 +232,13 @@ export default function SearchPage() {
       setCreateError("Unable to load active offers for assignment.");
     }
   };
-  const toggleSelectedCompany = (id) => setSelectedCompanyIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  const toggleSelectedCompany = (id) => {
+    if (allMatchingSelection) {
+      setExcludedCompanyIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+      return;
+    }
+    setSelectedCompanyIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  };
   const hasResults = useMemo(() => results && results.length > 0, [results]);
   const pagedResults = useMemo(() => {
     if (!hasResults) return [];
@@ -213,9 +246,57 @@ export default function SearchPage() {
     return results.slice(start, start + rowsPerPage);
   }, [hasResults, page, rowsPerPage, results]);
   const pageCompanyIds = pagedResults.map((tenant) => tenant.id);
-  const pageAllSelected = pageCompanyIds.length > 0 && pageCompanyIds.every((id) => selectedCompanyIds.includes(id));
-  const toggleCurrentPage = () => setSelectedCompanyIds((current) => pageAllSelected ? current.filter((id) => !pageCompanyIds.includes(id)) : [...new Set([...current, ...pageCompanyIds])]);
-  const selectAllMatching = () => setSelectedCompanyIds(results.map((tenant) => tenant.id));
+  const isTenantSelected = (id) => allMatchingSelection ? !excludedCompanyIds.includes(id) : selectedCompanyIds.includes(id);
+  const pageAllSelected = pageCompanyIds.length > 0 && pageCompanyIds.every(isTenantSelected);
+  const toggleCurrentPage = () => {
+    if (allMatchingSelection) {
+      setExcludedCompanyIds((current) => pageAllSelected ? [...new Set([...current, ...pageCompanyIds])] : current.filter((id) => !pageCompanyIds.includes(id)));
+      return;
+    }
+    setSelectedCompanyIds((current) => pageAllSelected ? current.filter((id) => !pageCompanyIds.includes(id)) : [...new Set([...current, ...pageCompanyIds])]);
+  };
+  const selectAllMatching = async () => {
+    try {
+      const selection = currentAudienceFilters();
+      const { data } = await platformAdminApi.post("/tenant-audience/preview", { selection });
+      setAllMatchingSelection({ ...selection, matching_count: data?.summary?.matching || 0 });
+      setSelectedCompanyIds([]);
+      setExcludedCompanyIds([]);
+    } catch {
+      setCreateError("Unable to select all matching businesses.");
+    }
+  };
+
+  const openContactsExport = async () => {
+    if (!selectedCount) return;
+    setContactsExportOpen(true); setContactsExportBusy(true); setContactsExportSummary(null);
+    try {
+      const { data } = await platformAdminApi.post("/tenant-audience/google-contacts-preview", {
+        selection: audienceSelection(), excluded_company_ids: excludedCompanyIds,
+      });
+      setContactsExportSummary(data?.summary || null);
+    } catch {
+      setContactsExportSummary(null); setCreateError("Unable to review contacts for export.");
+    } finally { setContactsExportBusy(false); }
+  };
+
+  const exportGoogleContacts = async () => {
+    setContactsExportBusy(true);
+    try {
+      const response = await platformAdminApi.post("/tenant-audience/google-contacts.csv", {
+        selection: audienceSelection(), excluded_company_ids: excludedCompanyIds, label: contactsExportLabel,
+      }, { responseType: "blob" });
+      const url = URL.createObjectURL(response.data);
+      const link = document.createElement("a");
+      link.href = url;
+      const match = String(response.headers?.["content-disposition"] || "").match(/filename="?([^";]+)"?/i);
+      link.download = match?.[1] || "schedulaa-contacts.csv";
+      document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(url);
+      setContactsExportOpen(false);
+    } catch {
+      setCreateError("Unable to export eligible Google Contacts.");
+    } finally { setContactsExportBusy(false); }
+  };
 
   const exportCsv = () => {
     if (!hasResults) return;
@@ -338,7 +419,8 @@ export default function SearchPage() {
             No tenants found yet. Try adjusting filters.
           </Typography>
         )}
-        {selectedCompanyIds.length ? <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ mb: 1.5, p: 1.25, borderRadius: 1.5, bgcolor: "action.hover" }}><Typography fontWeight={750}>{selectedCompanyIds.length} business{selectedCompanyIds.length === 1 ? "" : "es"} selected</Typography><Button size="small" variant="contained" onClick={openAssignment}>Assign offer</Button><Button size="small" onClick={selectAllMatching}>Select all matching</Button><Button size="small" color="inherit" onClick={() => setSelectedCompanyIds([])}>Clear selection</Button></Stack> : null}
+        {selectedCount ? <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ mb: 1.5, p: 1.25, borderRadius: 1.5, bgcolor: "action.hover" }}><Typography fontWeight={750}>{selectedCount} business{selectedCount === 1 ? "" : "es"} selected{allMatchingSelection ? " across matching results" : ""}</Typography><Button size="small" variant="contained" onClick={openAssignment}>Assign offer</Button><Button size="small" onClick={openContactsExport}>Export selected contacts</Button>{!allMatchingSelection ? <Button size="small" onClick={selectAllMatching}>Select all matching businesses</Button> : <Typography variant="caption" color="text.secondary">{excludedCompanyIds.length} excluded</Typography>}<Button size="small" color="inherit" onClick={resetAudienceSelection}>Clear selection</Button></Stack> : null}
+        {selectedCompanyIds.length && !allMatchingSelection ? <Alert severity="info" sx={{ mb: 1.5 }}> {selectedCompanyIds.length} businesses selected on this page and across pagination. <Button size="small" onClick={selectAllMatching}>Select all matching businesses</Button></Alert> : null}
         {hasResults && (
           <TableContainer><Table size="small">
             <TableHead>
@@ -361,7 +443,7 @@ export default function SearchPage() {
             <TableBody>
               {pagedResults.map((tenant) => (
                 <TableRow key={tenant.id} hover>
-                  <TableCell padding="checkbox"><Checkbox checked={selectedCompanyIds.includes(tenant.id)} onChange={() => toggleSelectedCompany(tenant.id)} inputProps={{ "aria-label": `Select ${tenant.name}` }} /></TableCell>
+                  <TableCell padding="checkbox"><Checkbox checked={isTenantSelected(tenant.id)} onChange={() => toggleSelectedCompany(tenant.id)} inputProps={{ "aria-label": `Select ${tenant.name}` }} /></TableCell>
                   <TableCell>
                     <Typography variant="subtitle2">{tenant.name}</Typography>
                     <Typography variant="caption" color="text.secondary">{tenant.email}</Typography>
@@ -494,8 +576,19 @@ export default function SearchPage() {
         onClose={() => setAssignmentOpen(false)}
         promotions={assignmentPromotions}
         initialCompanyIds={selectedCompanyIds}
+        initialSelection={allMatchingSelection}
+        initialExcludedCompanyIds={excludedCompanyIds}
         onAssigned={() => { setAssignmentOpen(false); fetchTenants(); }}
       />
+      <Dialog open={contactsExportOpen} onClose={() => !contactsExportBusy && setContactsExportOpen(false)} fullWidth maxWidth="xs">
+        <DialogTitle>Export contacts for Gmail</DialogTitle>
+        <DialogContent dividers><Stack spacing={1.5}>
+          <Alert severity="info">Only eligible marketing contacts are included. Exporting does not send any emails.</Alert>
+          <TextField label="Google Contacts label" value={contactsExportLabel} onChange={(event) => setContactsExportLabel(event.target.value)} fullWidth helperText="Optional, for example Schedulaa-Yalda-2026." />
+          {contactsExportBusy ? <Typography color="text.secondary">Reviewing current consent and suppression status…</Typography> : contactsExportSummary ? <Box component="dl" sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 1, m: 0 }}>{[["Businesses selected", contactsExportSummary.businesses_selected], ["Eligible unique recipients", contactsExportSummary.eligible_unique_recipients], ["Missing marketing consent", contactsExportSummary.missing_marketing_consent], ["Unsubscribed or suppressed", contactsExportSummary.unsubscribed_or_suppressed], ["Invalid or missing email", contactsExportSummary.invalid_or_missing_email], ["Duplicate addresses removed", contactsExportSummary.duplicate_email_addresses_removed]].map(([label, value]) => <React.Fragment key={label}><Typography component="dt" color="text.secondary">{label}</Typography><Typography component="dd" sx={{ m: 0, fontWeight: 700 }}>{value ?? 0}</Typography></React.Fragment>)}</Box> : null}
+        </Stack></DialogContent>
+        <DialogActions><Button onClick={() => setContactsExportOpen(false)} disabled={contactsExportBusy}>Cancel</Button><Button variant="contained" onClick={exportGoogleContacts} disabled={contactsExportBusy || !contactsExportSummary?.eligible_unique_recipients}>Download Google Contacts CSV</Button></DialogActions>
+      </Dialog>
     </Box>
   );
 }
