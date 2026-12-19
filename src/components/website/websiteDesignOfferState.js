@@ -6,6 +6,15 @@ export function isWebsiteDesignOfferActive(offer, now = Date.now()) {
   return !(!stripeExpiry && savedUntil && savedUntil <= now);
 }
 
+export function websiteDesignServiceBenefits(benefits = [], commitments = {}) {
+  return benefits.filter((item) => {
+    if (commitments.website_design_revision_rounds != null && /revision rounds?/i.test(item)) return false;
+    if (commitments.website_design_domain_connection_assistance != null && /domain connection assistance/i.test(item)) return false;
+    if (commitments.website_design_products_limit != null && /services and products setup|products or services/i.test(item)) return false;
+    return true;
+  });
+}
+
 export function countAvailableWebsiteDesignAssignments(assignments, savedOffer, now = Date.now()) {
   const seen = new Set();
   const savedOffers = Array.isArray(savedOffer) ? savedOffer : [savedOffer];

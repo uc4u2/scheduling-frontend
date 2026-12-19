@@ -1,4 +1,4 @@
-import { countAvailableWebsiteDesignAssignments, isWebsiteDesignOfferActive, websiteDesignPromotionErrorMessage } from "./websiteDesignOfferState";
+import { countAvailableWebsiteDesignAssignments, isWebsiteDesignOfferActive, websiteDesignPromotionErrorMessage, websiteDesignServiceBenefits } from "./websiteDesignOfferState";
 
 describe("websiteDesignPromotionErrorMessage", () => {
   test("keeps temporary Stripe validation failures distinct from invalid customer codes", () => {
@@ -42,4 +42,10 @@ test("excludes saved and purchased promotions independently across tiers", () =>
     { service_key: "website_design_premium", status: "purchased", paid_at: "2026-12-01T00:00:00Z" },
   ];
   expect(countAvailableWebsiteDesignAssignments(rows, saved)).toBe(1);
+});
+
+test("explicit campaign commitments replace overlapping tier copy, including false and zero", () => {
+  const benefits = ["Services and products setup", "Domain connection assistance", "Two revision rounds", "Branded website setup"];
+  expect(websiteDesignServiceBenefits(benefits, { website_design_products_limit: 0, website_design_domain_connection_assistance: false, website_design_revision_rounds: 0 })).toEqual(["Branded website setup"]);
+  expect(websiteDesignServiceBenefits(benefits, {})).toEqual(benefits);
 });

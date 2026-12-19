@@ -79,6 +79,8 @@ test("shows a public Growth promotion without treating it as claimed", () => {
   expect(screen.getByText("US$700")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "View details" }));
   expect(screen.getByLabelText("Have a promo code?")).toHaveValue("GROWTH");
+  expect(screen.getByRole("button", { name: "What’s included" })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByRole("button", { name: "Additional services & costs" })).toHaveAttribute("aria-expanded", "false");
   expect(screen.getByText(/Apply the code below to use this offer/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /Review without promotion — US\$1,500/ })).toBeInTheDocument();
   expect(screen.queryByText("GROWTH applied")).not.toBeInTheDocument();
