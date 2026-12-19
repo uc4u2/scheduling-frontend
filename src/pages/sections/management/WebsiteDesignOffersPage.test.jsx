@@ -33,6 +33,7 @@ jest.mock("../../../components/website/useWebsiteDesignOffer", () => (options) =
   remove: (...args) => mockRemove(...args),
 }));
 jest.mock("../../../components/website/WebsiteDesignReviewDialog", () => ({ open }) => (open ? <div data-testid="review-dialog" /> : null));
+jest.mock("../../../hooks/useCompanyId", () => () => 7);
 jest.mock("../../../utils/api", () => ({ __esModule: true, default: { get: (...args) => mockGet(...args) } }));
 
 beforeEach(() => {
@@ -103,4 +104,14 @@ test("does not advertise expired or exhausted Basic assignments", async () => {
   await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/api/manager/website-design/promotions"));
   expect(screen.getByRole("button", { name: /Get my website set up — US\$499/ })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Claim offer" })).not.toBeInTheDocument();
+});
+
+test("requires applying a public Basic offer before discounted checkout", async () => {
+  mockHookOverride = () => ({ offer: null, package: { name: "Basic Website Setup", original_amount: 49900, currency: "usd" },
+    loading: false, resolved: true, error: "", refresh: jest.fn(), save: jest.fn(), remove: jest.fn(), assignedOffers: [] });
+  mockGet.mockResolvedValue({ data: { promotions: [{ id: 11, service_key: "website_design_basic", promotion_code: "PUBLIC", original_amount: 49900, final_amount: 29900, discount_amount: 20000, currency: "usd" }] } });
+  render(<WebsiteDesignOffersPage initialWebsiteDesignDetail />);
+  fireEvent.click(await screen.findByRole("button", { name: "Use this offer" }));
+  expect(screen.getByLabelText("Promo code")).toHaveValue("PUBLIC");
+  expect(screen.queryByTestId("review-dialog")).not.toBeInTheDocument();
 });

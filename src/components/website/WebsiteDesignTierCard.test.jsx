@@ -19,6 +19,8 @@ test("shows and explicitly claims the assigned Growth offer without checkout", a
   mockClaim.mockResolvedValue({});
   render(<WebsiteDesignTierCard service={{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 150000, currency: "usd", includes: [] }} />);
   expect(screen.getByText("US$700")).toBeInTheDocument();
+  expect(screen.getByText("Recommended")).toBeInTheDocument();
+  expect(screen.getByText("1 offer")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "View details" }));
   fireEvent.click(screen.getByRole("button", { name: "Claim offer" }));
   expect(mockClaim).toHaveBeenCalledWith(4, { confirmReplace: false });
@@ -66,4 +68,16 @@ test("opens the requested service after a generic code is applied", () => {
   mockAssignedOffers = [];
   render(<WebsiteDesignTierCard requested={{ key: "website_design_growth" }} service={{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 150000, currency: "usd" }} />);
   expect(screen.getByRole("dialog", { name: "Growth Website Setup" })).toBeVisible();
+});
+
+test("shows a public Growth promotion without treating it as claimed", () => {
+  mockAssignedOffers = [];
+  const publicPromotions = [{ id: 9, service_key: "website_design_growth", campaign_name: "Growth special", promotion_code: "GROWTH", original_amount: 150000, final_amount: 70000, discount_amount: 80000, currency: "usd" }];
+  render(<WebsiteDesignTierCard service={{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 150000, currency: "usd", includes: [] }} publicPromotions={publicPromotions} />);
+  expect(screen.getByText("US$700")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "View details" }));
+  expect(screen.getByLabelText("Have a promo code?")).toHaveValue("GROWTH");
+  expect(screen.getByText(/Apply the code below to use this offer/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Review without promotion — US\$1,500/ })).toBeInTheDocument();
+  expect(screen.queryByText("GROWTH applied")).not.toBeInTheDocument();
 });
