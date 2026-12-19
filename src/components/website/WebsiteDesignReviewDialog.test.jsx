@@ -51,3 +51,12 @@ test("does not create a checkout session until the manager confirms it", async (
   });
   expect(screen.getByRole("button", { name: "Opening secure checkout…" })).toBeDisabled();
 });
+
+test("uses the refreshed authoritative package price instead of stale catalogue props", async () => {
+  mockApiGet.mockResolvedValue({ data: { name: "Test business" } });
+  render(<WebsiteDesignReviewDialog open onClose={jest.fn()} regularPrice={{ original_amount: 150000, currency: "usd" }} />);
+
+  await screen.findByText("Test business");
+  expect(screen.getByRole("button", { name: /Continue to secure checkout — US\$499/ })).toBeInTheDocument();
+  expect(screen.queryByText("US$1,500")).not.toBeInTheDocument();
+});
