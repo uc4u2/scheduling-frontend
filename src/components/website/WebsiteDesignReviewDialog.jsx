@@ -12,17 +12,17 @@ import { buildMarketingUrl } from "../../config/origins";
 const MARKETING_CUSTOM_SETUP_URL = buildMarketingUrl("/en/contact?topic=website-setup-premium");
 const GENERAL_BENEFITS = ["Up to five website pages", "Template-based personalized setup", "Brand colours and styling", "Simple logo design assistance", "Mobile-friendly presentation", "Booking, contact or quote form setup", "Publishing assistance"];
 
-export default function WebsiteDesignReviewDialog({ open, onClose, onCheckoutStarted }) {
+export default function WebsiteDesignReviewDialog({ open, onClose, onCheckoutStarted, serviceKey = "website_design_basic" }) {
   const navigate = useNavigate(); const companyId = useCompanyId();
   const [companyName, setCompanyName] = useState(""); const [loadingCompany, setLoadingCompany] = useState(false); const [submitting, setSubmitting] = useState(false); const [error, setError] = useState("");
-  const { offer, package: websitePackage, loading: loadingOffer, error: offerError, resolved, refresh, remove } = useWebsiteDesignOffer({ enabled: open });
+  const { offer, package: websitePackage, loading: loadingOffer, error: offerError, resolved, refresh, remove } = useWebsiteDesignOffer({ enabled: open, serviceKey });
   const activeOffer = isWebsiteDesignOfferActive(offer) ? offer : null;
   const offerWindow = websiteDesignOfferWindowLabel(offer); const savedOfferNeedsReview = Boolean(offer?.status === "active" && !activeOffer);
   const currency = activeOffer?.currency || websitePackage?.currency;
   const currentAmount = activeOffer?.final_amount ?? websitePackage?.original_amount;
 
   useEffect(() => { if (!open || !companyId) return undefined; let active = true; setLoadingCompany(true); api.get("/admin/company-profile", { params: { company_id: companyId } }).then(({ data }) => active && setCompanyName(String(data?.name || data?.company?.name || "").trim())).catch(() => active && setCompanyName("")).finally(() => active && setLoadingCompany(false)); return () => { active = false; }; }, [companyId, open]);
-  const beginCheckout = async () => { if (!resolved || offerError || !websitePackage) return; setError(""); setSubmitting(true); try { const { data } = await api.post("/api/manager/website-design/checkout"); if (!data?.checkout_url) throw new Error("Checkout URL missing."); onCheckoutStarted?.(); window.location.assign(data.checkout_url); } catch (requestError) { const response = requestError?.response?.data; if (response?.error === "saved_offer_unavailable") await refresh(); setError(response?.message || requestError?.displayMessage || websiteDesignPromotionErrorMessage(response?.error, "Unable to start secure checkout. Please try again.")); setSubmitting(false); } };
+  const beginCheckout = async () => { if (!resolved || offerError || !websitePackage || currentAmount == null) return; setError(""); setSubmitting(true); try { const { data } = serviceKey === "website_design_basic" ? await api.post("/api/manager/website-design/checkout") : await api.post("/api/manager/website-design/checkout", { service_key: serviceKey }); if (!data?.checkout_url) throw new Error("Checkout URL missing."); onCheckoutStarted?.(); window.location.assign(data.checkout_url); } catch (requestError) { const response = requestError?.response?.data; if (response?.error === "saved_offer_unavailable") await refresh(); setError(response?.message || requestError?.displayMessage || websiteDesignPromotionErrorMessage(response?.error, "Unable to start secure checkout. Please try again.")); setSubmitting(false); } };
   const accordionSx = { border: "1px solid", borderColor: "divider", borderRadius: "8px !important", "&:before": { display: "none" } };
   const unresolved = loadingOffer || !resolved || Boolean(offerError);
 
