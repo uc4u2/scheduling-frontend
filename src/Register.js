@@ -110,6 +110,7 @@ const Register = ({ slugOverride = "" }) => {
 
   const showPasswordRequirements = passwordFocused || Boolean(password) || Boolean(fieldErrors.password);
   const isBusinessOwner = getRoleMeta(role).apiValue === "manager";
+  const hasBusinessName = isBusinessOwner && Boolean(businessName.trim());
   const agreementDocumentUrl = (key, fallback) =>
     agreement?.documents?.find((document) => document.key === key)?.url || fallback;
   const clearFieldError = (field) => {
@@ -361,7 +362,6 @@ const Register = ({ slugOverride = "" }) => {
     <AuthCardShell
       layout="split"
       contentMaxWidth={720}
-      eyebrow="Schedulaa"
       title="Create your free account"
       subtitle="Build your website and manage your business in one place."
       heroTitle="Your business starts here."
@@ -369,6 +369,7 @@ const Register = ({ slugOverride = "" }) => {
       heroCards={[]}
       heroBadge=""
       heroImageFit="cover"
+      heroImagePosition="54% 35%"
       heroInset={0}
       splitColumns="minmax(0, 1.22fr) minmax(360px, 1fr)"
     >
@@ -449,7 +450,7 @@ const Register = ({ slugOverride = "" }) => {
                     error={Boolean(fieldErrors.business_name)}
                     required
                   />
-                  <Box
+                  {hasBusinessName ? <Box
                     sx={{
                       px: { xs: 1.5, sm: 2 },
                       py: 1.25,
@@ -527,7 +528,7 @@ const Register = ({ slugOverride = "" }) => {
                         {fieldErrors.company_slug || "This address is unavailable or invalid. Edit it to choose another one."}
                       </Typography>
                     ) : null}
-                  </Box>
+                  </Box> : null}
                 </Stack>
               ) : null}
               <Stack direction={{ xs: "column", sm: "row" }} spacing={isMobile ? 1.8 : 2.5}>

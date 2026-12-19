@@ -2,6 +2,8 @@ import React from "react";
 import { Avatar, Box, Chip, Container, Paper, Stack, Typography } from "@mui/material";
 import { alpha, createTheme, ThemeProvider, useTheme } from "@mui/material/styles";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
+import schedulaaLogo from "../../logo/logo.png";
+import { buildMarketingUrl } from "../../config/origins";
 
 export const authInputSx = {
   "& .MuiInputLabel-root": {
@@ -82,7 +84,6 @@ const defaultHeroCards = [
 export default function AuthCardShell({
   title,
   subtitle,
-  eyebrow = "Schedulaa",
   children,
   layout = "split",
   contentMaxWidth = 470,
@@ -93,6 +94,7 @@ export default function AuthCardShell({
   heroBadge = "Operations OS",
   heroImageFit = "contain",
   heroInset = 20,
+  heroImagePosition = "center 24%",
   splitColumns,
 }) {
   const isSingleColumn = layout === "single";
@@ -159,20 +161,19 @@ export default function AuthCardShell({
           >
             <Stack spacing={3}>
               <Stack direction="row" alignItems="center" justifyContent="space-between">
-                <Chip
-                  label={eyebrow}
-                  sx={{
-                    alignSelf: "flex-start",
-                    px: 0.5,
-                    borderRadius: 999,
-                    fontWeight: 700,
-                    letterSpacing: 0.2,
-                    color: "#1e293b",
-                    backgroundColor: "rgba(255,255,255,0.74)",
-                    border: "1px solid rgba(148,163,184,0.24)",
-                    boxShadow: "0 10px 24px rgba(148,163,184,0.12)",
-                  }}
-                />
+                <Box
+                  component="a"
+                  href={buildMarketingUrl("/")}
+                  aria-label="Schedulaa home"
+                  sx={{ display: "inline-flex", alignItems: "center", lineHeight: 0 }}
+                >
+                  <Box
+                    component="img"
+                    src={schedulaaLogo}
+                    alt="Schedulaa"
+                    sx={{ width: { xs: 120, sm: 148 }, height: "auto", display: "block" }}
+                  />
+                </Box>
                 <Avatar
                   sx={{
                     width: 52,
@@ -197,7 +198,7 @@ export default function AuthCardShell({
                   backgroundImage: `linear-gradient(180deg, rgba(15,23,42,0.2), rgba(15,23,42,0.46)), url(${heroImage})`,
                   backgroundSize: heroImageFit,
                   backgroundRepeat: "no-repeat",
-                  backgroundPosition: "center 25%",
+                  backgroundPosition: heroImagePosition,
                   boxShadow: "0 18px 34px rgba(15,23,42,0.14)",
                 }}
               >
@@ -294,7 +295,7 @@ export default function AuthCardShell({
                 backgroundImage: `linear-gradient(180deg, rgba(15,23,42,0.16), rgba(15,23,42,0.34)), url(${heroImage})`,
                 backgroundSize: heroImageFit,
                 backgroundRepeat: "no-repeat",
-                backgroundPosition: "center 24%",
+                backgroundPosition: heroImagePosition,
                 boxShadow: "inset 0 1px 0 rgba(255,255,255,0.24)",
               }}
             />

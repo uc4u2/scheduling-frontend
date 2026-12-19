@@ -41,8 +41,10 @@ test("uses the saved offer values, dynamic commitments, and compact promo contro
   render(<WebsiteDesignOffersPage />);
 
   expect(await screen.findByText("SAVE200 applied")).toBeInTheDocument();
-  expect(screen.getByText(/USD\s*499/)).toBeInTheDocument();
-  expect(screen.getAllByText(/USD\s*299/).length).toBeGreaterThan(0);
+  expect(screen.getByText("US$499")).toBeInTheDocument();
+  expect(screen.getAllByText(/US\$299/).length).toBeGreaterThan(0);
+  expect(screen.getByText("Up to 20 products or services added")).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "What’s included in your website setup" }));
   expect(screen.getByText("Up to 20 products or services added")).toBeInTheDocument();
   expect(screen.getByText("Domain connection assistance")).toBeInTheDocument();
   expect(screen.getByText("1 revision round")).toBeInTheDocument();
@@ -54,4 +56,15 @@ test("uses the saved offer values, dynamic commitments, and compact promo contro
   expect(mockRemove).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: /Get my website set up/ }));
   expect(screen.getByTestId("review-dialog")).toBeInTheDocument();
+});
+
+test("moves the purchase action before the collapsed package information and rotates template examples", async () => {
+  render(<WebsiteDesignOffersPage />);
+  await screen.findByText("SAVE200 applied");
+  const button = screen.getByRole("button", { name: /Get my website set up/ });
+  const accordion = screen.getByRole("button", { name: "What’s included in your website setup" });
+  expect(button.compareDocumentPosition(accordion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByText("Still Bloom")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Next website example" }));
+  expect(screen.getByText("Clear Clinic")).toBeInTheDocument();
 });

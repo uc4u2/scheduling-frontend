@@ -136,8 +136,10 @@ describe("Register", () => {
   it("keeps the suggested website address compact until the owner chooses to edit it", async () => {
     renderRegister();
     await screen.findByRole("heading", { name: "Create your free account" });
+    expect(screen.queryByText("Your free website")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Business name/), { target: { value: "Avery Studio" } });
 
+    expect(await screen.findByText("Your free website")).toBeInTheDocument();
     expect(await screen.findByText("https://example.test/avery-studio")).toBeInTheDocument();
     expect(screen.queryByLabelText("Website address")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("register-slug-edit"));
