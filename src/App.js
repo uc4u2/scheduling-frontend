@@ -91,6 +91,7 @@ import AdminTicketsPage from "./admin/pages/AdminTicketsPage";
 import AdminTicketDetailPage from "./admin/pages/AdminTicketDetailPage";
 import SalesCRMPage from "./admin/pages/SalesCRMPage";
 import PredictionAdminPage from "./admin/pages/PredictionAdminPage";
+import OffersPromotionsPage from "./admin/pages/OffersPromotionsPage";
 import SalesLogin from "./sales/SalesLogin";
 import SalesForgotPassword from "./sales/SalesForgotPassword";
 import SalesResetPassword from "./sales/SalesResetPassword";
@@ -941,6 +942,7 @@ const AppContent = ({ token, setToken }) => {
             <Route path="ai-commerce-copilot/monetization" element={<AICommerceCopilotMonetizationPage />} />
             <Route path="tickets" element={<AdminTicketsPage />} />
             <Route path="tickets/:id" element={<AdminTicketDetailPage />} />
+            <Route path="offers-promotions" element={<OffersPromotionsPage />} />
             <Route path="audit-logs" element={<AuditLogsPage />} />
             <Route path="*" element={<SearchPage />} />
           </Route>

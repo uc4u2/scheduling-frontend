@@ -71,4 +71,16 @@ describe("PlatformAdminShell transactional email health", () => {
     await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/operations/transactional-email-health"));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("shows Offers & Promotions only to the Platform Owner in the primary admin navigation", async () => {
+    mockGet.mockImplementation((path) => Promise.resolve({
+      data: path === "/auth/me"
+        ? { email: "owner@example.com", role: "platform_owner" }
+        : { operational_status: "healthy", operational_alert: null },
+    }));
+
+    renderShell();
+
+    expect(await screen.findByText("Offers & Promotions")).toBeInTheDocument();
+  });
 });

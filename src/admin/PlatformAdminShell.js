@@ -11,7 +11,9 @@ import {
   AppBar,
   Typography,
   Button,
+  ListItemIcon,
 } from "@mui/material";
+import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import platformAdminApi from "../api/platformAdminApi";
 import HelpDialog from "../components/HelpDialog";
@@ -23,6 +25,7 @@ const navItems = [
   { label: "Search", to: "/admin/search" },
   { label: "Prediction Challenge", to: "/admin/prediction" },
   { label: "Tickets", to: "/admin/tickets" },
+  { label: "Offers & Promotions", to: "/admin/offers-promotions", ownerOnly: true, icon: <LocalOfferOutlinedIcon fontSize="small" /> },
   { label: "Sales CRM", to: "/admin/sales/crm" },
   { label: "Sales Reps", to: "/admin/sales/reps" },
   { label: "Sales Deals", to: "/admin/sales/deals" },
@@ -113,6 +116,7 @@ export default function PlatformAdminShell() {
         <List>
           {navItems
             .filter((item) => {
+              if (item.ownerOnly) return admin?.role === "platform_owner";
               if (item.to !== "/admin/team") return true;
               return admin?.role === "platform_owner" || admin?.role === "platform_admin";
             })
@@ -122,6 +126,7 @@ export default function PlatformAdminShell() {
               selected={location.pathname === item.to}
               onClick={() => navigate(item.to)}
             >
+              {item.icon ? <ListItemIcon sx={{ minWidth: 32, color: "warning.main" }}>{item.icon}</ListItemIcon> : null}
               <ListItemText primary={item.label} />
             </ListItemButton>
           ))}

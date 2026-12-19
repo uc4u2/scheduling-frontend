@@ -8,6 +8,7 @@ import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesign
 import useWebsiteDesignOffer from "../../../components/website/useWebsiteDesignOffer";
 import { isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel, websiteDesignPromotionErrorMessage } from "../../../components/website/websiteDesignOfferState";
 import { buildMarketingUrl } from "../../../config/origins";
+import api from "../../../utils/api";
 
 const MARKETING_GROWTH_SETUP_URL = buildMarketingUrl("/en/contact?topic=website-setup-growth");
 const MARKETING_PREMIUM_SETUP_URL = buildMarketingUrl("/en/contact?topic=website-setup-premium");
@@ -45,16 +46,30 @@ export default function WebsiteDesignOffersPage() {
   const [message, setMessage] = useState("");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [catalogue, setCatalogue] = useState([]);
   const offerWindow = useMemo(() => websiteDesignOfferWindowLabel(offer), [offer]);
   useEffect(() => {
     if (!offerWindow?.value) return undefined;
     const interval = window.setInterval(() => setNow(Date.now()), 60000);
     return () => window.clearInterval(interval);
   }, [offerWindow?.value]);
+  useEffect(() => {
+    let activeRequest = true;
+    api.get("/api/manager/website-design/promotions")
+      .then(({ data }) => activeRequest && setCatalogue(data?.promotions || []))
+      .catch(() => activeRequest && setCatalogue([]));
+    return () => { activeRequest = false; };
+  }, []);
   const apply = async () => {
     setBusy(true); setMessage("");
     try { await save({ promotionCode: code.trim() }); setCode(""); }
     catch (requestError) { setMessage(websiteDesignPromotionErrorMessage(requestError?.response?.data?.error, "We could not save that promotion.")); }
+    finally { setBusy(false); }
+  };
+  const selectCatalogueOffer = async (promotionCode) => {
+    setBusy(true); setMessage("");
+    try { await save({ promotionCode }); }
+    catch (requestError) { setMessage(websiteDesignPromotionErrorMessage(requestError?.response?.data?.error, "This offer is no longer available.")); }
     finally { setBusy(false); }
   };
   const clear = async () => { setBusy(true); setMessage(""); try { await remove(); } finally { setBusy(false); } };
@@ -126,5 +141,16 @@ export default function WebsiteDesignOffersPage() {
       <CardActions sx={{ px: { xs: 2.25, sm: 3 }, py: 2.25, bgcolor: (theme) => alpha(theme.palette.primary.main, 0.025), borderTop: (theme) => `1px solid ${alpha(theme.palette.primary.main, 0.1)}` }}><Button variant="contained" size="large" onClick={() => setReviewOpen(true)} disabled={loading || offer?.status === "redeemed"}>Review Website Design setup</Button></CardActions>
     </Card>
     <WebsiteDesignReviewDialog open={reviewOpen} onClose={() => setReviewOpen(false)} />
+    {catalogue.length ? <Box sx={{ mt: 3 }}>
+      <Typography variant="h6" fontWeight={800} sx={{ mb: 1.25 }}>Available offers</Typography>
+      <Stack spacing={1.25}>{catalogue.map((promotion) => (
+        <Card variant="outlined" key={promotion.id} sx={{ borderRadius: 2 }}><CardContent sx={{ pb: "16px !important" }}>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} justifyContent="space-between" alignItems={{ sm: "center" }}>
+            <Box><Typography fontWeight={800}>{promotion.campaign_name}</Typography><Typography variant="body2" color="text.secondary">{promotion.promotion_code} · {money(promotion.original_amount, promotion.currency)} → <strong>{money(promotion.final_amount, promotion.currency)}</strong></Typography>{promotion.expires_at ? <Typography variant="caption" color="text.secondary">Expires {new Date(promotion.expires_at).toLocaleString()}</Typography> : null}</Box>
+            <Button variant="outlined" onClick={() => selectCatalogueOffer(promotion.promotion_code)} disabled={busy}>Select offer</Button>
+          </Stack>
+        </CardContent></Card>
+      ))}</Stack>
+    </Box> : null}
   </Box>;
 }
