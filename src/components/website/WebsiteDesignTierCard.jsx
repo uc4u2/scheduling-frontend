@@ -12,10 +12,14 @@ export default function WebsiteDesignTierCard({ service, requestedCode, onOtherS
   const [reviewOpen, setReviewOpen] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [message, setMessage] = useState("");
+  const [now, setNow] = useState(Date.now());
   useEffect(() => { if (requestedCode) setDetailsOpen(true); }, [requestedCode]);
-  const active = isWebsiteDesignOfferActive(offer) ? offer : null;
-  const assignment = assignedOffers.find((item) => item.status === "available" && item.promotion?.service_key === service.service_key && (!item.promotion.expires_at || new Date(item.promotion.expires_at).getTime() > Date.now()));
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60000); return () => window.clearInterval(timer); }, []);
+  const active = isWebsiteDesignOfferActive(offer, now) ? offer : null;
+  const assignment = assignedOffers.find((item) => item.status === "available" && item.promotion?.service_key === service.service_key && (!item.promotion.expires_at || new Date(item.promotion.expires_at).getTime() > now));
   const display = active || assignment?.promotion;
+  const expiresAt = display?.stripe_expires_at || (!active ? display?.expires_at : null);
+  const minutesRemaining = expiresAt ? Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 60000)) : null;
   const purchased = Boolean(offer?.paid_at || offer?.status === "redeemed");
   const ready = resolved && !loading && !error && service.available && !purchased;
   const price = display?.final_amount ?? service.original_amount;
@@ -34,6 +38,7 @@ export default function WebsiteDesignTierCard({ service, requestedCode, onOtherS
     <Card variant="outlined" sx={{ borderRadius: 2.5, height: "100%" }}><CardContent><Stack spacing={1.25} alignItems="flex-start">
       <Typography variant="h6" fontWeight={800}>{service.name}</Typography>
       {assignment ? <Chip size="small" label="Special offer" sx={{ color: "#9a3412", bgcolor: "#ffedd5", border: "1px solid #fdba74" }} /> : service.service_key === "website_design_growth" ? <Chip size="small" label="Recommended" /> : null}
+      {minutesRemaining != null && Number.isFinite(minutesRemaining) ? <Typography variant="caption" color="text.secondary">Offer ends in {Math.floor(minutesRemaining / 1440)}d {Math.floor((minutesRemaining % 1440) / 60)}h {minutesRemaining % 60}m</Typography> : null}
       {!resolved || loading ? <Typography>Loading offer…</Typography> : error ? <Button onClick={refresh}>Retry</Button> : !service.available ? <Typography color="text.secondary">Pricing unavailable</Typography> : purchased ? <Typography>Purchased</Typography> : <Typography fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>}
       <Button variant="outlined" onClick={() => setDetailsOpen(true)}>View details</Button>
     </Stack></CardContent></Card>
