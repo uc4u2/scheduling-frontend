@@ -1,4 +1,4 @@
-import { countAvailableWebsiteDesignAssignments, websiteDesignPromotionErrorMessage } from "./websiteDesignOfferState";
+import { countAvailableWebsiteDesignAssignments, isWebsiteDesignOfferActive, websiteDesignPromotionErrorMessage } from "./websiteDesignOfferState";
 
 describe("websiteDesignPromotionErrorMessage", () => {
   test("keeps temporary Stripe validation failures distinct from invalid customer codes", () => {
@@ -12,6 +12,10 @@ describe("websiteDesignPromotionErrorMessage", () => {
     expect(websiteDesignPromotionErrorMessage("promotion_response_invalid", "Unable to save that promotion."))
       .toBe("Unable to save that promotion.");
   });
+});
+
+test("a paid service never advertises its still-active saved promotion", () => {
+  expect(isWebsiteDesignOfferActive({ status: "active", paid_at: "2026-12-19T00:00:00Z" })).toBe(false);
 });
 
 test("counts distinct available assignments across tiers and excludes expired or exhausted offers", () => {

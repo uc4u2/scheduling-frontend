@@ -1,5 +1,5 @@
 export function isWebsiteDesignOfferActive(offer, now = Date.now()) {
-  if (offer?.status !== "active") return false;
+  if (offer?.status !== "active" || offer?.paid_at) return false;
   const stripeExpiry = offer.stripe_expires_at ? new Date(offer.stripe_expires_at).getTime() : null;
   const savedUntil = offer.saved_until ? new Date(offer.saved_until).getTime() : null;
   if (stripeExpiry && stripeExpiry <= now) return false;
