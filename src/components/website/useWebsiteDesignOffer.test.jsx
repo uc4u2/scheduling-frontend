@@ -1,11 +1,12 @@
 import { renderHook, waitFor } from "@testing-library/react";
-import useWebsiteDesignOffer from "./useWebsiteDesignOffer";
+import useWebsiteDesignOffer, { clearWebsiteDesignCatalogueCache } from "./useWebsiteDesignOffer";
 import api from "../../utils/api";
 
 jest.mock("../../hooks/useCompanyId", () => () => 42);
 jest.mock("../../utils/api", () => ({ __esModule: true, default: { get: jest.fn() } }));
 
 const services = ["website_design_basic", "website_design_growth"].map((service_key) => ({ service_key, available: true, original_amount: 49900, currency: "usd" }));
+beforeEach(() => { clearWebsiteDesignCatalogueCache(); api.get.mockReset(); });
 
 test("reads each service independently for the active company", async () => {
   api.get.mockImplementation((url, options) => url.endsWith("/services") ? Promise.resolve({ data: { services } }) : Promise.resolve({ data: { offer: { service_key: options.params.service_key } } }));
@@ -14,6 +15,16 @@ test("reads each service independently for the active company", async () => {
   await waitFor(() => expect(basic.result.current.offer?.service_key).toBe("website_design_basic"));
   await waitFor(() => expect(growth.result.current.offer?.service_key).toBe("website_design_growth"));
   expect(api.get).toHaveBeenCalledTimes(3);
+});
+
+test("reuses the short-lived catalogue when a review mounts after the offer page", async () => {
+  api.get.mockImplementation((url, options) => url.endsWith("/services") ? Promise.resolve({ data: { services } }) : Promise.resolve({ data: { offer: { service_key: options.params.service_key } } }));
+  const first = renderHook(() => useWebsiteDesignOffer());
+  await waitFor(() => expect(first.result.current.resolved).toBe(true));
+  first.unmount();
+  const second = renderHook(() => useWebsiteDesignOffer());
+  await waitFor(() => expect(second.result.current.resolved).toBe(true));
+  expect(api.get.mock.calls.filter(([url]) => url.endsWith("/services"))).toHaveLength(1);
 });
 
 test("hides the previous tier immediately while the new tier is loading", async () => {

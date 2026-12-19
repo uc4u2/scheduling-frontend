@@ -19,12 +19,26 @@ const OFFER_CHANGED_EVENT = "schedulaa:website-design-offer-changed";
 // identical authenticated requests (or let an older response win a newer one).
 const inFlightOfferReads = new Map();
 const inFlightCatalogues = new Map();
+const catalogueCache = new Map();
+const CATALOGUE_CACHE_MS = 30000;
+
+export function clearWebsiteDesignCatalogueCache(companyId) {
+  if (companyId == null) catalogueCache.clear();
+  else catalogueCache.delete(String(companyId));
+}
 
 function readCatalogue(companyId) {
   const key = String(companyId);
+  const cached = catalogueCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.services);
+  if (cached) catalogueCache.delete(key);
   if (!inFlightCatalogues.has(key)) {
     const request = api.get("/api/manager/website-design/services")
-      .then((response) => response.data?.services || [])
+      .then((response) => {
+        const services = response.data?.services || [];
+        catalogueCache.set(key, { services, expiresAt: Date.now() + CATALOGUE_CACHE_MS });
+        return services;
+      })
       .finally(() => inFlightCatalogues.delete(key));
     inFlightCatalogues.set(key, request);
   }
@@ -56,15 +70,19 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
   const contextKey = `${companyId || ""}:${serviceKey}:${enabled}`;
   const [dataContext, setDataContext] = useState("");
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (options = {}) => {
     if (!enabled || !companyId) return null;
+    if (options.forceCatalogue) clearWebsiteDesignCatalogueCache(companyId);
     const version = ++requestVersion.current;
     setLoading(true);
     setError("");
     try {
       const [payload, services] = await Promise.all([readOffer(companyId, serviceKey), readCatalogue(companyId)]);
       const service = services.find((item) => item.service_key === serviceKey);
-      if (!service?.available || service.original_amount == null) throw new Error("Website Design price unavailable");
+      if (!service?.available || service.original_amount == null) {
+        clearWebsiteDesignCatalogueCache(companyId);
+        throw new Error("Website Design price unavailable");
+      }
       const verifiedPayload = { ...payload, package: { ...payload.package, ...service } };
       if (requestVersion.current === version) {
         setData(verifiedPayload);
