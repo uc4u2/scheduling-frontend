@@ -70,6 +70,18 @@ test("does not display a sales popup after a Website Design purchase", () => {
   expect(screen.queryByText("Welcome to Schedulaa!")).not.toBeInTheDocument();
 });
 
+test("a Growth assignment remains available after a Basic purchase and opens its tier", () => {
+  const onOpenOffers = jest.fn();
+  renderPopup({
+    offer: { ...activeOffer, status: "redeemed", paid_at: "2026-12-18T12:00:00Z" },
+    assignedOffers: [{ id: 9, status: "available", show_dashboard_popup: true, promotion: { id: 19, service_key: "website_design_growth", promotion_code: "GROWTH", original_amount: 150000, final_amount: 70000, discount_amount: 80000, currency: "usd" } }],
+    onOpenOffers,
+  });
+  act(() => jest.advanceTimersByTime(800));
+  fireEvent.click(screen.getByRole("button", { name: "View offer" }));
+  expect(onOpenOffers).toHaveBeenCalledWith("website_design_growth", "GROWTH");
+});
+
 test("shows a saved active offer and hands off to review without starting payment", () => {
   renderPopup({ offer: activeOffer });
   act(() => jest.advanceTimersByTime(800));

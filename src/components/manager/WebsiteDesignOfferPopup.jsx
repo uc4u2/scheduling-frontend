@@ -70,13 +70,14 @@ export default function WebsiteDesignOfferPopup({
   const activeOffer = isWebsiteDesignOfferActive(offer) ? offer : null;
   const assignedOffer = assignedOffers.find((assignment) => (
     assignment.status === "available" && assignment.show_dashboard_popup && assignment.promotion
-    && (!assignment.promotion.service_key || assignment.promotion.service_key === "website_design_basic")
+    && (!assignment.promotion.expires_at || new Date(assignment.promotion.expires_at).getTime() > Date.now())
+    && (assignment.promotion.max_redemptions == null || (assignment.promotion.stripe_times_redeemed || 0) < assignment.promotion.max_redemptions)
   )) || null;
   const welcomeEligible = Boolean(
     currentUserInfo?.is_primary && currentUserInfo?.website_setup_welcome_eligible_at
   );
   const purchased = offer?.status === "redeemed" || Boolean(offer?.paid_at);
-  const kind = purchased ? null : activeOffer ? "offer" : assignedOffer ? "assigned" : welcomeEligible ? "welcome" : null;
+  const kind = !purchased && activeOffer ? "offer" : assignedOffer ? "assigned" : !purchased && welcomeEligible ? "welcome" : null;
   const identity = useMemo(() => {
     if (!kind) return null;
     return kind === "offer"
@@ -153,7 +154,7 @@ export default function WebsiteDesignOfferPopup({
       </DialogTitle>
       <DialogContent dividers>
         {kind === "offer" || kind === "assigned" ? <Stack spacing={2}>
-          <Typography>Let our team help you launch your website. We professionally customize an existing Schedulaa template for your business, with up to five pages.</Typography>
+          <Typography>Let our team help you launch your website with professional setup tailored to your business.</Typography>
           <Box sx={{ p: 2, borderRadius: 2, bgcolor: "rgba(249, 115, 22, 0.08)" }}>
             <Typography variant="body2" color="text.secondary">{kind === "assigned" ? "Your offer code" : "Applied code"}</Typography>
             <Typography fontWeight={800}>{visibleOffer.promotion_code}</Typography>
@@ -190,7 +191,7 @@ export default function WebsiteDesignOfferPopup({
         {kind === "offer" || kind === "assigned" ? <>
           <Button onClick={dismiss}>I’ll build it myself</Button>
           <Button onClick={remindLater}>Remind me later</Button>
-          <Button variant="contained" onClick={kind === "assigned" ? () => { dismiss(); onOpenOffers?.(); } : openReview}>{kind === "assigned" ? "View offer" : "Claim my offer"}</Button>
+          <Button variant="contained" onClick={kind === "assigned" ? () => { dismiss(); onOpenOffers?.(visibleOffer?.service_key, visibleOffer?.promotion_code); } : openReview}>{kind === "assigned" ? "View offer" : "Claim my offer"}</Button>
         </> : <Button onClick={dismiss}>Skip for now</Button>}
       </DialogActions>
     </Dialog>

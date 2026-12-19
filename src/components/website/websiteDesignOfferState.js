@@ -6,6 +6,22 @@ export function isWebsiteDesignOfferActive(offer, now = Date.now()) {
   return !(!stripeExpiry && savedUntil && savedUntil <= now);
 }
 
+export function countAvailableWebsiteDesignAssignments(assignments, savedOffer, now = Date.now()) {
+  const seen = new Set();
+  return (assignments || []).filter((assignment) => {
+    const promotion = assignment?.promotion;
+    if (assignment.status !== "available" || !promotion) return false;
+    const expiresAt = promotion.expires_at ? new Date(promotion.expires_at).getTime() : null;
+    if (expiresAt && expiresAt <= now) return false;
+    if (promotion.max_redemptions != null && (promotion.stripe_times_redeemed || 0) >= promotion.max_redemptions) return false;
+    const identity = promotion.promotion_identity || promotion.id;
+    if (!identity || seen.has(identity)) return false;
+    if (isWebsiteDesignOfferActive(savedOffer, now) && savedOffer.promotion_identity && savedOffer.promotion_identity === promotion.promotion_identity) return false;
+    seen.add(identity);
+    return true;
+  }).length;
+}
+
 export function websiteDesignOfferWindowLabel(offer) {
   if (!offer) return null;
   if (offer.stripe_expires_at) return { label: "Offer expires", value: offer.stripe_expires_at, isStripeExpiry: true };

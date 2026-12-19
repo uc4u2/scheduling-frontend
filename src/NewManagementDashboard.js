@@ -179,6 +179,7 @@ import useManagerDashboardPreferences from "./components/manager/useManagerDashb
 import BusinessFinanceShell from "./pages/finance/BusinessFinanceShell";
 import OwnershipTransferDialog from "./components/manager/OwnershipTransferDialog";
 import WebsiteDesignOfferPopup from "./components/manager/WebsiteDesignOfferPopup";
+import { countAvailableWebsiteDesignAssignments } from "./components/website/websiteDesignOfferState";
 
 // NEW — FullCalendar for the Setmore-style panel
 import FullCalendar from "@fullcalendar/react";
@@ -2993,11 +2994,7 @@ const NewManagementDashboard = ({
   } = useWebsiteDesignOffer({ enabled: isManager });
   // The badge is a notification count, not a count of every purchase option.
   // A claimed/saved offer stays available on Offers without remaining pending.
-  const savedPromotionCode = String(navigationWebsiteDesignOffer?.promotion_code || "").trim().toUpperCase();
-  const availableWebsiteDesignAssignmentCount = navigationWebsiteDesignAssignments.filter((assignment) => (
-    assignment.status === "available"
-    && String(assignment.promotion?.promotion_code || "").trim().toUpperCase() !== savedPromotionCode
-  )).length;
+  const availableWebsiteDesignAssignmentCount = countAvailableWebsiteDesignAssignments(navigationWebsiteDesignAssignments, navigationWebsiteDesignOffer);
   const websiteDesignOfferBadgeCount = availableWebsiteDesignAssignmentCount;
   const canManageOnboarding = Boolean(currentUserInfo?.can_manage_onboarding);
   const canManageOnboardingLimited = Boolean(currentUserInfo?.can_manage_onboarding_limited);
@@ -3149,6 +3146,7 @@ const NewManagementDashboard = ({
   // Sidebar state
   const [selectedView, setSelectedView] = useState(getInitialSelectedView);
   const [offersDetailRequested, setOffersDetailRequested] = useState(false);
+  const [offersRequestedTier, setOffersRequestedTier] = useState(null);
   const [timeTrackingViewNonce, setTimeTrackingViewNonce] = useState(0);
   const [isDrawerOpen, setIsDrawerOpen] = useState(() => !isRtl);
   const [overviewOpen, setOverviewOpen] = useState(false); // legacy for overview; kept for compatibility
@@ -3730,7 +3728,7 @@ const NewManagementDashboard = ({
       }
       return;
     }
-    if (viewKey === "offers") setOffersDetailRequested(Boolean(options.websiteDesignDetail));
+    if (viewKey === "offers") { setOffersDetailRequested(Boolean(options.websiteDesignDetail)); setOffersRequestedTier(options.requestedTier || null); }
     setSelectedView(viewKey);
     const parentGroup = menuItems.find((item) =>
       Array.isArray(item.children) && item.children.some((child) => child.key === viewKey)
@@ -4984,7 +4982,7 @@ const NewManagementDashboard = ({
         return <WebsiteSuite />;
 
       case "offers":
-        return <WebsiteDesignOffersPage initialWebsiteDesignDetail={offersDetailRequested} />;
+        return <WebsiteDesignOffersPage initialWebsiteDesignDetail={offersDetailRequested} initialRequestedOffer={offersRequestedTier} />;
 
       case "website-analytics":
         // Preserve old analytics deep links while keeping the Website & Pages
@@ -5433,7 +5431,7 @@ const NewManagementDashboard = ({
         websitePackage={navigationWebsiteDesignPackage}
         suppress={selectedView === "offers" || location.pathname.includes("/manager/offers")}
         onBuildItYourself={() => handleNavSelect("website-pages")}
-        onOpenOffers={() => handleNavSelect("offers", { websiteDesignDetail: true })}
+        onOpenOffers={(serviceKey, promotionCode) => handleNavSelect("offers", serviceKey && serviceKey !== "website_design_basic" ? { requestedTier: { key: serviceKey, code: promotionCode } } : { websiteDesignDetail: true })}
       />
     </Box>
   );

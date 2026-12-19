@@ -1,4 +1,4 @@
-import { websiteDesignPromotionErrorMessage } from "./websiteDesignOfferState";
+import { countAvailableWebsiteDesignAssignments, websiteDesignPromotionErrorMessage } from "./websiteDesignOfferState";
 
 describe("websiteDesignPromotionErrorMessage", () => {
   test("keeps temporary Stripe validation failures distinct from invalid customer codes", () => {
@@ -12,4 +12,17 @@ describe("websiteDesignPromotionErrorMessage", () => {
     expect(websiteDesignPromotionErrorMessage("promotion_response_invalid", "Unable to save that promotion."))
       .toBe("Unable to save that promotion.");
   });
+});
+
+test("counts distinct available assignments across tiers and excludes expired or exhausted offers", () => {
+  const rows = [
+    { status: "available", promotion: { id: 1, promotion_identity: "a" } },
+    { status: "available", promotion: { id: 1, promotion_identity: "a" } },
+    { status: "available", promotion: { id: 2, promotion_identity: "b" } },
+    { status: "available", promotion: { id: 3, expires_at: "2020-01-01T00:00:00Z" } },
+    { status: "available", promotion: { id: 4, max_redemptions: 2, stripe_times_redeemed: 2 } },
+    { status: "claimed", promotion: { id: 5 } },
+  ];
+  expect(countAvailableWebsiteDesignAssignments(rows, null)).toBe(2);
+  expect(countAvailableWebsiteDesignAssignments(rows, { status: "active", promotion_identity: "a" })).toBe(1);
 });
