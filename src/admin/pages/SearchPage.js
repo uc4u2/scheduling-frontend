@@ -389,7 +389,7 @@ export default function SearchPage() {
               </Alert>
               <Typography variant="body2">Website address: {createdTenant.public_url_preview}</Typography>
               <Typography variant="body2">
-                Starter website: {createdTenant.starter_website_published ? "published" : "saved as a draft"}.
+                Free website: {createdTenant.starter_website_published ? "published" : "saved as a draft"}.
               </Typography>
               {createdTenant.website_design_offer ? <Typography variant="body2">Website Design offer: saved.</Typography> : null}
               {createdTenant.website_design_offer_error ? <Alert severity="info">The tenant was created, but the optional Website Design code could not be saved. The owner can try it later from Offers.</Alert> : null}
@@ -444,7 +444,7 @@ export default function SearchPage() {
               </Accordion>
               <FormControlLabel
                 control={<Checkbox checked={tenantForm.publish_starter_website} onChange={(e) => updateTenantField("publish_starter_website", e.target.checked)} />}
-                label="The customer has authorized the immediate publication of their starter website using the business name and public information shown above."
+                label="The customer has authorized the immediate publication of their free website using the business name and public information shown above."
                 sx={{ alignItems: "flex-start" }}
               />
               <FormControlLabel

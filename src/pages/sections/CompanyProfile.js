@@ -1021,7 +1021,7 @@ export default function CompanyProfile({ token }) {
         <DialogTitle>Complete Your Company Profile</DialogTitle>
         <DialogContent>
           <Typography variant="body1" sx={{ mb: 2 }}>
-            Add your company name and details so we can publish your starter site at
+            Add your company name and details so we can publish your website at
             <strong> https://app.schedulaa.com/&lt;your-slug&gt;</strong>.
           </Typography>
           <Typography variant="body2" color="text.secondary">

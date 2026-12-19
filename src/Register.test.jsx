@@ -108,6 +108,8 @@ describe("Register", () => {
       business_name: "Avery Studio",
       password_confirm: "StrongPassword123!",
     }));
+    const registrationCall = api.post.mock.calls.find(([url]) => url === "/register");
+    expect(registrationCall[1]).not.toHaveProperty("website_design_interest");
   });
 
   it("uses the one entered password for the compatible confirmation payload", async () => {
@@ -183,9 +185,40 @@ describe("Register", () => {
     fireEvent.change(screen.getByLabelText("Promo code"), { target: { value: "SAVE200" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
-    expect(await screen.findByText(/Final pre-tax price:/)).toHaveTextContent("$299.00");
+    expect(await screen.findByText("Promo code accepted!")).toBeInTheDocument();
+    expect(screen.getByText(/Your offer will be saved to your account/)).toBeInTheDocument();
+    expect(screen.queryByText(/US\$499|\$299|You save/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/I’m interested in professional Website Design setup/)).not.toBeInTheDocument();
     fireEvent.click(accordion);
-    expect(await screen.findByText("Save $200.00")).toBeInTheDocument();
+    expect(await screen.findByText("Code accepted")).toBeInTheDocument();
     expect(api.post).toHaveBeenCalledWith("/api/public/website-design/promo/validate", { code: "SAVE200" });
+  });
+
+  it("saves a validated promo claim without submitting a legacy interest marker", async () => {
+    api.post.mockImplementation((url) => {
+      if (url === "/api/public/website-design/promo/validate") {
+        return Promise.resolve({ data: { claim: "signed-registration-claim", offer: { promotion_code: "SAVE200" } } });
+      }
+      if (url === "/register") return Promise.resolve({ data: { message: "Manager account created successfully", website_design_offer_saved: true } });
+      return Promise.reject(new Error("unexpected request"));
+    });
+    renderRegister();
+    await screen.findByRole("heading", { name: "Create your free account" });
+    fireEvent.click(screen.getByRole("button", { name: /Professional website design & promo code/i }));
+    fireEvent.change(screen.getByLabelText("Promo code"), { target: { value: "SAVE200" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await screen.findByText("Promo code accepted!");
+    fireEvent.change(screen.getByLabelText(/First Name/), { target: { value: "Avery" } });
+    fireEvent.change(screen.getByLabelText(/Last Name/), { target: { value: "Taylor" } });
+    fireEvent.change(screen.getByLabelText(/Business name/), { target: { value: "Avery Studio" } });
+    await screen.findByText("https://example.test/avery-studio");
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: "avery@example.com" } });
+    fireEvent.change(screen.getByLabelText(/Phone/), { target: { value: "+1 416 555 0123" } });
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "StrongPassword123!" } });
+    fireEvent.click(screen.getByLabelText(/I confirm that I am authorized/));
+    fireEvent.click(screen.getByRole("button", { name: "Create free account" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/register", expect.objectContaining({ website_design_promo_claim: "signed-registration-claim" })));
+    const registrationCall = api.post.mock.calls.find(([url]) => url === "/register");
+    expect(registrationCall[1]).not.toHaveProperty("website_design_interest");
   });
 });

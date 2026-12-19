@@ -25,6 +25,22 @@ without a kernel OOM was an execution-session timeout, not evidence of an
 application compile failure. Check the process exit status, `dmesg`, and the
 generated `build/` output before classifying a failure.
 
+### react-snap browser
+
+`react-snap` needs a Chromium revision compatible with the locked Puppeteer
+package. A Windows Chrome executable may be installed but still be incompatible
+with that older local Puppeteer version. If its bundled browser is missing,
+restore only the locked package's local browser before rerunning the normal
+postbuild check:
+
+```bash
+node node_modules/puppeteer/install.js
+npm run postbuild && npm run verify:react-snap
+```
+
+This is a local test-environment repair: it changes neither package manifests
+nor lockfiles, application code, Render configuration, or production runtime.
+
 ## Canvas-dependent React tests
 
 The lockfile includes optional `canvas@2.11.2`, used by the Jest/jsdom

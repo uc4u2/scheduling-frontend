@@ -123,9 +123,11 @@ export const WEBSITE_SETUP_SERVICES = {
       description:
         "A fast branded setup for businesses that want our team to prepare the site instead of building it themselves.",
       includes: [
-        "Template setup",
-        "Logo, colors, and branding applied",
+        "Template-based personalized website setup",
+        "Brand colors and styling",
+        "Simple logo design assistance",
         "Up to 5 pages",
+        "Mobile-friendly website presentation",
         "Booking, contact, or quote form setup",
         "Publish support",
         "1 revision round",

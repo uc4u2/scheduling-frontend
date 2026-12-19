@@ -10,6 +10,7 @@ import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
 import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import TimezoneSelect from "../../components/TimezoneSelect";
+import WebsiteDesignCommitments from "../../components/website/WebsiteDesignCommitments";
 import { formatDateTimeInTz } from "../../utils/datetime";
 import { getUserTimezone } from "../../utils/timezone";
 import {
@@ -40,16 +41,6 @@ const emptyForm = (defaults = {}) => ({
   },
 });
 
-function CommitmentSummary({ commitments = {} }) {
-  const items = [
-    commitments.website_design_products_limit != null && `Up to ${commitments.website_design_products_limit} customer-provided products or services`,
-    commitments.website_design_domain_connection_assistance && "Domain connection assistance",
-    commitments.website_design_revision_rounds != null && `${commitments.website_design_revision_rounds} revision round${commitments.website_design_revision_rounds === 1 ? "" : "s"}`,
-    commitments.website_design_delivery_business_days != null && `${commitments.website_design_delivery_business_days}-business-day delivery target after required materials`,
-  ].filter(Boolean);
-  return <Stack component="ul" spacing={0.55} sx={{ my: 0, pl: 2.5 }}>{items.map((item) => <Typography key={item} component="li" variant="body2">{item}</Typography>)}</Stack>;
-}
-
 function OfferPreview({ form, price }) {
   const original = price?.original_amount || 0;
   const discount = form.discount_type === "percent"
@@ -63,7 +54,7 @@ function OfferPreview({ form, price }) {
         <Typography variant="h6" fontWeight={800}>{form.campaign_name || "Seasonal Website Setup"}</Typography>
         <Stack direction="row" spacing={1} alignItems="baseline"><Typography variant="body2" sx={{ textDecoration: "line-through" }}>{money(original, price?.currency)}</Typography><Typography variant="h5" fontWeight={850}>{money(final, price?.currency)}</Typography></Stack>
         <Typography variant="body2" color="success.dark" fontWeight={700}>Save {money(discount, price?.currency)} · Code {form.promotion_code || "PROMO"}</Typography>
-        <CommitmentSummary commitments={form.campaign_commitments} />
+        <WebsiteDesignCommitments commitments={form.campaign_commitments} compact />
         <Typography variant="caption" color="text.secondary">Template-based Basic Website Setup. Domain purchase/registration and monthly subscription fees are separate.</Typography>
       </Stack>
     </CardContent>

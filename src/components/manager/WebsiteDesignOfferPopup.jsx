@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Box,
   Button,
   Dialog,
@@ -16,6 +15,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import WebsiteDesignReviewDialog from "../website/WebsiteDesignReviewDialog";
+import WebsiteDesignCommitments from "../website/WebsiteDesignCommitments";
 import { isWebsiteDesignOfferActive } from "../website/websiteDesignOfferState";
 
 const REMIND_LATER_MS = 3 * 24 * 60 * 60 * 1000;
@@ -153,19 +153,19 @@ export default function WebsiteDesignOfferPopup({
             <Typography fontWeight={800}>{activeOffer.promotion_code}</Typography>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={{ xs: 0.5, sm: 2 }} sx={{ mt: 1 }}>
               <Typography sx={{ textDecoration: "line-through", color: "text.secondary" }}>{money(activeOffer.original_amount, currency)}</Typography>
-              <Typography fontWeight={800} color="success.main">{money(activeOffer.final_amount, currency)} before tax</Typography>
+              <Typography fontWeight={800} color="success.main">Your website setup price: {money(activeOffer.final_amount, currency)}</Typography>
               <Typography color="text.secondary">Save {money(activeOffer.discount_amount, currency)}</Typography>
             </Stack>
             {hasRealExpiry(activeOffer) ? <Typography variant="caption" color="text.secondary">Offer expires {new Date(activeOffer.stripe_expires_at).toLocaleString()} · {expiryLabel(activeOffer.stripe_expires_at)}</Typography> : null}
           </Box>
-          {Object.keys(commitments).length > 0 ? <Alert severity="info">{commitments.website_design_products_limit != null ? `Up to ${commitments.website_design_products_limit} customer-provided products or services. ` : ""}{commitments.website_design_domain_connection_assistance ? "Domain connection assistance. " : ""}{commitments.website_design_revision_rounds != null ? `${commitments.website_design_revision_rounds} revision round${commitments.website_design_revision_rounds === 1 ? "" : "s"}. ` : ""}{commitments.website_design_delivery_business_days != null ? `${commitments.website_design_delivery_business_days}-business-day delivery target after we receive required materials.` : ""}</Alert> : null}
+          <WebsiteDesignCommitments commitments={commitments} compact />
           <Typography variant="body2" color="text.secondary">One-time setup fee. Monthly subscription and domain registration are separate.</Typography>
         </Stack> : <Stack spacing={2}>
           <Typography>How would you like to build your website?</Typography>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
             <Box sx={{ flex: 1, p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}>
               <Typography fontWeight={800}>Build it yourself</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Use your free starter website and customize it at your own pace.</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Use your free website and customize it at your own pace.</Typography>
               <Button sx={{ mt: 1.5 }} variant="outlined" onClick={() => { dismiss(); onBuildItYourself?.(); }}>Build my website</Button>
             </Box>
             <Box sx={{ flex: 1, p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}>
@@ -177,7 +177,7 @@ export default function WebsiteDesignOfferPopup({
           </Stack>
           <Divider />
           <Typography variant="body2">Have a promotional code? <Link component="button" type="button" onClick={() => { dismiss(); onOpenOffers?.(); }}>Enter it here</Link>.</Typography>
-          <Typography variant="body2" color="text.secondary">The free starter website does not include paid subscription features. Professional setup is not bespoke software development.</Typography>
+          <Typography variant="body2" color="text.secondary">The free website does not include paid subscription features. Professional setup is not bespoke software development.</Typography>
         </Stack>}
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 2 }}>
