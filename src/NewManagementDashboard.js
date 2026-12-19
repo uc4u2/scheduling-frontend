@@ -5429,6 +5429,7 @@ const NewManagementDashboard = ({
         enabled={Boolean(token && isManager && currentUserInfo && !supportMode)}
         currentUserInfo={currentUserInfo}
         offer={navigationWebsiteDesignOffer}
+        savedOffers={navigationSavedOffers}
         assignedOffers={navigationWebsiteDesignAssignments}
         websitePackage={navigationWebsiteDesignPackage}
         suppress={selectedView === "offers" || location.pathname.includes("/manager/offers")}

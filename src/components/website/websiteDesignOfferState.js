@@ -43,6 +43,7 @@ export function countAvailableWebsiteDesignAssignments(assignments, savedOffer, 
 export function websiteDesignOfferWindowLabel(offer) {
   if (!offer) return null;
   if (offer.stripe_expires_at) return { label: "Offer expires", value: offer.stripe_expires_at, isStripeExpiry: true };
+  if (offer.expires_at) return { label: "Offer expires", value: offer.expires_at, isStripeExpiry: true };
   if (offer.saved_until) return { label: "Saved until", value: offer.saved_until, isStripeExpiry: false };
   return null;
 }

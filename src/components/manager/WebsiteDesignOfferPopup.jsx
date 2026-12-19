@@ -56,6 +56,7 @@ function expiryLabel(value) {
 export default function WebsiteDesignOfferPopup({
   currentUserInfo,
   offer,
+  savedOffers = [],
   assignedOffers = [],
   websitePackage,
   enabled,
@@ -72,12 +73,16 @@ export default function WebsiteDesignOfferPopup({
     assignment.status === "available" && assignment.show_dashboard_popup && assignment.promotion
     && (!assignment.promotion.expires_at || new Date(assignment.promotion.expires_at).getTime() > Date.now())
     && (assignment.promotion.max_redemptions == null || (assignment.promotion.stripe_times_redeemed || 0) < assignment.promotion.max_redemptions)
+    && ![...savedOffers, offer].some((saved) => saved && saved.service_key === assignment.promotion.service_key && (
+      saved.paid_at || saved.status === "purchased" || saved.status === "redeemed" ||
+      (isWebsiteDesignOfferActive(saved) && saved.promotion_identity && saved.promotion_identity === assignment.promotion.promotion_identity)
+    ))
   )) || null;
   const welcomeEligible = Boolean(
     currentUserInfo?.is_primary && currentUserInfo?.website_setup_welcome_eligible_at
   );
   const purchased = offer?.status === "redeemed" || Boolean(offer?.paid_at);
-  const kind = !purchased && activeOffer ? "offer" : assignedOffer ? "assigned" : !purchased && welcomeEligible ? "welcome" : null;
+  const kind = assignedOffer ? "assigned" : !purchased && activeOffer ? "offer" : !purchased && welcomeEligible ? "welcome" : null;
   const identity = useMemo(() => {
     if (!kind) return null;
     return kind === "offer"

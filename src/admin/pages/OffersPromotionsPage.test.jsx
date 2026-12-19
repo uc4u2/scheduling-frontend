@@ -42,6 +42,7 @@ test("labels campaigns with their actual service tier", async () => {
   render(<OffersPromotionsPage />);
   expect(await screen.findByText("Growth Website Setup")).toBeInTheDocument();
   expect(screen.queryByText("Basic Website Setup")).not.toBeInTheDocument();
+  expect(screen.getByText("active").closest(".MuiChip-root")).toHaveStyle({ color: "#166534", backgroundColor: "#dcfce7" });
 });
 
 test("selecting Growth uses its authoritative regular price in the wizard", async () => {

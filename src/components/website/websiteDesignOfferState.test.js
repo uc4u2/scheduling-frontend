@@ -1,4 +1,4 @@
-import { countAvailableWebsiteDesignAssignments, isWebsiteDesignOfferActive, websiteDesignPromotionErrorMessage, websiteDesignServiceBenefits } from "./websiteDesignOfferState";
+import { countAvailableWebsiteDesignAssignments, isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel, websiteDesignPromotionErrorMessage, websiteDesignServiceBenefits } from "./websiteDesignOfferState";
 
 describe("websiteDesignPromotionErrorMessage", () => {
   test("keeps temporary Stripe validation failures distinct from invalid customer codes", () => {
@@ -16,6 +16,11 @@ describe("websiteDesignPromotionErrorMessage", () => {
 
 test("a paid service never advertises its still-active saved promotion", () => {
   expect(isWebsiteDesignOfferActive({ status: "active", paid_at: "2026-12-19T00:00:00Z" })).toBe(false);
+});
+
+test("uses the real campaign expiry for unclaimed catalogue offers", () => {
+  expect(websiteDesignOfferWindowLabel({ expires_at: "2030-01-20T00:00:00Z" })).toEqual({ label: "Offer expires", value: "2030-01-20T00:00:00Z", isStripeExpiry: true });
+  expect(websiteDesignOfferWindowLabel({ saved_until: "2030-01-20T00:00:00Z" }).isStripeExpiry).toBe(false);
 });
 
 test("counts distinct available assignments across tiers and excludes expired or exhausted offers", () => {

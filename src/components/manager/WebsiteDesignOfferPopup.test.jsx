@@ -82,6 +82,26 @@ test("a Growth assignment remains available after a Basic purchase and opens its
   expect(onOpenOffers).toHaveBeenCalledWith("website_design_growth", "GROWTH");
 });
 
+test("an assigned Growth offer is discoverable even when Basic has a saved promotion", () => {
+  renderPopup({
+    offer: { ...activeOffer, service_key: "website_design_basic", promotion_identity: "basic" },
+    assignedOffers: [{ id: 9, status: "available", show_dashboard_popup: true, promotion: { id: 19, service_key: "website_design_growth", promotion_identity: "growth", promotion_code: "GROWTH", original_amount: 150000, final_amount: 70000, discount_amount: 80000, currency: "usd" } }],
+  });
+  act(() => jest.advanceTimersByTime(800));
+  expect(screen.getByText("GROWTH")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "View offer" })).toBeInTheDocument();
+});
+
+test("does not advertise a Growth assignment after Growth was purchased", () => {
+  renderPopup({
+    currentUserInfo: { ...newOwner, website_setup_welcome_eligible_at: null },
+    savedOffers: [{ service_key: "website_design_growth", status: "purchased", paid_at: "2026-12-18T12:00:00Z" }],
+    assignedOffers: [{ id: 9, status: "available", show_dashboard_popup: true, promotion: { id: 19, service_key: "website_design_growth", promotion_code: "GROWTH" } }],
+  });
+  act(() => jest.advanceTimersByTime(800));
+  expect(screen.queryByText("GROWTH")).not.toBeInTheDocument();
+});
+
 test("shows a saved active offer and hands off to review without starting payment", () => {
   renderPopup({ offer: activeOffer });
   act(() => jest.advanceTimersByTime(800));
