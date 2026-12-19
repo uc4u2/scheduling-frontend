@@ -71,7 +71,6 @@ const Register = ({ slugOverride = "" }) => {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [timezone, setTimezone] = useState(getUserTimezone());
   const [showTimezoneSelect, setShowTimezoneSelect] = useState(false);
   const [role, setRole] = useState("owner");
@@ -86,6 +85,7 @@ const Register = ({ slugOverride = "" }) => {
   const [businessName, setBusinessName] = useState("");
   const [companySlug, setCompanySlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
+  const [slugEditing, setSlugEditing] = useState(false);
   const [slugChecking, setSlugChecking] = useState(false);
   const [slugAvailable, setSlugAvailable] = useState(null);
   const [slugPublicUrl, setSlugPublicUrl] = useState("");
@@ -117,7 +117,6 @@ const Register = ({ slugOverride = "" }) => {
   );
   const passwordChecklist = useMemo(() => passwordRequirements(password), [password]);
 
-  const passwordsMatch = password && password === confirmPassword;
   const showPasswordRequirements = passwordFocused || Boolean(password) || Boolean(fieldErrors.password);
   const isBusinessOwner = getRoleMeta(role).apiValue === "manager";
   const agreementDocumentUrl = (key, fallback) =>
@@ -158,7 +157,9 @@ const Register = ({ slugOverride = "" }) => {
       email,
       phone,
       password,
-      confirmPassword,
+      // The API contract still requires this field. The single-password UI
+      // intentionally supplies the same value after local policy validation.
+      confirmPassword: password,
       timezone,
       acceptedTerms,
     });
@@ -189,6 +190,7 @@ const Register = ({ slugOverride = "" }) => {
       }
       if (targetRole === "manager" && slugAvailable !== true) {
         setFieldErrors({ company_slug: "Choose an available website address before continuing." });
+        setSlugEditing(true);
         setError("A few details need your attention.");
         focusField("company_slug");
         setLoading(false);
@@ -200,7 +202,7 @@ const Register = ({ slugOverride = "" }) => {
         email,
         phone,
         password,
-        password_confirm: confirmPassword,
+        password_confirm: password,
         timezone,
         role: targetRole,
         company_slug: targetRole === "client" ? clientSite || undefined : undefined,
@@ -341,6 +343,12 @@ const Register = ({ slugOverride = "" }) => {
     };
   }, [companySlug, isBusinessOwner]);
 
+  React.useEffect(() => {
+    if (isBusinessOwner && slugAvailable === false) {
+      setSlugEditing(true);
+    }
+  }, [isBusinessOwner, slugAvailable]);
+
   if (authChecking) {
     return (
       <AuthCardShell
@@ -361,11 +369,18 @@ const Register = ({ slugOverride = "" }) => {
 
   return (
     <AuthCardShell
-      layout="single"
+      layout="split"
       contentMaxWidth={720}
       eyebrow="Schedulaa"
       title="Create your free account"
       subtitle="Build your website and manage your business in one place."
+      heroTitle="Your business starts here."
+      heroSubtitle="Build your website, accept bookings, sell online and manage your business from one place."
+      heroCards={[]}
+      heroBadge=""
+      heroImageFit="cover"
+      heroInset={0}
+      splitColumns="minmax(0, 1.22fr) minmax(360px, 1fr)"
     >
           {error && (
             <Alert severity="error" sx={{ mb: 2 }}>
@@ -444,52 +459,85 @@ const Register = ({ slugOverride = "" }) => {
                     error={Boolean(fieldErrors.business_name)}
                     required
                   />
-                  <TextField
-                    id="register-company_slug"
-                    label="Your Schedulaa web address"
-                    fullWidth
-                    sx={authInputSx}
-                    value={companySlug}
-                    onChange={(e) => {
-                      setSlugEdited(true);
-                      setCompanySlug(e.target.value);
-                      setSlugAvailable(null);
-                      clearFieldError("company_slug");
+                  <Box
+                    sx={{
+                      px: { xs: 1.5, sm: 2 },
+                      py: 1.25,
+                      border: "1px solid",
+                      borderColor: slugAvailable === false || fieldErrors.company_slug ? "error.main" : "rgba(226,232,240,0.95)",
+                      borderRadius: 2.5,
+                      bgcolor: "rgba(248,250,252,0.72)",
                     }}
-                    helperText={
-                      fieldErrors.company_slug ||
-                      (slugChecking
-                        ? "Checking availability…"
-                        : slugAvailable === true
-                          ? `Available: ${slugPublicUrl || companySlug}`
-                          : slugAvailable === false
-                            ? "This address is unavailable or invalid. Choose another one."
-                            : "We suggest this from your business name. You can edit it."
-                      )
-                    }
-                    error={Boolean(fieldErrors.company_slug) || slugAvailable === false}
-                    InputProps={{ endAdornment: slugChecking ? <CircularProgress size={18} /> : null }}
-                    required
-                  />
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        inputProps={{ id: "register-publish_starter_website" }}
-                        checked={publishStarterWebsite}
-                        onChange={(e) => setPublishStarterWebsite(e.target.checked)}
-                        color="primary"
-                        size={isMobile ? "small" : "medium"}
+                  >
+                    <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: "block", fontWeight: 700 }}>
+                          Your free website
+                        </Typography>
+                        <Typography
+                          variant="body2"
+                          fontWeight={700}
+                          sx={{
+                            overflowWrap: "anywhere",
+                            wordBreak: "break-word",
+                            "@media (min-width:600px)": {
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            },
+                          }}
+                        >
+                          {slugChecking ? "Checking your website address…" : (slugPublicUrl || companySlug || "Enter your business name")}
+                        </Typography>
+                      </Box>
+                      <Button
+                        type="button"
+                        data-testid="register-slug-edit"
+                        size="small"
+                        onClick={() => setSlugEditing((current) => !current)}
+                        aria-expanded={slugEditing}
+                        sx={{ minWidth: 0, whiteSpace: "nowrap" }}
+                      >
+                        {slugEditing ? "Done" : "Edit"}
+                      </Button>
+                    </Stack>
+                    {slugEditing ? (
+                      <TextField
+                        id="register-company_slug"
+                        label="Website address"
+                        fullWidth
+                        size="small"
+                        sx={{ ...authInputSx, mt: 1.25 }}
+                        value={companySlug}
+                        onChange={(e) => {
+                          setSlugEdited(true);
+                          setCompanySlug(e.target.value);
+                          setSlugAvailable(null);
+                          clearFieldError("company_slug");
+                        }}
+                        helperText={
+                          fieldErrors.company_slug ||
+                          (slugChecking
+                            ? "Checking availability…"
+                            : slugAvailable === true
+                              ? "This address is available."
+                              : slugAvailable === false
+                                ? "This address is unavailable or invalid. Choose another one."
+                                : "Use letters, numbers, and hyphens."
+                          )
+                        }
+                        error={Boolean(fieldErrors.company_slug) || slugAvailable === false}
+                        InputProps={{ endAdornment: slugChecking ? <CircularProgress size={18} /> : null }}
+                        inputProps={{ "aria-label": "Website address" }}
+                        required
                       />
-                    }
-                    label={
-                      <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.55 }}>
-                        <strong>Publish my free starter website immediately</strong>
-                        <br />
-                        Your website will be publicly accessible at <strong>{slugPublicUrl || companySlug || "your-business"}</strong>. You can edit or unpublish it anytime from your dashboard.
+                    ) : null}
+                    {!slugEditing && (fieldErrors.company_slug || slugAvailable === false) ? (
+                      <Typography variant="caption" color="error" sx={{ display: "block", mt: 0.75 }}>
+                        {fieldErrors.company_slug || "This address is unavailable or invalid. Edit it to choose another one."}
                       </Typography>
-                    }
-                    sx={{ alignItems: "flex-start", ml: -0.25 }}
-                  />
+                    ) : null}
+                  </Box>
                 </Stack>
               ) : null}
               <Stack direction={{ xs: "column", sm: "row" }} spacing={isMobile ? 1.8 : 2.5}>
@@ -528,48 +576,28 @@ const Register = ({ slugOverride = "" }) => {
                   helperText={fieldErrors.phone || "For example: +1 416 555 0123"}
                 />
               </Stack>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={isMobile ? 1.8 : 2.5}>
-                <PasswordField
-                  id="register-password"
-                  label="Password"
-                  fullWidth
-                  sx={authInputSx}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    clearFieldError("password");
-                  }}
-                  onFocus={() => setPasswordFocused(true)}
-                  onBlur={() => setPasswordFocused(false)}
-                  InputLabelProps={{
-                    shrink: true,
-                    sx: { transform: "translate(14px, -12px) scale(0.75)" },
-                  }}
-                  autoComplete="new-password"
-                  error={Boolean(fieldErrors.password)}
-                  helperText={fieldErrors.password}
-                  required
-                />
-                <PasswordField
-                  id="register-password_confirm"
-                  label="Confirm Password"
-                  fullWidth
-                  sx={authInputSx}
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    clearFieldError("password_confirm");
-                  }}
-                  InputLabelProps={{
-                    shrink: true,
-                    sx: { transform: "translate(14px, -12px) scale(0.75)" },
-                  }}
-                  autoComplete="new-password"
-                  error={Boolean(fieldErrors.password_confirm) || (Boolean(confirmPassword) && !passwordsMatch)}
-                  helperText={fieldErrors.password_confirm || (confirmPassword && !passwordsMatch ? "Passwords do not match." : "")}
-                  required
-                />
-              </Stack>
+              <PasswordField
+                id="register-password"
+                label="Password"
+                fullWidth
+                sx={authInputSx}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  clearFieldError("password");
+                  clearFieldError("password_confirm");
+                }}
+                onFocus={() => setPasswordFocused(true)}
+                onBlur={() => setPasswordFocused(false)}
+                InputLabelProps={{
+                  shrink: true,
+                  sx: { transform: "translate(14px, -12px) scale(0.75)" },
+                }}
+                autoComplete="new-password"
+                error={Boolean(fieldErrors.password) || Boolean(fieldErrors.password_confirm)}
+                helperText={fieldErrors.password || fieldErrors.password_confirm}
+                required
+              />
               {showPasswordRequirements ? <Box sx={{ mt: isMobile ? -1.1 : -1.4, px: 0.5 }} aria-live="polite">
                 <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.35 }}>
                   Your password needs:
@@ -613,7 +641,7 @@ const Register = ({ slugOverride = "" }) => {
                         clearFieldError("timezone");
                       }}
                       textFieldSx={authInputSx}
-                      helperText={isMobile ? "" : undefined}
+                      helperText={fieldErrors.timezone || ""}
                       showQuickAction={!isMobile}
                       required
                     />
@@ -623,13 +651,12 @@ const Register = ({ slugOverride = "" }) => {
                 <TimezoneSelect
                   label="Timezone"
                   value={timezone}
-                  onChange={setTimezone}
+                  onChange={(value) => {
+                    setTimezone(value);
+                    clearFieldError("timezone");
+                  }}
                   textFieldSx={authInputSx}
-                  helperText={
-                    isMobile
-                      ? fieldErrors.timezone || ""
-                      : fieldErrors.timezone || undefined
-                  }
+                  helperText={fieldErrors.timezone || ""}
                   showQuickAction={!isMobile}
                   required
                 />
@@ -643,7 +670,7 @@ const Register = ({ slugOverride = "" }) => {
                   options={ROLE_OPTIONS}
                   textFieldSx={authInputSx}
                   required
-                  helperText={isMobile ? "" : "Choose Business Owner to create and manage a business account."}
+                  helperText=""
                 />
                 <Typography variant="caption" color="text.secondary" sx={{ px: 0.25, fontSize: isMobile ? "0.74rem" : undefined }}>
                   Employees are invited by their manager.
@@ -687,6 +714,27 @@ const Register = ({ slugOverride = "" }) => {
                   <Typography variant="caption" color="text.secondary">Domain registration is not included. Domain connection assistance is included only when an eligible offer says so. Registration is free and no payment is required today. <MuiLink href={buildMarketingUrl("/en/pricing")} target="_blank" rel="noopener">View service details</MuiLink>.</Typography>
                 </Stack></AccordionDetails>
               </Accordion> : null}
+              {isBusinessOwner ? (
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      inputProps={{ id: "register-publish_starter_website" }}
+                      checked={publishStarterWebsite}
+                      onChange={(e) => setPublishStarterWebsite(e.target.checked)}
+                      color="primary"
+                      size={isMobile ? "small" : "medium"}
+                    />
+                  }
+                  label={
+                    <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.55 }}>
+                      <strong>Publish my free website after signup.</strong>
+                      <br />
+                      It will be publicly accessible. You can edit or unpublish it anytime from your dashboard.
+                    </Typography>
+                  }
+                  sx={{ alignItems: "flex-start", ml: -0.25 }}
+                />
+              ) : null}
               <FormControlLabel
                 control={
                   <Checkbox
@@ -759,7 +807,7 @@ const Register = ({ slugOverride = "" }) => {
                 disabled={loading || (isBusinessOwner && (agreementLoading || !agreement))}
                 sx={authButtonSx}
               >
-                {loading ? "Registering..." : "Create account"}
+                {loading ? "Creating your account..." : "Create free account"}
               </Button>
               <Typography
                 variant="body2"

@@ -90,6 +90,10 @@ export default function AuthCardShell({
   heroTitle = "Unified booking, staffing, payroll, and client access.",
   heroSubtitle = "Built for teams that need premium scheduling without losing operational control.",
   heroCards = defaultHeroCards,
+  heroBadge = "Operations OS",
+  heroImageFit = "contain",
+  heroInset = 20,
+  splitColumns,
 }) {
   const isSingleColumn = layout === "single";
   const hasMobileHeroCopy = Boolean(heroTitle || heroSubtitle);
@@ -126,7 +130,7 @@ export default function AuthCardShell({
         <Box
           sx={{
             display: isSingleColumn ? "block" : "grid",
-            gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 0.92fr) minmax(360px, 1.08fr)" },
+            gridTemplateColumns: { xs: "1fr", lg: splitColumns || "minmax(0, 0.92fr) minmax(360px, 1.08fr)" },
             gap: { xs: 0, lg: 0 },
             alignItems: "stretch",
             borderRadius: { xs: 4, lg: 5 },
@@ -191,7 +195,7 @@ export default function AuthCardShell({
                   borderRadius: 4,
                   overflow: "hidden",
                   backgroundImage: `linear-gradient(180deg, rgba(15,23,42,0.2), rgba(15,23,42,0.46)), url(${heroImage})`,
-                  backgroundSize: "contain",
+                  backgroundSize: heroImageFit,
                   backgroundRepeat: "no-repeat",
                   backgroundPosition: "center 25%",
                   boxShadow: "0 18px 34px rgba(15,23,42,0.14)",
@@ -208,16 +212,18 @@ export default function AuthCardShell({
                     color: "#fffaf0",
                   }}
                 >
-                  <Chip
-                    label="Operations OS"
-                    size="small"
-                    sx={{
-                      alignSelf: "flex-start",
-                      bgcolor: "rgba(249,115,22,0.94)",
-                      color: "#f8fafc",
-                      fontWeight: 700,
-                    }}
-                  />
+                  {heroBadge ? (
+                    <Chip
+                      label={heroBadge}
+                      size="small"
+                      sx={{
+                        alignSelf: "flex-start",
+                        bgcolor: "rgba(249,115,22,0.94)",
+                        color: "#f8fafc",
+                        fontWeight: 700,
+                      }}
+                    />
+                  ) : <Box />}
                   {hasMobileHeroCopy ? (
                     <Box>
                       {heroTitle ? (
@@ -276,11 +282,11 @@ export default function AuthCardShell({
             <Box
               sx={{
                 position: "absolute",
-                inset: 20,
-                borderRadius: 5,
+                inset: heroInset,
+                borderRadius: heroInset ? 5 : 0,
                 overflow: "hidden",
                 backgroundImage: `linear-gradient(180deg, rgba(15,23,42,0.16), rgba(15,23,42,0.34)), url(${heroImage})`,
-                backgroundSize: "contain",
+                backgroundSize: heroImageFit,
                 backgroundRepeat: "no-repeat",
                 backgroundPosition: "center 24%",
                 boxShadow: "inset 0 1px 0 rgba(255,255,255,0.24)",
@@ -290,12 +296,12 @@ export default function AuthCardShell({
             <Box
               sx={{
                 position: "absolute",
-                left: 20,
-                right: 20,
-                bottom: 20,
+                left: heroInset,
+                right: heroInset,
+                bottom: heroInset,
                 height: 220,
-                borderBottomLeftRadius: 40,
-                borderBottomRightRadius: 40,
+                borderBottomLeftRadius: heroInset ? 40 : 0,
+                borderBottomRightRadius: heroInset ? 40 : 0,
                 background: "linear-gradient(180deg, rgba(15,23,42,0) 0%, rgba(15,23,42,0.58) 55%, rgba(15,23,42,0.76) 100%)",
                 pointerEvents: "none",
               }}

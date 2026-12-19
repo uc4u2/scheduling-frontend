@@ -69,13 +69,12 @@ describe("Register", () => {
     fireEvent.change(screen.getByLabelText(/First Name/), { target: { value: "Avery" } });
     fireEvent.change(screen.getByLabelText(/Last Name/), { target: { value: "Taylor" } });
     fireEvent.change(screen.getByLabelText(/Business name/), { target: { value: "Avery Studio" } });
-    await screen.findByText(/Available: https:\/\/example\.test\/avery-studio/);
+    await screen.findByText("https://example.test/avery-studio");
     fireEvent.change(screen.getByLabelText(/Email/), { target: { value: "avery@example.com" } });
     fireEvent.change(screen.getByLabelText(/Phone/), { target: { value: "+1 416 555 0123" } });
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "StrongPassword123!" } });
-    fireEvent.change(screen.getByLabelText(/Confirm Password/), { target: { value: "StrongPassword123!" } });
     fireEvent.click(screen.getByLabelText(/I confirm that I am authorized/));
-    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create free account" }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalled());
     expect(await screen.findByText("A few details need your attention.")).toBeInTheDocument();
@@ -92,15 +91,14 @@ describe("Register", () => {
     fireEvent.change(screen.getByLabelText(/First Name/), { target: { value: "Avery" } });
     fireEvent.change(screen.getByLabelText(/Last Name/), { target: { value: "Taylor" } });
     fireEvent.change(screen.getByLabelText(/Business name/), { target: { value: "Avery Studio" } });
-    await screen.findByText(/Available: https:\/\/example\.test\/avery-studio/);
+    await screen.findByText("https://example.test/avery-studio");
     fireEvent.change(screen.getByLabelText(/Email/), { target: { value: "avery@example.com" } });
     fireEvent.change(screen.getByLabelText(/Phone/), { target: { value: "+1 416 555 0123" } });
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "StrongPassword123!" } });
-    fireEvent.change(screen.getByLabelText(/Confirm Password/), { target: { value: "StrongPassword123!" } });
     fireEvent.click(screen.getByLabelText(/I confirm that I am authorized/));
-    expect(screen.getByLabelText(/Publish my free starter website/)).not.toBeChecked();
+    expect(screen.getByLabelText(/Publish my free website after signup/)).not.toBeChecked();
     expect(screen.getByLabelText(/I&apos;d like to receive occasional product updates|I'd like to receive occasional product updates/)).not.toBeChecked();
-    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create free account" }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
     expect(api.post).toHaveBeenCalledWith("/register", expect.objectContaining({
       agreed_to_terms: true,
@@ -108,7 +106,60 @@ describe("Register", () => {
       publish_starter_website: false,
       marketing_consent: false,
       business_name: "Avery Studio",
+      password_confirm: "StrongPassword123!",
     }));
+  });
+
+  it("uses the one entered password for the compatible confirmation payload", async () => {
+    api.post.mockResolvedValue({ data: { message: "Manager account created successfully" } });
+    renderRegister();
+    await screen.findByRole("heading", { name: "Create your free account" });
+    fireEvent.change(screen.getByLabelText(/First Name/), { target: { value: "Avery" } });
+    fireEvent.change(screen.getByLabelText(/Last Name/), { target: { value: "Taylor" } });
+    fireEvent.change(screen.getByLabelText(/Business name/), { target: { value: "Avery Studio" } });
+    await screen.findByText(/https:\/\/example\.test\/avery-studio/);
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: "avery@example.com" } });
+    fireEvent.change(screen.getByLabelText(/Phone/), { target: { value: "+1 416 555 0123" } });
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "StrongPassword123!" } });
+    fireEvent.click(screen.getByLabelText(/I confirm that I am authorized/));
+    fireEvent.click(screen.getByRole("button", { name: "Create free account" }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/register", expect.objectContaining({
+      password: "StrongPassword123!",
+      password_confirm: "StrongPassword123!",
+    })));
+    expect(screen.queryByLabelText(/Confirm Password/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the suggested website address compact until the owner chooses to edit it", async () => {
+    renderRegister();
+    await screen.findByRole("heading", { name: "Create your free account" });
+    fireEvent.change(screen.getByLabelText(/Business name/), { target: { value: "Avery Studio" } });
+
+    expect(await screen.findByText("https://example.test/avery-studio")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Website address")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("register-slug-edit"));
+    const slugInput = await screen.findByDisplayValue("avery-studio");
+    fireEvent.change(slugInput, { target: { value: "avery-custom" } });
+    fireEvent.change(screen.getByLabelText(/Business name/), { target: { value: "Avery Studio and Co" } });
+    expect(slugInput).toHaveValue("avery-custom");
+  });
+
+  it("blocks an invalid single password before registration", async () => {
+    renderRegister();
+    await screen.findByRole("heading", { name: "Create your free account" });
+    fireEvent.change(screen.getByLabelText(/First Name/), { target: { value: "Avery" } });
+    fireEvent.change(screen.getByLabelText(/Last Name/), { target: { value: "Taylor" } });
+    fireEvent.change(screen.getByLabelText(/Business name/), { target: { value: "Avery Studio" } });
+    await screen.findByText("https://example.test/avery-studio");
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: "avery@example.com" } });
+    fireEvent.change(screen.getByLabelText(/Phone/), { target: { value: "+1 416 555 0123" } });
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "weak" } });
+    fireEvent.click(screen.getByLabelText(/I confirm that I am authorized/));
+    fireEvent.click(screen.getByRole("button", { name: "Create free account" }));
+
+    expect(await screen.findByText("Use all of the password requirements shown below.")).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalledWith("/register", expect.anything());
   });
 
   it("keeps the optional Website Design promotion section collapsed until the owner opens it", async () => {
