@@ -8,6 +8,7 @@ let mockOffer = null;
 let mockAssignedOffers = [{ id: 4, status: "available", promotion: { service_key: "website_design_growth", original_amount: 150000, final_amount: 70000, discount_amount: 80000, currency: "usd" } }];
 let mockFailure = false;
 const mockRefresh = jest.fn();
+jest.mock("../../hooks/useCompanyId", () => () => 42);
 jest.mock("../../utils/api", () => ({ __esModule: true, default: { post: jest.fn() } }));
 jest.mock("./useWebsiteDesignOffer", () => () => ({
   offer: mockOffer,

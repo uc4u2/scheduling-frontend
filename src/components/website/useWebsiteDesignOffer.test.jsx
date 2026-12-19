@@ -3,10 +3,10 @@ import useWebsiteDesignOffer, { clearWebsiteDesignCatalogueCache } from "./useWe
 import api from "../../utils/api";
 
 jest.mock("../../hooks/useCompanyId", () => () => 42);
-jest.mock("../../utils/api", () => ({ __esModule: true, default: { get: jest.fn() } }));
+jest.mock("../../utils/api", () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), delete: jest.fn() } }));
 
 const services = ["website_design_basic", "website_design_growth"].map((service_key) => ({ service_key, available: true, original_amount: 49900, currency: "usd" }));
-beforeEach(() => { clearWebsiteDesignCatalogueCache(); api.get.mockReset(); });
+beforeEach(() => { clearWebsiteDesignCatalogueCache(); api.get.mockReset(); api.post.mockReset(); api.delete.mockReset(); });
 
 test("reads each service independently for the active company", async () => {
   api.get.mockImplementation((url, options) => url.endsWith("/services") ? Promise.resolve({ data: { services } }) : Promise.resolve({ data: { offer: { service_key: options.params.service_key } } }));
@@ -15,6 +15,22 @@ test("reads each service independently for the active company", async () => {
   await waitFor(() => expect(basicResult.current.offer?.service_key).toBe("website_design_basic"));
   await waitFor(() => expect(growthResult.current.offer?.service_key).toBe("website_design_growth"));
   expect(api.get).toHaveBeenCalledTimes(3);
+  expect(api.get).toHaveBeenCalledWith("/api/manager/website-design/services", { headers: { "X-Company-Id": "42" } });
+  expect(api.get).toHaveBeenCalledWith("/api/manager/website-design/offer", { headers: { "X-Company-Id": "42" }, params: { service_key: "website_design_growth" } });
+});
+
+test("binds offer mutations to the active company", async () => {
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/services") ? { services } : { offer: null } }));
+  api.post.mockResolvedValue({ data: {} });
+  api.delete.mockResolvedValue({ data: {} });
+  const { result } = renderHook(() => useWebsiteDesignOffer({ serviceKey: "website_design_growth" }));
+  await waitFor(() => expect(result.current.resolved).toBe(true));
+  await act(async () => { await result.current.save({ promotionCode: "CODE" }); });
+  expect(api.post).toHaveBeenCalledWith("/api/manager/website-design/offer", { promotion_code: "CODE" }, { headers: { "X-Company-Id": "42" } });
+  await act(async () => { await result.current.remove(); });
+  expect(api.delete).toHaveBeenCalledWith("/api/manager/website-design/offer", { headers: { "X-Company-Id": "42" }, params: { service_key: "website_design_growth" } });
+  await act(async () => { await result.current.claimAssignedOffer(3); });
+  expect(api.post).toHaveBeenCalledWith("/api/manager/website-design/assigned-offers/3/claim", { confirm_replace: false }, { headers: { "X-Company-Id": "42" } });
 });
 
 test("reuses the short-lived catalogue when a review mounts after the offer page", async () => {

@@ -33,7 +33,7 @@ function readCatalogue(companyId) {
   if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.services);
   if (cached) catalogueCache.delete(key);
   if (!inFlightCatalogues.has(key)) {
-    const request = api.get("/api/manager/website-design/services")
+    const request = api.get("/api/manager/website-design/services", { headers: { "X-Company-Id": String(companyId) } })
       .then((response) => {
         const services = response.data?.services || [];
         catalogueCache.set(key, { services, expiresAt: Date.now() + CATALOGUE_CACHE_MS });
@@ -48,7 +48,7 @@ function readCatalogue(companyId) {
 function readOffer(companyId, serviceKey) {
   const key = `${companyId}:${serviceKey}`;
   if (!inFlightOfferReads.has(key)) {
-    const request = api.get("/api/manager/website-design/offer", { params: { service_key: serviceKey } })
+    const request = api.get("/api/manager/website-design/offer", { headers: { "X-Company-Id": String(companyId) }, params: { service_key: serviceKey } })
       .then((response) => response.data)
       .finally(() => inFlightOfferReads.delete(key));
     inFlightOfferReads.set(key, request);
@@ -134,34 +134,37 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
   }, [companyId, enabled, refresh]);
 
   const save = useCallback(async ({ promotionCode, designInterest, confirmReplace = false } = {}) => {
+    if (!companyId) throw new Error("Website Design company is unavailable");
     const response = await api.post("/api/manager/website-design/offer", {
       ...(promotionCode !== undefined ? { promotion_code: promotionCode } : {}),
       ...(designInterest ? { design_interest: true } : {}),
       ...(confirmReplace ? { confirm_replace: true } : {}),
-    });
+    }, { headers: { "X-Company-Id": String(companyId) } });
     setResolved(false);
     announceOfferChange();
     await refresh();
     return response.data;
-  }, [refresh]);
+  }, [companyId, refresh]);
 
   const remove = useCallback(async () => {
-    const response = await api.delete("/api/manager/website-design/offer", { params: { service_key: serviceKey } });
+    if (!companyId) throw new Error("Website Design company is unavailable");
+    const response = await api.delete("/api/manager/website-design/offer", { headers: { "X-Company-Id": String(companyId) }, params: { service_key: serviceKey } });
     setResolved(false);
     announceOfferChange();
     await refresh();
     return response.data;
-  }, [serviceKey, refresh]);
+  }, [companyId, serviceKey, refresh]);
 
   const claimAssignedOffer = useCallback(async (assignmentId, { confirmReplace = false } = {}) => {
+    if (!companyId) throw new Error("Website Design company is unavailable");
     const response = await api.post(`/api/manager/website-design/assigned-offers/${assignmentId}/claim`, {
       confirm_replace: confirmReplace,
-    });
+    }, { headers: { "X-Company-Id": String(companyId) } });
     setResolved(false);
     announceOfferChange();
     await refresh();
     return response.data;
-  }, [refresh]);
+  }, [companyId, refresh]);
 
   const currentData = dataContext === contextKey && resolved && !loading ? data : null;
 

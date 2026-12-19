@@ -29,7 +29,7 @@ export const websiteDesignPromotionsHelp = [
   },
   {
     title: "What customers see",
-    content: "Customers can enter a code during registration or from Manager Offers. A saved promotion is tenant-scoped, revalidated before secure checkout, and shown with its actual price and campaign commitments. Registration stays free and no offer is automatically assigned to existing businesses.",
+    content: "Customers can enter a code during registration or from Manager Offers before checkout. Schedulaa detects the matching website setup tier and validates its product restriction; Stripe Checkout does not provide a separate code field for this service. A saved promotion is tenant-scoped, revalidated before checkout, and shown with its actual price and campaign commitments. Registration stays free and no offer is automatically assigned to existing businesses.",
   },
   {
     title: "Assign an offer to businesses",

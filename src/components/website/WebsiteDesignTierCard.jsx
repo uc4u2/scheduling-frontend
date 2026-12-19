@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from "@mui/material";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import TrendingUpRoundedIcon from "@mui/icons-material/TrendingUpRounded";
@@ -8,8 +8,11 @@ import WebsiteDesignReviewDialog from "./WebsiteDesignReviewDialog";
 import WebsiteDesignCommitments from "./WebsiteDesignCommitments";
 import WebsiteDesignPromoEntry from "./WebsiteDesignPromoEntry";
 import { formatWebsiteDesignMoney, isWebsiteDesignOfferActive, websiteDesignPrimaryButtonSx, websiteDesignServiceBenefits } from "./websiteDesignOfferState";
+import useCompanyId from "../../hooks/useCompanyId";
 
 export default function WebsiteDesignTierCard({ service, requestedCode, requested = false, onOtherService, publicPromotions = [], catalogueReady = true, retryCatalogue }) {
+  const companyId = useCompanyId();
+  const previousCompany = useRef(companyId);
   const { offer, assignedOffers, package: verifiedPackage, loading, error, resolved, refresh, remove, claimAssignedOffer } = useWebsiteDesignOffer({ serviceKey: service.service_key });
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -19,6 +22,7 @@ export default function WebsiteDesignTierCard({ service, requestedCode, requeste
   const [selectedPublicCode, setSelectedPublicCode] = useState("");
   const [changingCode, setChangingCode] = useState(false);
   const [now, setNow] = useState(Date.now());
+  useEffect(() => { if (previousCompany.current !== companyId) { setDetailsOpen(false); setReviewOpen(false); setReplaceTarget(null); setMessage(""); setSelectedPublicCode(""); setChangingCode(false); previousCompany.current = companyId; } }, [companyId]);
   useEffect(() => { if (requested || requestedCode) setDetailsOpen(true); if (requestedCode) setChangingCode(true); }, [requested, requestedCode]);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60000); return () => window.clearInterval(timer); }, []);
   const active = isWebsiteDesignOfferActive(offer, now) ? offer : null;

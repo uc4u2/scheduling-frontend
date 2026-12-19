@@ -74,7 +74,7 @@ test("moves the purchase action before the collapsed package information without
   expect(screen.queryByRole("button", { name: "Preview website" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Back to all offers" }));
   expect(screen.getByText("Marketing Credits")).toBeInTheDocument();
-  await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/api/manager/website-design/promotions"));
+  await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/api/manager/website-design/promotions", { headers: { "X-Company-Id": "7" } }));
 });
 
 test("keeps other services visible when the Basic price lookup fails", async () => {
@@ -116,7 +116,7 @@ test("does not advertise expired or exhausted Basic assignments", async () => {
     ],
   });
   render(<WebsiteDesignOffersPage initialWebsiteDesignDetail />);
-  await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/api/manager/website-design/promotions"));
+  await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/api/manager/website-design/promotions", { headers: { "X-Company-Id": "7" } }));
   expect(screen.getByRole("button", { name: /Get my website set up — US\$499/ })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Claim offer" })).not.toBeInTheDocument();
 });
@@ -141,7 +141,7 @@ test("Basic badge counts only distinct, unclaimed and unexpired assignments", as
     ] });
   render(<WebsiteDesignOffersPage />);
   expect(screen.getByText("1 offer")).toBeInTheDocument();
-  await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/api/manager/website-design/promotions"));
+  await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/api/manager/website-design/promotions", { headers: { "X-Company-Id": "7" } }));
 });
 
 test("Basic does not fall back to regular price when an assigned price conflicts", async () => {
@@ -153,5 +153,5 @@ test("Basic does not fall back to regular price when an assigned price conflicts
   expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   expect(screen.queryByText("US$499")).not.toBeInTheDocument();
   expect(screen.queryByText("US$199")).not.toBeInTheDocument();
-  await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/api/manager/website-design/promotions"));
+  await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/api/manager/website-design/promotions", { headers: { "X-Company-Id": "7" } }));
 });

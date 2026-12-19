@@ -1,9 +1,11 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import api from "../../utils/api";
 import WebsiteDesignPromoEntry from "./WebsiteDesignPromoEntry";
 
 const mockSave = jest.fn();
+let mockCompanyId = 42;
+jest.mock("../../hooks/useCompanyId", () => () => mockCompanyId);
 jest.mock("../../utils/api", () => ({ __esModule: true, default: { post: jest.fn() } }));
 jest.mock("./useWebsiteDesignOffer", () => () => ({ save: mockSave }));
 
@@ -30,4 +32,22 @@ test("asks before switching tiers and does not save the code", async () => {
   expect(mockSave).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "View offer" }));
   expect(onOtherService).toHaveBeenCalledWith("website_design_premium", "PREMIUM");
+});
+
+test("does not save a validated code after the active company changes", async () => {
+  let resolveValidation;
+  api.post.mockImplementation(() => new Promise((resolve) => { resolveValidation = resolve; }));
+  mockSave.mockClear();
+  mockCompanyId = 42;
+  const { rerender } = render(<WebsiteDesignPromoEntry />);
+  fireEvent.change(screen.getByLabelText("Have a promo code?"), { target: { value: "GROWTH" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  expect(api.post).toHaveBeenCalledWith("/api/manager/website-design/promo/validate", { code: "GROWTH" }, { headers: { "X-Company-Id": "42" } });
+  mockCompanyId = 43;
+  rerender(<WebsiteDesignPromoEntry />);
+  await act(async () => { resolveValidation({ data: { service_key: "website_design_growth", service_name: "Growth Website Setup" } }); });
+  expect(screen.getByLabelText("Have a promo code?")).toHaveValue("");
+  expect(mockSave).not.toHaveBeenCalled();
+  expect(screen.queryByText(/offer applied/i)).not.toBeInTheDocument();
+  mockCompanyId = 42;
 });
