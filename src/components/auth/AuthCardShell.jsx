@@ -282,7 +282,13 @@ export default function AuthCardShell({
             <Box
               sx={{
                 position: "absolute",
-                inset: heroInset,
+                // MUI drops the `inset` shorthand when the intended value is 0.
+                // Keep each edge explicit so the full-bleed Registration hero stays
+                // visible while Login can retain its inset treatment.
+                top: heroInset,
+                right: heroInset,
+                bottom: heroInset,
+                left: heroInset,
                 borderRadius: heroInset ? 5 : 0,
                 overflow: "hidden",
                 backgroundImage: `linear-gradient(180deg, rgba(15,23,42,0.16), rgba(15,23,42,0.34)), url(${heroImage})`,
