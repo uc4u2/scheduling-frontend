@@ -70,6 +70,7 @@ export default function WebsiteDesignOfferPopup({
   const activeOffer = isWebsiteDesignOfferActive(offer) ? offer : null;
   const assignedOffer = assignedOffers.find((assignment) => (
     assignment.status === "available" && assignment.show_dashboard_popup && assignment.promotion
+    && (!assignment.promotion.service_key || assignment.promotion.service_key === "website_design_basic")
   )) || null;
   const welcomeEligible = Boolean(
     currentUserInfo?.is_primary && currentUserInfo?.website_setup_welcome_eligible_at
