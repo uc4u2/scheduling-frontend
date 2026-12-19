@@ -61,3 +61,9 @@ test("offers Retry rather than a price when the tier cannot be resolved", () => 
   expect(screen.queryByText("US$1,500")).not.toBeInTheDocument();
   mockFailure = false;
 });
+
+test("opens the requested service after a generic code is applied", () => {
+  mockAssignedOffers = [];
+  render(<WebsiteDesignTierCard requested={{ key: "website_design_growth" }} service={{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 150000, currency: "usd" }} />);
+  expect(screen.getByRole("dialog", { name: "Growth Website Setup" })).toBeVisible();
+});

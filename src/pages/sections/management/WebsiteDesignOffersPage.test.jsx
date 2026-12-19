@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import WebsiteDesignOffersPage from "./WebsiteDesignOffersPage";
 
 const mockSave = jest.fn();
@@ -100,7 +100,7 @@ test("does not advertise expired or exhausted Basic assignments", async () => {
     ],
   });
   render(<WebsiteDesignOffersPage initialWebsiteDesignDetail />);
-  await act(async () => {});
+  await waitFor(() => expect(mockGet).toHaveBeenCalledWith("/api/manager/website-design/promotions"));
   expect(screen.getByRole("button", { name: /Get my website set up — US\$499/ })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Claim offer" })).not.toBeInTheDocument();
 });

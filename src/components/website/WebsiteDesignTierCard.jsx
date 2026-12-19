@@ -6,14 +6,14 @@ import WebsiteDesignCommitments from "./WebsiteDesignCommitments";
 import WebsiteDesignPromoEntry from "./WebsiteDesignPromoEntry";
 import { formatWebsiteDesignMoney, isWebsiteDesignOfferActive } from "./websiteDesignOfferState";
 
-export default function WebsiteDesignTierCard({ service, requestedCode, onOtherService }) {
+export default function WebsiteDesignTierCard({ service, requestedCode, requested = false, onOtherService }) {
   const { offer, assignedOffers, package: verifiedPackage, loading, error, resolved, refresh, claimAssignedOffer } = useWebsiteDesignOffer({ serviceKey: service.service_key });
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [replaceTarget, setReplaceTarget] = useState(null);
   const [message, setMessage] = useState("");
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { if (requestedCode) setDetailsOpen(true); }, [requestedCode]);
+  useEffect(() => { if (requested || requestedCode) setDetailsOpen(true); }, [requested, requestedCode]);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60000); return () => window.clearInterval(timer); }, []);
   const active = isWebsiteDesignOfferActive(offer, now) ? offer : null;
   const seen = new Set();

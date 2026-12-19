@@ -10,11 +10,13 @@ jest.mock("./useWebsiteDesignOffer", () => () => ({ save: mockSave }));
 test("detects a Growth code before saving and shows the recognized service", async () => {
   api.post.mockResolvedValue({ data: { service_key: "website_design_growth", service_name: "Growth Website Setup" } });
   mockSave.mockResolvedValue({});
-  render(<WebsiteDesignPromoEntry />);
+  const onApplied = jest.fn();
+  render(<WebsiteDesignPromoEntry onApplied={onApplied} />);
   fireEvent.change(screen.getByLabelText("Have a promo code?"), { target: { value: "GROWTH" } });
   fireEvent.click(screen.getByRole("button", { name: "Apply" }));
   await waitFor(() => expect(mockSave).toHaveBeenCalledWith({ promotionCode: "GROWTH", confirmReplace: false }));
   expect(await screen.findByText(/Growth Website Setup offer applied/)).toBeInTheDocument();
+  expect(onApplied).toHaveBeenCalledWith("website_design_growth");
 });
 
 test("asks before switching tiers and does not save the code", async () => {

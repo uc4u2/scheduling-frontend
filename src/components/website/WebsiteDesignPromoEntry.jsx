@@ -3,7 +3,7 @@ import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack
 import api from "../../utils/api";
 import useWebsiteDesignOffer from "./useWebsiteDesignOffer";
 
-export default function WebsiteDesignPromoEntry({ initialCode = "", expectedServiceKey, onOtherService }) {
+export default function WebsiteDesignPromoEntry({ initialCode = "", expectedServiceKey, onOtherService, onApplied }) {
   const { save } = useWebsiteDesignOffer();
   const [code, setCode] = useState(initialCode);
   const [message, setMessage] = useState("");
@@ -23,6 +23,7 @@ export default function WebsiteDesignPromoEntry({ initialCode = "", expectedServ
       setReplace(false);
       setMessage(`${data.service_name} offer applied. Open that service for details.`);
       setCode("");
+      onApplied?.(data.service_key);
     } catch (failure) {
       if (failure?.response?.data?.error === "existing_saved_offer_requires_confirmation") setReplace(true);
       else setMessage("This code could not be applied. Please check it and try again.");
