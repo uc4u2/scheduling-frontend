@@ -45,6 +45,13 @@ export default function SearchPage() {
   const [plan, setPlan] = useState("");
   const [status, setStatus] = useState("");
   const [hasDomain, setHasDomain] = useState("");
+  const [offerService, setOfferService] = useState("");
+  const [offerCampaign, setOfferCampaign] = useState("");
+  const [offerAssignment, setOfferAssignment] = useState("");
+  const [offerStatus, setOfferStatus] = useState("");
+  const [offerPurchase, setOfferPurchase] = useState("");
+  const [marketingConsent, setMarketingConsent] = useState("");
+  const [appliedAudience, setAppliedAudience] = useState({ all_matching: true });
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [createOpen, setCreateOpen] = useState(false);
@@ -87,7 +94,7 @@ export default function SearchPage() {
     setExcludedCompanyIds([]);
   };
 
-  const currentAudienceFilters = () => ({
+  const buildAudienceFilters = () => ({
     all_matching: true,
     q: query || undefined,
     created_from: createdFrom || undefined,
@@ -95,7 +102,14 @@ export default function SearchPage() {
     plan: plan || undefined,
     subscription_status: status || undefined,
     has_domain: hasDomain || undefined,
+    service_key: offerService || undefined,
+    promotion_id: offerCampaign || undefined,
+    offer_assignment: offerAssignment || undefined,
+    assignment_statuses: offerStatus ? [offerStatus] : undefined,
+    website_design_purchase: offerPurchase || undefined,
+    marketing_consent: marketingConsent || undefined,
   });
+  const currentAudienceFilters = () => appliedAudience;
 
   const audienceSelection = () => allMatchingSelection || { company_ids: selectedCompanyIds };
   const selectedCount = allMatchingSelection
@@ -211,10 +225,12 @@ export default function SearchPage() {
   const search = async () => {
     const { data } = await platformAdminApi.get(`/search?q=${encodeURIComponent(query)}`);
     setResults(data?.tenants || []);
+    setAppliedAudience({ all_matching: true, q: query || undefined });
     resetAudienceSelection();
   };
 
   const fetchTenants = async () => {
+    const reviewedFilters = buildAudienceFilters();
     const params = {
       q: query || undefined,
       created_from: createdFrom || undefined,
@@ -222,10 +238,17 @@ export default function SearchPage() {
       plan: plan || undefined,
       status: status || undefined,
       has_domain: hasDomain || undefined,
+      service_key: offerService || undefined,
+      promotion_id: offerCampaign || undefined,
+      offer_assignment: offerAssignment || undefined,
+      assignment_status: offerStatus || undefined,
+      website_design_purchase: offerPurchase || undefined,
+      marketing_consent: marketingConsent || undefined,
       viewer_timezone: viewerTimezone,
     };
     const { data } = await platformAdminApi.get("/tenants", { params: { ...params, limit: 200 } });
     setResults(data?.tenants || []);
+    setAppliedAudience(reviewedFilters);
     setPage(0);
     resetAudienceSelection();
   };
@@ -421,6 +444,23 @@ export default function SearchPage() {
             Export CSV
           </Button>
         </Stack>
+        <Accordion sx={{ mb: 2 }} onChange={async (_event, expanded) => {
+          if (expanded && !assignmentPromotions.length) {
+            try { const { data } = await platformAdminApi.get("/website-design/promotions"); setAssignmentPromotions(data?.promotions || []); }
+            catch { setAssignmentPromotions([]); }
+          }
+        }}>
+          <AccordionSummary><Typography fontWeight={700}>Offer and consent filters</Typography></AccordionSummary>
+          <AccordionDetails><Stack direction={{ xs: "column", md: "row" }} spacing={1.5} flexWrap="wrap" useFlexGap>
+            <FormControl size="small" sx={{ minWidth: 175 }}><InputLabel>Service</InputLabel><Select label="Service" value={offerService} onChange={(event) => setOfferService(event.target.value)}><MenuItem value="">All services</MenuItem><MenuItem value="website_design_basic">Basic</MenuItem><MenuItem value="website_design_growth">Growth</MenuItem><MenuItem value="website_design_premium">Premium</MenuItem></Select></FormControl>
+            <FormControl size="small" sx={{ minWidth: 190 }}><InputLabel>Campaign</InputLabel><Select label="Campaign" value={offerCampaign} onChange={(event) => setOfferCampaign(event.target.value)}><MenuItem value="">All campaigns</MenuItem>{assignmentPromotions.map((promotion) => <MenuItem key={promotion.id} value={String(promotion.id)}>{promotion.campaign_name} ({promotion.promotion_code})</MenuItem>)}</Select></FormControl>
+            <FormControl size="small" sx={{ minWidth: 150 }}><InputLabel>Assignment</InputLabel><Select label="Assignment" value={offerAssignment} onChange={(event) => setOfferAssignment(event.target.value)}><MenuItem value="">Any</MenuItem><MenuItem value="assigned">Assigned</MenuItem><MenuItem value="not_assigned">Not assigned</MenuItem></Select></FormControl>
+            <FormControl size="small" sx={{ minWidth: 150 }}><InputLabel>Offer status</InputLabel><Select label="Offer status" value={offerStatus} onChange={(event) => setOfferStatus(event.target.value)}><MenuItem value="">Any</MenuItem>{["available", "claimed", "redeemed", "revoked"].map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}</Select></FormControl>
+            <FormControl size="small" sx={{ minWidth: 150 }}><InputLabel>Purchase</InputLabel><Select label="Purchase" value={offerPurchase} onChange={(event) => setOfferPurchase(event.target.value)}><MenuItem value="">Any</MenuItem><MenuItem value="purchased">Purchased</MenuItem><MenuItem value="not_purchased">Not purchased</MenuItem></Select></FormControl>
+            <FormControl size="small" sx={{ minWidth: 170 }}><InputLabel>Marketing consent</InputLabel><Select label="Marketing consent" value={marketingConsent} onChange={(event) => setMarketingConsent(event.target.value)}><MenuItem value="">Any</MenuItem><MenuItem value="subscribed">Subscribed</MenuItem><MenuItem value="unsubscribed">Unsubscribed</MenuItem><MenuItem value="no_consent">No consent</MenuItem></Select></FormControl>
+            <Button onClick={fetchTenants}>Apply offer filters</Button>
+          </Stack></AccordionDetails>
+        </Accordion>
         {!hasResults && (
           <Typography variant="body2" color="text.secondary">
             No tenants found yet. Try adjusting filters.
