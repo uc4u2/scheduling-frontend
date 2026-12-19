@@ -2989,14 +2989,15 @@ const NewManagementDashboard = ({
   }, [currentUserInfo]);
   const {
     offer: navigationWebsiteDesignOffer,
-    assignedOffers: navigationWebsiteDesignAssignments = [],
     notificationAssignments: navigationNotificationAssignments = [],
     savedOffers: navigationSavedOffers = [],
+    notificationServices: navigationNotificationServices = [],
     package: navigationWebsiteDesignPackage,
   } = useWebsiteDesignOffer({ enabled: isManager });
   // The badge is a notification count, not a count of every purchase option.
   // A claimed/saved offer stays available on Offers without remaining pending.
-  const availableWebsiteDesignAssignmentCount = countAvailableWebsiteDesignAssignments(navigationNotificationAssignments, navigationSavedOffers);
+  const eligibleWebsiteDesignAssignments = navigationNotificationAssignments.filter((assignment) => navigationNotificationServices.some((service) => service.service_key === assignment.promotion?.service_key && service.available && service.original_amount === assignment.promotion?.original_amount && String(service.currency || "").toLowerCase() === String(assignment.promotion?.currency || "").toLowerCase()));
+  const availableWebsiteDesignAssignmentCount = countAvailableWebsiteDesignAssignments(eligibleWebsiteDesignAssignments, navigationSavedOffers);
   const websiteDesignOfferBadgeCount = availableWebsiteDesignAssignmentCount;
   const canManageOnboarding = Boolean(currentUserInfo?.can_manage_onboarding);
   const canManageOnboardingLimited = Boolean(currentUserInfo?.can_manage_onboarding_limited);
@@ -5430,7 +5431,8 @@ const NewManagementDashboard = ({
         currentUserInfo={currentUserInfo}
         offer={navigationWebsiteDesignOffer}
         savedOffers={navigationSavedOffers}
-        assignedOffers={navigationWebsiteDesignAssignments}
+        assignedOffers={eligibleWebsiteDesignAssignments}
+        availableServices={navigationNotificationServices}
         websitePackage={navigationWebsiteDesignPackage}
         suppress={selectedView === "offers" || location.pathname.includes("/manager/offers")}
         onBuildItYourself={() => handleNavSelect("website-pages")}

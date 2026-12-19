@@ -9,7 +9,7 @@ import WebsiteDesignCommitments from "./WebsiteDesignCommitments";
 import WebsiteDesignPromoEntry from "./WebsiteDesignPromoEntry";
 import { formatWebsiteDesignMoney, isWebsiteDesignOfferActive, websiteDesignPrimaryButtonSx, websiteDesignServiceBenefits } from "./websiteDesignOfferState";
 
-export default function WebsiteDesignTierCard({ service, requestedCode, requested = false, onOtherService, publicPromotions = [] }) {
+export default function WebsiteDesignTierCard({ service, requestedCode, requested = false, onOtherService, publicPromotions = [], catalogueReady = true, retryCatalogue }) {
   const { offer, assignedOffers, package: verifiedPackage, loading, error, resolved, refresh, remove, claimAssignedOffer } = useWebsiteDesignOffer({ serviceKey: service.service_key });
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -22,10 +22,19 @@ export default function WebsiteDesignTierCard({ service, requestedCode, requeste
   useEffect(() => { if (requested || requestedCode) setDetailsOpen(true); if (requestedCode) setChangingCode(true); }, [requested, requestedCode]);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60000); return () => window.clearInterval(timer); }, []);
   const active = isWebsiteDesignOfferActive(offer, now) ? offer : null;
+  const currentPromotions = [
+    ...assignedOffers.filter((item) => item.status === "available").map((item) => item.promotion),
+    ...publicPromotions,
+  ].filter((promotion) => promotion?.service_key === service.service_key &&
+    (!promotion.expires_at || new Date(promotion.expires_at).getTime() > now) &&
+    (promotion.max_redemptions == null || (promotion.stripe_times_redeemed ?? promotion.redemption_count ?? 0) < promotion.max_redemptions));
+  const pricingMismatch = Boolean(verifiedPackage?.available && currentPromotions.some((promotion) =>
+    promotion.original_amount !== verifiedPackage.original_amount || String(promotion.currency || "").toLowerCase() !== String(verifiedPackage.currency || "").toLowerCase()));
   const seen = new Set();
   const availableAssignments = assignedOffers.filter((item) => {
     const promotion = item.promotion;
     if (item.status !== "available" || promotion?.service_key !== service.service_key) return false;
+    if (!verifiedPackage?.available || promotion.original_amount !== verifiedPackage.original_amount || String(promotion.currency || "").toLowerCase() !== String(verifiedPackage.currency || "").toLowerCase()) return false;
     if (promotion.expires_at && new Date(promotion.expires_at).getTime() <= now) return false;
     if (promotion.max_redemptions != null && (promotion.stripe_times_redeemed || 0) >= promotion.max_redemptions) return false;
     const identity = promotion.promotion_identity || promotion.id || item.id;
@@ -37,6 +46,7 @@ export default function WebsiteDesignTierCard({ service, requestedCode, requeste
   const otherAssignments = active ? availableAssignments : availableAssignments.slice(1);
   const publicOffers = publicPromotions.filter((promotion) => {
     if (promotion.service_key !== service.service_key) return false;
+    if (!verifiedPackage?.available || promotion.original_amount !== verifiedPackage.original_amount || String(promotion.currency || "").toLowerCase() !== String(verifiedPackage.currency || "").toLowerCase()) return false;
     if (promotion.expires_at && new Date(promotion.expires_at).getTime() <= now) return false;
     if (promotion.max_redemptions != null && (promotion.redemption_count || 0) >= promotion.max_redemptions) return false;
     return !availableAssignments.some((item) => item.promotion?.id === promotion.id) && promotion.promotion_code !== active?.promotion_code;
@@ -46,7 +56,7 @@ export default function WebsiteDesignTierCard({ service, requestedCode, requeste
   const expiresAt = display?.stripe_expires_at || (!active ? display?.expires_at : null);
   const minutesRemaining = expiresAt ? Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 60000)) : null;
   const purchased = Boolean(offer?.paid_at || offer?.status === "redeemed");
-  const ready = resolved && !loading && !error && verifiedPackage?.available && !purchased;
+  const ready = resolved && catalogueReady && !loading && !error && !pricingMismatch && verifiedPackage?.available && !purchased;
   const price = display?.final_amount ?? verifiedPackage?.original_amount;
   const currency = display?.currency || verifiedPackage?.currency;
   const commitments = display?.campaign_commitments || {};
@@ -75,7 +85,7 @@ export default function WebsiteDesignTierCard({ service, requestedCode, requeste
       <Typography variant="body2" color="text.secondary">{service.service_key === "website_design_growth" ? "A branded website with more room for your services and products." : "A personalized website with additional pages and content support."}</Typography>
       <Stack direction="row" spacing={1} flexWrap="wrap">{service.service_key === "website_design_growth" ? <Chip size="small" label="Recommended" /> : null}{!purchased && availableAssignments.length ? <Chip size="small" label={`${availableAssignments.length} offer${availableAssignments.length === 1 ? "" : "s"}`} sx={{ color: "#9a3412", bgcolor: "#ffedd5", border: "1px solid #fdba74" }} /> : null}</Stack>
       {minutesRemaining != null && Number.isFinite(minutesRemaining) ? <Typography variant="caption" color="text.secondary">Offer ends in {Math.floor(minutesRemaining / 1440)}d {Math.floor((minutesRemaining % 1440) / 60)}h {minutesRemaining % 60}m</Typography> : null}
-      {loading ? <Typography>Loading offer…</Typography> : error || !resolved ? <Button onClick={refresh}>Retry</Button> : !verifiedPackage?.available ? <Typography color="text.secondary">Pricing unavailable</Typography> : purchased ? <Typography>Purchased</Typography> : <Box>{display?.discount_amount > 0 ? <Typography variant="body2" color="text.secondary" sx={{ textDecoration: "line-through" }}>{formatWebsiteDesignMoney(display.original_amount, currency)}</Typography> : null}<Typography fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>{display?.discount_amount > 0 ? <Typography variant="body2" color="success.dark">Save {formatWebsiteDesignMoney(display.discount_amount, currency)}</Typography> : null}</Box>}
+      {loading ? <Typography>Loading offer…</Typography> : error || !resolved || pricingMismatch || !catalogueReady ? <Button onClick={retryCatalogue || refresh}>Retry</Button> : !verifiedPackage?.available ? <Typography color="text.secondary">Pricing unavailable</Typography> : purchased ? <Typography>Purchased</Typography> : <Box>{display?.discount_amount > 0 ? <Typography variant="body2" color="text.secondary" sx={{ textDecoration: "line-through" }}>{formatWebsiteDesignMoney(display.original_amount, currency)}</Typography> : null}<Typography fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>{display?.discount_amount > 0 ? <Typography variant="body2" color="success.dark">Save {formatWebsiteDesignMoney(display.discount_amount, currency)}</Typography> : null}</Box>}
       <Button variant="outlined" onClick={() => setDetailsOpen(true)}>View details</Button>
     </Stack></CardContent></Card>
     <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} fullWidth maxWidth="sm"><DialogTitle>{service.name}</DialogTitle><DialogContent dividers><Stack spacing={2}>

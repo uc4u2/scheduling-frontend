@@ -102,6 +102,16 @@ test("does not advertise a Growth assignment after Growth was purchased", () => 
   expect(screen.queryByText("GROWTH")).not.toBeInTheDocument();
 });
 
+test("does not advertise an assignment whose tier price is not verified", () => {
+  renderPopup({
+    currentUserInfo: { ...newOwner, website_setup_welcome_eligible_at: null },
+    availableServices: [{ service_key: "website_design_growth", available: false, original_amount: null }],
+    assignedOffers: [{ id: 9, status: "available", show_dashboard_popup: true, promotion: { id: 19, service_key: "website_design_growth", promotion_code: "GROWTH", original_amount: 150000, final_amount: 70000, currency: "usd" } }],
+  });
+  act(() => jest.advanceTimersByTime(800));
+  expect(screen.queryByText("GROWTH")).not.toBeInTheDocument();
+});
+
 test("shows a saved active offer and hands off to review without starting payment", () => {
   renderPopup({ offer: activeOffer });
   act(() => jest.advanceTimersByTime(800));

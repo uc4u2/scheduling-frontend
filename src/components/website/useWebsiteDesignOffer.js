@@ -82,13 +82,16 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
     try {
       const [payload, services] = await Promise.all([readOffer(companyId, serviceKey), readCatalogue(companyId)]);
       if (requestVersion.current === version) {
-        setNotificationData({ assignments: payload.assigned_offers || [], savedOffers: payload.saved_offers || (payload.offer ? [payload.offer] : []) });
+        setNotificationData({ assignments: payload.assigned_offers || [], savedOffers: payload.saved_offers || (payload.offer ? [payload.offer] : []), services });
         setNotificationContext(contextKey);
       }
       const service = services.find((item) => item.service_key === serviceKey);
       if (!service?.available || service.original_amount == null) {
         clearWebsiteDesignCatalogueCache(companyId);
         throw new Error("Website Design price unavailable");
+      }
+      if (isWebsiteDesignOfferActive(payload.offer) && (payload.offer.original_amount !== service.original_amount || String(payload.offer.currency || "").toLowerCase() !== String(service.currency || "").toLowerCase())) {
+        throw new Error("Saved Website Design price needs review");
       }
       const verifiedPayload = { ...payload, package: { ...payload.package, ...service } };
       if (requestVersion.current === version) {
@@ -166,6 +169,7 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
     assignedOffers: currentData?.assigned_offers || [],
     notificationAssignments: notificationContext === contextKey ? notificationData?.assignments || [] : [],
     savedOffers: notificationContext === contextKey ? notificationData?.savedOffers || [] : [],
+    notificationServices: notificationContext === contextKey ? notificationData?.services || [] : [],
     package: currentData?.package || null,
     loading: loading || Boolean(enabled && companyId && dataContext !== contextKey),
     error,

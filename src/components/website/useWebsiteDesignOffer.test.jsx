@@ -61,3 +61,14 @@ test("keeps tenant-scoped notification summaries when Basic pricing is unavailab
   expect(result.current.notificationAssignments).toEqual([{ id: 9 }]);
   expect(result.current.savedOffers).toEqual([{ service_key: "website_design_growth", status: "active" }]);
 });
+
+test("does not show an actionable saved price that conflicts with the verified tier", async () => {
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/services") ? { services } : {
+    offer: { status: "active", original_amount: 10000, final_amount: 5000, currency: "usd" },
+  } }));
+  const { result } = renderHook(() => useWebsiteDesignOffer());
+  await waitFor(() => expect(result.current.error).toBeTruthy());
+  expect(result.current.resolved).toBe(false);
+  expect(result.current.offer).toBeNull();
+  expect(result.current.package).toBeNull();
+});

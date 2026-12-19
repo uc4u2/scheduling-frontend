@@ -37,9 +37,9 @@ test("does not advertise an already expired assignment", () => {
 
 test("offers distinct additional assignments and skips exhausted promotions", () => {
   mockAssignedOffers = [
-    { id: 6, status: "available", promotion: { id: 60, campaign_name: "First", service_key: "website_design_growth", final_amount: 70000, currency: "usd" } },
-    { id: 7, status: "available", promotion: { id: 70, campaign_name: "Second", service_key: "website_design_growth", final_amount: 80000, currency: "usd" } },
-    { id: 8, status: "available", promotion: { id: 80, campaign_name: "Exhausted", service_key: "website_design_growth", final_amount: 50000, currency: "usd", max_redemptions: 2, stripe_times_redeemed: 2 } },
+    { id: 6, status: "available", promotion: { id: 60, campaign_name: "First", service_key: "website_design_growth", original_amount: 150000, final_amount: 70000, currency: "usd" } },
+    { id: 7, status: "available", promotion: { id: 70, campaign_name: "Second", service_key: "website_design_growth", original_amount: 150000, final_amount: 80000, currency: "usd" } },
+    { id: 8, status: "available", promotion: { id: 80, campaign_name: "Exhausted", service_key: "website_design_growth", original_amount: 150000, final_amount: 50000, currency: "usd", max_redemptions: 2, stripe_times_redeemed: 2 } },
   ];
   render(<WebsiteDesignTierCard service={{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 150000, currency: "usd", includes: [] }} />);
   expect(screen.getByText("2 offers")).toBeInTheDocument();
@@ -64,6 +64,14 @@ test("offers Retry rather than a price when the tier cannot be resolved", () => 
   expect(mockRefresh).toHaveBeenCalled();
   expect(screen.queryByText("US$1,500")).not.toBeInTheDocument();
   mockFailure = false;
+});
+
+test("does not fall back to regular price when an assigned offer conflicts with the verified price", () => {
+  mockAssignedOffers = [{ id: 9, status: "available", promotion: { id: 9, service_key: "website_design_growth", original_amount: 100000, final_amount: 50000, currency: "usd" } }];
+  render(<WebsiteDesignTierCard service={{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 150000, currency: "usd" }} />);
+  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  expect(screen.queryByText("US$1,500")).not.toBeInTheDocument();
+  expect(screen.queryByText("US$500")).not.toBeInTheDocument();
 });
 
 test("opens the requested service after a generic code is applied", () => {

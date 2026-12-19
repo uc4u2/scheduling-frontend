@@ -58,6 +58,7 @@ export default function WebsiteDesignOfferPopup({
   offer,
   savedOffers = [],
   assignedOffers = [],
+  availableServices = null,
   websitePackage,
   enabled,
   onBuildItYourself,
@@ -68,11 +69,12 @@ export default function WebsiteDesignOfferPopup({
   const [reviewOpen, setReviewOpen] = useState(false);
   const companyId = currentUserInfo?.company?.id;
   const managerId = currentUserInfo?.id;
-  const activeOffer = isWebsiteDesignOfferActive(offer) ? offer : null;
+  const activeOffer = isWebsiteDesignOfferActive(offer) && websitePackage?.original_amount === offer.original_amount ? offer : null;
   const assignedOffer = assignedOffers.find((assignment) => (
     assignment.status === "available" && assignment.show_dashboard_popup && assignment.promotion
     && (!assignment.promotion.expires_at || new Date(assignment.promotion.expires_at).getTime() > Date.now())
     && (assignment.promotion.max_redemptions == null || (assignment.promotion.stripe_times_redeemed || 0) < assignment.promotion.max_redemptions)
+    && (!availableServices || availableServices.some((service) => service.service_key === assignment.promotion.service_key && service.available && service.original_amount === assignment.promotion.original_amount && String(service.currency || "").toLowerCase() === String(assignment.promotion.currency || "").toLowerCase()))
     && ![...savedOffers, offer].some((saved) => saved && saved.service_key === assignment.promotion.service_key && (
       saved.paid_at || saved.status === "purchased" || saved.status === "redeemed" ||
       (isWebsiteDesignOfferActive(saved) && saved.promotion_identity && saved.promotion_identity === assignment.promotion.promotion_identity)
@@ -82,7 +84,7 @@ export default function WebsiteDesignOfferPopup({
     currentUserInfo?.is_primary && currentUserInfo?.website_setup_welcome_eligible_at
   );
   const purchased = offer?.status === "redeemed" || Boolean(offer?.paid_at);
-  const kind = assignedOffer ? "assigned" : !purchased && activeOffer ? "offer" : !purchased && welcomeEligible ? "welcome" : null;
+  const kind = assignedOffer ? "assigned" : !purchased && activeOffer ? "offer" : !purchased && offer?.status !== "active" && welcomeEligible ? "welcome" : null;
   const identity = useMemo(() => {
     if (!kind) return null;
     return kind === "offer"
