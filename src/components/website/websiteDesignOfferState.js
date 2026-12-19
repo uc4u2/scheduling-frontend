@@ -1,3 +1,10 @@
+export const websiteDesignPrimaryButtonSx = {
+  bgcolor: "#c2410c",
+  color: "#fff",
+  "&:hover": { bgcolor: "#9a3412" },
+  "&.Mui-disabled": { bgcolor: "#e2e8f0", color: "#475569" },
+};
+
 export function isWebsiteDesignOfferActive(offer, now = Date.now()) {
   if (offer?.status !== "active" || offer?.paid_at) return false;
   const stripeExpiry = offer.stripe_expires_at ? new Date(offer.stripe_expires_at).getTime() : null;

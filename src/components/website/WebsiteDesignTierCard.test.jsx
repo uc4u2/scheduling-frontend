@@ -92,6 +92,7 @@ test("allows changing or removing the saved promotion for this tier", async () =
   mockRemove.mockResolvedValue({});
   render(<WebsiteDesignTierCard service={{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 150000, currency: "usd", includes: [] }} />);
   fireEvent.click(screen.getByRole("button", { name: "View details" }));
+  expect(screen.getByRole("button", { name: "Get my website set up — US$700" })).toBeInTheDocument();
   expect(screen.queryByLabelText("Have a promo code?")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Change" }));
   expect(screen.getByLabelText("Have a promo code?")).toBeInTheDocument();
