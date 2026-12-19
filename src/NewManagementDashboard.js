@@ -2989,9 +2989,18 @@ const NewManagementDashboard = ({
   }, [currentUserInfo]);
   const {
     offer: navigationWebsiteDesignOffer,
+    assignedOffers: navigationWebsiteDesignAssignments = [],
     package: navigationWebsiteDesignPackage,
   } = useWebsiteDesignOffer({ enabled: isManager });
   const hasActiveWebsiteDesignOffer = isWebsiteDesignOfferActive(navigationWebsiteDesignOffer);
+  // A manager can manually save the same code before claiming its targeted
+  // assignment. Count that offer once in the navigation badge.
+  const savedPromotionCode = String(navigationWebsiteDesignOffer?.promotion_code || "").trim().toUpperCase();
+  const availableWebsiteDesignAssignmentCount = navigationWebsiteDesignAssignments.filter((assignment) => (
+    assignment.status === "available"
+    && String(assignment.promotion?.promotion_code || "").trim().toUpperCase() !== savedPromotionCode
+  )).length;
+  const websiteDesignOfferBadgeCount = (hasActiveWebsiteDesignOffer ? 1 : 0) + availableWebsiteDesignAssignmentCount;
   const canManageOnboarding = Boolean(currentUserInfo?.can_manage_onboarding);
   const canManageOnboardingLimited = Boolean(currentUserInfo?.can_manage_onboarding_limited);
   const canManageShifts = Boolean(currentUserInfo?.can_manage_shifts);
@@ -5243,7 +5252,7 @@ const NewManagementDashboard = ({
                     </ListItemIcon>
                     {drawerExpanded && (
                       <ListItemText
-                        primary={item.key === "offers" ? <Badge color="warning" badgeContent={1} invisible={!hasActiveWebsiteDesignOffer} sx={{ "& .MuiBadge-badge": { right: -8, top: 8 } }}>{item.navLabel || item.label}</Badge> : item.navLabel || item.label}
+                        primary={item.key === "offers" ? <Badge color="warning" badgeContent={websiteDesignOfferBadgeCount} invisible={!websiteDesignOfferBadgeCount} sx={{ "& .MuiBadge-badge": { right: -8, top: 8 } }}>{item.navLabel || item.label}</Badge> : item.navLabel || item.label}
                         primaryTypographyProps={{ sx: { whiteSpace: "nowrap", overflow: "visible" } }}
                         sx={{ pr: 1 }}
                       />
@@ -5420,6 +5429,7 @@ const NewManagementDashboard = ({
         enabled={Boolean(token && isManager && currentUserInfo && !supportMode)}
         currentUserInfo={currentUserInfo}
         offer={navigationWebsiteDesignOffer}
+        assignedOffers={navigationWebsiteDesignAssignments}
         websitePackage={navigationWebsiteDesignPackage}
         onBuildItYourself={() => handleNavSelect("website-pages")}
         onOpenOffers={() => handleNavSelect("offers")}

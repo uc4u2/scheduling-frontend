@@ -15,7 +15,8 @@ This document describes the React application presentation of the backend-owned 
 - The CTA is placed after authoritative pricing and promotion state, before optional detail. It opens the shared `WebsiteDesignReviewDialog` and never begins payment itself.
 - USD is displayed as `US$` with trailing zero decimals omitted. Other currencies retain the existing localized `Intl` formatting.
 - Package benefits and normalized campaign commitments are grouped under one closed-by-default **What’s included in your website setup** accordion. The separate **Additional services & costs** accordion stays closed by default. The order review remains the final purchase disclosure.
-- The visual showcase is the actual catalog-backed default for new manager workspaces: **Ivory Studio**, with `salon-starter` content and the Next.js renderer (see `backend/app/services/website_catalog.py#get_new_tenant_default_website_starter` and `backend/docs/website-builder.md`). It uses the approved generic asset `public/theme-previews/ivory-studio-desktop.svg`, not a customer website. **Preview website** opens that isolated, read-only visual preview; it neither provisions nor changes a manager website, template, draft, or publication state. There is no carousel, industry selection, customer-site link, or customer data dependency.
+- Manager Offers deliberately has no website-template showcase or preview action. It is an offer centre: compact tenant-scoped saved, assigned, and publicly discoverable promotion cards are de-duplicated by immutable catalogue promotion identity. Removing this presentation does not remove Website Builder templates, tenant websites, images, default provisioning, or the Visual Site Builder.
+- An individually assigned Available offer uses **Claim offer**. Claiming calls the authenticated backend assignment endpoint and saves the existing promotion through the same shared offer state used by order review and Checkout. If a different saved offer is active, the manager must explicitly approve replacement. No Stripe redemption or Checkout starts on claim.
 
 ## Platform Admin promotions
 
@@ -23,6 +24,7 @@ This document describes the React application presentation of the backend-owned 
 - Fixed discount input is expressed in customer-visible major units (for example `200.00`) and converted with string parsing in `src/admin/utils/websiteDesignPromotionMoney.js` to the existing minor-unit backend field (`20000`). No floating-point conversion is used.
 - Existing drafts and duplicates are hydrated from minor units into a two-decimal input. Blank maximum redemptions means Unlimited; a supplied value must be a positive integer.
 - The first wizard step presents a live summary from the configured Stripe Price, using the same converted discount value used in the draft/publish payload.
+- Tenant Search, Tenant 360, and the promotion catalogue reuse one compact assignment dialog. It snapshots the reviewed business IDs before confirmation, supports an optional dashboard popup, and presents promotional email as unavailable until the existing Sales CRM has a consent-safe registered-owner recipient adapter. This UI never creates SalesLead records or sends marketing mail itself.
 
 ## Validation notes
 

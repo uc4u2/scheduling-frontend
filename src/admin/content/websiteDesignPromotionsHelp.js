@@ -32,6 +32,14 @@ export const websiteDesignPromotionsHelp = [
     content: "Customers can enter a code during registration or from Manager Offers. A saved promotion is tenant-scoped, revalidated before secure checkout, and shown with its actual price and campaign commitments. Registration stays free and no offer is automatically assigned to existing businesses.",
   },
   {
+    title: "Assign an offer to businesses",
+    content: "Use Assign from an active campaign, Tenant Search, or Tenant 360. Choose the businesses, optionally enable the dismissible dashboard popup, then review the exact recipient count before confirmation. The review is snapshotted, so later search or filter changes cannot silently add recipients. An assignment puts an offer in a customer’s Offers centre; it does not charge them, reserve a Stripe redemption, replace a saved offer, or create a sales lead.",
+  },
+  {
+    title: "Claim, email, and revoke",
+    content: "Customers claim an assigned offer from Manager Offers. If they already have another saved promotion, they must explicitly choose whether to replace it. Claiming is not payment; the normal secure Website Design review and Checkout remain unchanged. Promotional email is currently unavailable because registered owners are not SalesLead CRM recipients. Dashboard visibility and popups do not require marketing consent. Revoke removes only the targeted assignment, preserves paid history, and does not disable a separately public promo code.",
+  },
+  {
     title: "Worked example (illustrative)",
     content: "Campaign: Holiday Website Special. Code: HOLIDAY2027. Regular price: US$499. Fixed discount: US$200. Customer price: US$299. Maximum redemptions: Unlimited. These values are illustrative; live values always come from your configured Stripe Price and campaign settings.",
   },

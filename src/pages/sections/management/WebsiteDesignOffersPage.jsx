@@ -16,11 +16,6 @@ const GENERAL_BENEFITS = [
   "Simple logo design assistance", "Mobile-friendly website presentation",
   "Supported booking, contact or quote form setup", "Publishing assistance",
 ];
-const DEFAULT_WEBSITE_SHOWCASE = {
-  label: "New business website",
-  name: "Ivory Studio",
-  image: "/theme-previews/ivory-studio-desktop.svg",
-};
 
 export function formatWebsiteDesignMoney(amount, currency = "usd") {
   if (amount == null) return "—";
@@ -60,28 +55,14 @@ function GeneralBenefits() {
   return <Stack component="ul" spacing={0.85} sx={{ listStyle: "none", m: 0, p: 0 }}>{GENERAL_BENEFITS.map((benefit) => <Stack component="li" direction="row" spacing={1} alignItems="flex-start" key={benefit}><CheckCircleOutlineRoundedIcon sx={{ color: "success.dark", fontSize: 19, mt: 0.1, flexShrink: 0 }} /><Typography variant="body2" sx={{ lineHeight: 1.5 }}>{benefit}</Typography></Stack>)}</Stack>;
 }
 
-function TemplateShowcase({ onPreview }) {
-  const example = DEFAULT_WEBSITE_SHOWCASE;
-  return <Box sx={{ position: "relative", minHeight: { xs: 255, md: 455 }, overflow: "hidden", bgcolor: "#172033", order: { xs: 2, md: 2 } }}>
-    <Box component="img" src={example.image} alt={`${example.name} illustrative Schedulaa website design`} loading="lazy" sx={{ width: "100%", height: "100%", minHeight: { xs: 255, md: 455 }, display: "block", objectFit: "cover", objectPosition: "top center" }} />
-    <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(15,23,42,0.02) 35%, rgba(15,23,42,0.82) 100%)" }} />
-    <Box sx={{ position: "absolute", left: { xs: 18, md: 24 }, right: { xs: 18, md: 24 }, bottom: { xs: 16, md: 22 }, color: "#fff" }}>
-      <Typography variant="overline" sx={{ color: "rgba(255,255,255,0.84)", letterSpacing: 0.9, fontWeight: 800 }}>Your website, personalized for your business.</Typography>
-      <Typography variant="h6" fontWeight={850}>{example.name}</Typography>
-      <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.84)", mt: 0.2 }}>We’ll customize your website with your branding, content, products and services.</Typography>
-      <Button variant="outlined" color="inherit" size="small" onClick={onPreview} sx={{ mt: 1.25, borderColor: "rgba(255,255,255,0.72)", color: "#fff", "&:hover": { borderColor: "#fff", bgcolor: "rgba(255,255,255,0.12)" } }}>Preview website</Button>
-    </Box>
-  </Box>;
-}
-
 export default function WebsiteDesignOffersPage() {
-  const { offer, package: websitePackage, loading, error, save, remove } = useWebsiteDesignOffer();
+  const { offer, assignedOffers = [], package: websitePackage, loading, error, save, remove, claimAssignedOffer } = useWebsiteDesignOffer();
   const [code, setCode] = useState("");
   const [promoEditing, setPromoEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [templatePreviewOpen, setTemplatePreviewOpen] = useState(false);
+  const [claimTarget, setClaimTarget] = useState(null);
   const [now, setNow] = useState(Date.now());
   const [catalogue, setCatalogue] = useState([]);
   const offerWindow = useMemo(() => websiteDesignOfferWindowLabel(offer), [offer]);
@@ -107,14 +88,23 @@ export default function WebsiteDesignOffersPage() {
   const apply = async () => { setBusy(true); setMessage(""); try { await save({ promotionCode: code.trim() }); setCode(""); setPromoEditing(false); } catch (requestError) { setMessage(websiteDesignPromotionErrorMessage(requestError?.response?.data?.error, "We could not save that promotion.")); } finally { setBusy(false); } };
   const selectCatalogueOffer = async (promotionCode) => { setBusy(true); setMessage(""); try { await save({ promotionCode }); } catch (requestError) { setMessage(websiteDesignPromotionErrorMessage(requestError?.response?.data?.error, "This offer is no longer available.")); } finally { setBusy(false); } };
   const clear = async () => { setBusy(true); setMessage(""); try { await remove(); setPromoEditing(false); } finally { setBusy(false); } };
+  const claim = async (assignment, confirmReplace = false) => {
+    if (!claimAssignedOffer) return;
+    setBusy(true); setMessage("");
+    try { await claimAssignedOffer(assignment.id, { confirmReplace }); setClaimTarget(null); }
+    catch (requestError) {
+      if (requestError?.response?.data?.error === "existing_saved_offer_requires_confirmation") {
+        setClaimTarget(assignment);
+      } else setMessage("This assigned offer is no longer available. Please refresh and try again.");
+    } finally { setBusy(false); }
+  };
 
   const status = active ? "active" : offer?.status || "available";
   const statusLabel = active ? "Special offer" : savedOfferElapsed ? "Saved offer ended" : status === "redeemed" ? "Purchased" : status.replaceAll("_", " ");
   return <Box sx={{ maxWidth: 1180, mx: "auto", p: { xs: 2, sm: 3, md: 4 } }}>
     <Box sx={{ mb: { xs: 2.5, md: 3.5 } }}><Typography variant="h4" fontWeight={850} sx={{ letterSpacing: -0.8 }}>Offers</Typography><Typography color="text.secondary" sx={{ mt: 0.7 }}>Exclusive offers to help you grow your business.</Typography></Box>
     <Card elevation={0} sx={{ overflow: "hidden", borderRadius: 3, border: (theme) => `1px solid ${alpha(theme.palette.primary.main, 0.2)}`, boxShadow: (theme) => `0 24px 54px ${alpha(theme.palette.primary.main, 0.11)}` }}>
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1.14fr) minmax(290px, 0.86fr)" } }}>
-        <CardContent sx={{ p: { xs: 2.25, sm: 3.25, md: 4 }, order: { xs: 1, md: 1 } }}><Stack spacing={2.25}>
+        <CardContent sx={{ p: { xs: 2.25, sm: 3.25, md: 4 } }}><Stack spacing={2.25}>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} alignItems={{ sm: "center" }} justifyContent="space-between"><Box><Typography variant="overline" sx={{ color: "primary.main", fontWeight: 850, letterSpacing: 1.1, lineHeight: 1 }}>Professional Website Setup</Typography><Typography variant="h4" fontWeight={850} sx={{ mt: 0.35, letterSpacing: -0.8 }}>Let us build your website.</Typography></Box><Chip label={statusLabel} size="small" sx={{ ...statusChipSx(status), alignSelf: { xs: "flex-start", sm: "center" } }} /></Stack>
           <Typography color="text.secondary" sx={{ maxWidth: 610, lineHeight: 1.65 }}>Focus on your business while our team gets your website ready to launch.</Typography>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2.25} alignItems={{ sm: "flex-end" }} justifyContent="space-between"><Box><Typography variant="caption" color="text.secondary" fontWeight={800} sx={{ textTransform: "uppercase", letterSpacing: 0.7 }}>One-time setup</Typography>{active ? <Typography sx={{ mt: 0.4, color: "text.secondary", textDecoration: "line-through" }}>{formatWebsiteDesignMoney(originalAmount, currency)}</Typography> : null}<Typography variant="h3" fontWeight={900} sx={{ letterSpacing: -1.5, lineHeight: 1.05, mt: active ? 0.15 : 0.55 }}>{formatWebsiteDesignMoney(currentAmount, currency)}</Typography>{active ? <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mt: 0.8 }}><Typography variant="body2" fontWeight={800} sx={{ color: "success.dark" }}>Save {formatWebsiteDesignMoney(activeOffer.discount_amount, currency)}</Typography>{savingsPercent != null ? <Typography variant="body2" color="text.secondary">({savingsPercent}% off)</Typography> : null}</Stack> : null}</Box>{active && offerWindow?.isStripeExpiry ? <Countdown expiresAt={offerWindow.value} now={now} /> : null}{active && offerWindow && !offerWindow.isStripeExpiry ? <Typography variant="caption" color="text.secondary" sx={{ maxWidth: 220 }}>Saved until {new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric", year: "numeric" }).format(new Date(offerWindow.value))}. This is not a Stripe promotion expiry.</Typography> : null}</Stack>
@@ -126,17 +116,10 @@ export default function WebsiteDesignOffersPage() {
           <Accordion disableGutters elevation={0} sx={{ border: (theme) => `1px solid ${alpha(theme.palette.divider, 0.9)}`, borderRadius: "10px !important", "&:before": { display: "none" } }}><AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}><Typography fontWeight={750}>Additional services & costs</Typography></AccordionSummary><AccordionDetails sx={{ pt: 0 }}><Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.65 }}>Advanced custom development, extensive copywriting, professional photography, additional pages, additional revision rounds, and domain registration or renewal costs are separate. Your subscription requirements and final payment details remain visible before checkout.</Typography></AccordionDetails></Accordion>
           <Box><Typography variant="body2" fontWeight={750}>Need something more customized?</Typography><Link href={MARKETING_CUSTOM_SETUP_URL} target="_blank" rel="noopener" variant="body2">Talk to our team</Link></Box>
         </Stack></CardContent>
-        <TemplateShowcase onPreview={() => setTemplatePreviewOpen(true)} />
-      </Box>
     </Card>
-    {catalogue.length ? <Box sx={{ mt: 3.5 }}><Typography variant="h6" fontWeight={850} sx={{ mb: 1.25 }}>More available offers</Typography><Stack spacing={1.25}>{catalogue.map((promotion) => <Card variant="outlined" key={promotion.id} sx={{ borderRadius: 2.5 }}><CardContent sx={{ pb: "16px !important" }}><Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} justifyContent="space-between" alignItems={{ sm: "center" }}><Box><Typography fontWeight={800}>{promotion.campaign_name}</Typography><Typography variant="body2" color="text.secondary">{formatWebsiteDesignMoney(promotion.original_amount, promotion.currency)} → <strong>{formatWebsiteDesignMoney(promotion.final_amount, promotion.currency)}</strong></Typography>{promotion.expires_at ? <Typography variant="caption" color="text.secondary">Expires {new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(new Date(promotion.expires_at))}</Typography> : null}</Box><Button variant="outlined" onClick={() => selectCatalogueOffer(promotion.promotion_code)} disabled={busy}>Select offer</Button></Stack></CardContent></Card>)}</Stack></Box> : null}
+    {assignedOffers.filter((assignment) => assignment.status === "available" || assignment.status === "claimed").length ? <Box sx={{ mt: 3.5 }}><Typography variant="h6" fontWeight={850} sx={{ mb: 1.25 }}>Offers added for your business</Typography><Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" } }}>{assignedOffers.filter((assignment) => assignment.status === "available" || assignment.status === "claimed").map((assignment) => { const promotion = assignment.promotion || {}; const claimed = assignment.status === "claimed"; return <Card variant="outlined" key={assignment.id} sx={{ borderRadius: 2.5, borderColor: claimed ? "success.light" : "primary.light" }}><CardContent><Stack spacing={1.1}><Stack direction="row" justifyContent="space-between" spacing={1}><Box><Typography variant="overline" color="primary" fontWeight={800}>Website design offer</Typography><Typography fontWeight={850}>{promotion.campaign_name}</Typography></Box><Chip size="small" label={claimed ? "Claimed" : "Available"} sx={statusChipSx(claimed ? "redeemed" : "active")} /></Stack><Typography variant="body2" color="text.secondary">{formatWebsiteDesignMoney(promotion.original_amount, promotion.currency)} → <strong>{formatWebsiteDesignMoney(promotion.final_amount, promotion.currency)}</strong></Typography>{promotion.expires_at ? <Typography variant="caption" color="text.secondary">Available until {new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(new Date(promotion.expires_at))}</Typography> : null}<Button variant={claimed ? "outlined" : "contained"} onClick={() => claimed ? setReviewOpen(true) : claim(assignment)} disabled={busy} sx={!claimed ? { bgcolor: "#f97316", "&:hover": { bgcolor: "#ea580c" } } : undefined}>{claimed ? `Get my website set up — ${formatWebsiteDesignMoney(promotion.final_amount, promotion.currency)}` : "Claim offer"}</Button></Stack></CardContent></Card>; })}</Box></Box> : null}
+    {catalogue.filter((promotion) => !assignedOffers.some((assignment) => assignment.promotion?.id === promotion.id)).length ? <Box sx={{ mt: 3.5 }}><Typography variant="h6" fontWeight={850} sx={{ mb: 1.25 }}>More available offers</Typography><Stack spacing={1.25}>{catalogue.filter((promotion) => !assignedOffers.some((assignment) => assignment.promotion?.id === promotion.id)).map((promotion) => <Card variant="outlined" key={promotion.id} sx={{ borderRadius: 2.5 }}><CardContent sx={{ pb: "16px !important" }}><Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} justifyContent="space-between" alignItems={{ sm: "center" }}><Box><Typography fontWeight={800}>{promotion.campaign_name}</Typography><Typography variant="body2" color="text.secondary">{formatWebsiteDesignMoney(promotion.original_amount, promotion.currency)} → <strong>{formatWebsiteDesignMoney(promotion.final_amount, promotion.currency)}</strong></Typography>{promotion.expires_at ? <Typography variant="caption" color="text.secondary">Expires {new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(new Date(promotion.expires_at))}</Typography> : null}</Box><Button variant="outlined" onClick={() => selectCatalogueOffer(promotion.promotion_code)} disabled={busy}>Select offer</Button></Stack></CardContent></Card>)}</Stack></Box> : null}
     <WebsiteDesignReviewDialog open={reviewOpen} onClose={() => setReviewOpen(false)} />
-    <Dialog open={templatePreviewOpen} onClose={() => setTemplatePreviewOpen(false)} maxWidth="lg" fullWidth aria-labelledby="ivory-studio-preview-title">
-      <DialogTitle id="ivory-studio-preview-title">Ivory Studio website preview</DialogTitle>
-      <DialogContent dividers sx={{ p: { xs: 1, sm: 2 } }}>
-        <Box component="img" src={DEFAULT_WEBSITE_SHOWCASE.image} alt="Ivory Studio illustrative default new-business website" sx={{ display: "block", width: "100%", height: "auto", borderRadius: 1.5 }} />
-      </DialogContent>
-      <DialogActions><Button onClick={() => setTemplatePreviewOpen(false)}>Close preview</Button></DialogActions>
-    </Dialog>
+    <Dialog open={Boolean(claimTarget)} onClose={() => !busy && setClaimTarget(null)} maxWidth="xs" fullWidth><DialogTitle>Replace your saved offer?</DialogTitle><DialogContent dividers><Typography>You already have a saved Website Design promotion. Claiming this offer will replace it. Nothing is charged until you confirm checkout.</Typography></DialogContent><DialogActions><Button onClick={() => setClaimTarget(null)} disabled={busy}>Keep current offer</Button><Button variant="contained" onClick={() => claim(claimTarget, true)} disabled={busy}>Claim this offer</Button></DialogActions></Dialog>
   </Box>;
 }

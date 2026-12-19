@@ -72,5 +72,25 @@ export default function useWebsiteDesignOffer({ enabled = true } = {}) {
     return response.data;
   }, []);
 
-  return { data, offer: data?.offer || null, package: data?.package || null, loading, error, refresh, save, remove };
+  const claimAssignedOffer = useCallback(async (assignmentId, { confirmReplace = false } = {}) => {
+    const response = await api.post(`/api/manager/website-design/assigned-offers/${assignmentId}/claim`, {
+      confirm_replace: confirmReplace,
+    });
+    setData(response.data);
+    announceOfferChange();
+    return response.data;
+  }, []);
+
+  return {
+    data,
+    offer: data?.offer || null,
+    assignedOffers: data?.assigned_offers || [],
+    package: data?.package || null,
+    loading,
+    error,
+    refresh,
+    save,
+    remove,
+    claimAssignedOffer,
+  };
 }

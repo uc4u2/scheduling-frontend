@@ -31,6 +31,7 @@ import platformAdminApi from "../../api/platformAdminApi";
 import { APP_ORIGIN } from "../../config/origins";
 import { formatDateTimeInTz } from "../../utils/datetime";
 import { getUserTimezone } from "../../utils/timezone";
+import OfferAssignmentDialog from "../components/OfferAssignmentDialog";
 
 const TELEMETRY_OK_KEY = "staff_telemetry_ping_ok_count";
 const TELEMETRY_FAIL_KEY = "staff_telemetry_ping_fail_count";
@@ -58,6 +59,8 @@ export default function Tenant360Page() {
   const [riskResetBusy, setRiskResetBusy] = useState(false);
   const [riskResetEmail, setRiskResetEmail] = useState("");
   const [riskResetMessage, setRiskResetMessage] = useState("");
+  const [assignmentOpen, setAssignmentOpen] = useState(false);
+  const [assignmentPromotions, setAssignmentPromotions] = useState([]);
   const viewerTimezone = useMemo(() => getUserTimezone(), []);
 
   const load = useCallback(async () => {
@@ -200,6 +203,16 @@ export default function Tenant360Page() {
     await platformAdminApi.post(`/tenants/${companyId}/website/clear-cache`);
   };
 
+  const openAssignment = async () => {
+    try {
+      const { data } = await platformAdminApi.get("/website-design/promotions", { params: { status: "active" } });
+      setAssignmentPromotions(data?.promotions || []);
+      setAssignmentOpen(true);
+    } catch {
+      // Keep the existing operational view available when promotion access is unavailable.
+    }
+  };
+
   const addNote = async () => {
     if (!noteDraft.trim()) return;
     await platformAdminApi.post(`/tenants/${companyId}/notes`, { note: noteDraft });
@@ -316,6 +329,7 @@ export default function Tenant360Page() {
   const marketingConsent = tenant.platform_marketing_consent || {};
   const primaryOwnerActivation = tenant.primary_owner_activation || {};
   const websiteDesignOffer = tenant.website_design_offer || {};
+  const websiteDesignAssignments = tenant.website_design_assignments || [];
   const marketingConsentStatus = marketingConsent.status || "no_consent";
   const marketingConsentLabel = {
     subscribed: "Subscribed",
@@ -436,6 +450,7 @@ export default function Tenant360Page() {
           <Button variant="outlined" onClick={() => window.open(`/manager/dashboard?company_id=${tenant.id}`, "_blank")}>
             Open manager dashboard
           </Button>
+          <Button variant="outlined" onClick={openAssignment}>Assign offer</Button>
           {publishStatus === "live" ? (
             <Button color="warning" variant="outlined" onClick={unpublishWebsite}>
               Unpublish website
@@ -501,6 +516,7 @@ export default function Tenant360Page() {
                   secondary={websiteDesignOffer.promotion_code ? `${websiteDesignOffer.promotion_code} • ${websiteDesignOffer.status || "saved"} • regular ${websiteDesignOffer.original_amount != null ? `${(websiteDesignOffer.original_amount / 100).toFixed(2)} ${(websiteDesignOffer.currency || "USD").toUpperCase()}` : "—"} • discount ${websiteDesignOffer.discount_amount != null ? `${(websiteDesignOffer.discount_amount / 100).toFixed(2)} ${(websiteDesignOffer.currency || "USD").toUpperCase()}` : "—"} • final ${websiteDesignOffer.final_amount != null ? `${(websiteDesignOffer.final_amount / 100).toFixed(2)} ${(websiteDesignOffer.currency || "USD").toUpperCase()}` : "—"}${websiteDesignOffer.stripe_expires_at ? ` • expires ${formatDateTimeInTz(websiteDesignOffer.stripe_expires_at, viewerTimezone)}` : websiteDesignOffer.saved_until ? ` • saved until ${formatDateTimeInTz(websiteDesignOffer.saved_until, viewerTimezone)}` : ""}${websiteDesignOffer.paid_at ? ` • purchased ${formatDateTimeInTz(websiteDesignOffer.paid_at, viewerTimezone)}` : ""}` : websiteDesignOffer.design_interest_at ? `Website Design interest recorded ${formatDateTimeInTz(websiteDesignOffer.design_interest_at, viewerTimezone)}` : "No Website Design offer saved"}
                 />
               </ListItem>
+              {websiteDesignAssignments.map((assignment) => <ListItem key={assignment.id}><ListItemText primary={`Assigned offer: ${assignment.promotion?.campaign_name || assignment.promotion?.promotion_code || "Website Design"}`} secondary={`${assignment.status || "available"}${assignment.assigned_at ? ` • assigned ${formatViewerDateTime(assignment.assigned_at)}` : ""}${assignment.claimed_at ? ` • claimed ${formatViewerDateTime(assignment.claimed_at)}` : ""}${assignment.redeemed_at ? ` • redeemed ${formatViewerDateTime(assignment.redeemed_at)}` : ""}`} /></ListItem>)}
               <ListItem>
                 <ListItemText
                   primary="Risk level"
@@ -1266,6 +1282,13 @@ export default function Tenant360Page() {
           </Button>
         </DialogActions>
       </Dialog>
+      <OfferAssignmentDialog
+        open={assignmentOpen}
+        onClose={() => setAssignmentOpen(false)}
+        promotions={assignmentPromotions}
+        initialCompanyIds={[Number(companyId)]}
+        onAssigned={() => { setAssignmentOpen(false); load(); }}
+      />
     </Box>
   );
 }

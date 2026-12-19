@@ -45,7 +45,8 @@ function writePreference(key, value) {
 }
 
 function hasRealExpiry(offer) {
-  return Boolean(offer?.stripe_expires_at && new Date(offer.stripe_expires_at).getTime() > Date.now());
+  const value = offer?.stripe_expires_at || offer?.expires_at;
+  return Boolean(value && new Date(value).getTime() > Date.now());
 }
 
 function expiryLabel(value) {
@@ -59,6 +60,7 @@ function expiryLabel(value) {
 export default function WebsiteDesignOfferPopup({
   currentUserInfo,
   offer,
+  assignedOffers = [],
   websitePackage,
   enabled,
   onBuildItYourself,
@@ -69,17 +71,22 @@ export default function WebsiteDesignOfferPopup({
   const companyId = currentUserInfo?.company?.id;
   const managerId = currentUserInfo?.id;
   const activeOffer = isWebsiteDesignOfferActive(offer) ? offer : null;
+  const assignedOffer = assignedOffers.find((assignment) => (
+    assignment.status === "available" && assignment.show_dashboard_popup && assignment.promotion
+  )) || null;
   const welcomeEligible = Boolean(
     currentUserInfo?.is_primary && currentUserInfo?.website_setup_welcome_eligible_at
   );
   const purchased = offer?.status === "redeemed" || Boolean(offer?.paid_at);
-  const kind = purchased ? null : activeOffer ? "offer" : welcomeEligible ? "welcome" : null;
+  const kind = purchased ? null : activeOffer ? "offer" : assignedOffer ? "assigned" : welcomeEligible ? "welcome" : null;
   const identity = useMemo(() => {
     if (!kind) return null;
     return kind === "offer"
       ? `offer:${activeOffer.identity || activeOffer.promotion_code || "active"}`
+      : kind === "assigned"
+        ? `assigned:${assignedOffer.id}:${assignedOffer.promotion?.id || "offer"}`
       : `welcome:${currentUserInfo.website_setup_welcome_eligible_at}`;
-  }, [activeOffer, currentUserInfo?.website_setup_welcome_eligible_at, kind]);
+  }, [activeOffer, assignedOffer, currentUserInfo?.website_setup_welcome_eligible_at, kind]);
 
   useEffect(() => {
     if (!enabled || !kind || !companyId || !managerId || !identity || typeof window === "undefined") {
@@ -129,8 +136,9 @@ export default function WebsiteDesignOfferPopup({
     dismiss();
     setReviewOpen(true);
   };
-  const currency = activeOffer?.currency || websitePackage?.currency || "usd";
-  const commitments = activeOffer?.campaign_commitments || {};
+  const visibleOffer = kind === "assigned" ? assignedOffer?.promotion : activeOffer;
+  const currency = visibleOffer?.currency || websitePackage?.currency || "usd";
+  const commitments = visibleOffer?.campaign_commitments || {};
 
   return <>
     <Dialog open={open} onClose={dismiss} fullWidth maxWidth="sm" aria-labelledby="website-design-popup-title">
@@ -138,7 +146,7 @@ export default function WebsiteDesignOfferPopup({
         <Stack direction="row" spacing={1} alignItems="center">
           <LocalOfferOutlinedIcon sx={{ color: "#f97316" }} />
           <Typography component="span" variant="h6" fontWeight={800}>
-            {kind === "offer" ? "Your special offer is waiting!" : "Welcome to Schedulaa!"}
+            {kind === "offer" || kind === "assigned" ? "Your special offer is waiting!" : "Welcome to Schedulaa!"}
           </Typography>
         </Stack>
         <IconButton aria-label="Close website setup options" onClick={dismiss} sx={{ position: "absolute", right: 12, top: 12 }}>
@@ -146,17 +154,17 @@ export default function WebsiteDesignOfferPopup({
         </IconButton>
       </DialogTitle>
       <DialogContent dividers>
-        {kind === "offer" ? <Stack spacing={2}>
+        {kind === "offer" || kind === "assigned" ? <Stack spacing={2}>
           <Typography>Let our team help you launch your website. We professionally customize an existing Schedulaa template for your business, with up to five pages.</Typography>
           <Box sx={{ p: 2, borderRadius: 2, bgcolor: "rgba(249, 115, 22, 0.08)" }}>
             <Typography variant="body2" color="text.secondary">Applied code</Typography>
-            <Typography fontWeight={800}>{activeOffer.promotion_code}</Typography>
+            <Typography fontWeight={800}>{visibleOffer.promotion_code}</Typography>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={{ xs: 0.5, sm: 2 }} sx={{ mt: 1 }}>
-              <Typography sx={{ textDecoration: "line-through", color: "text.secondary" }}>{money(activeOffer.original_amount, currency)}</Typography>
-              <Typography fontWeight={800} color="success.main">Your website setup price: {money(activeOffer.final_amount, currency)}</Typography>
-              <Typography color="text.secondary">Save {money(activeOffer.discount_amount, currency)}</Typography>
+              <Typography sx={{ textDecoration: "line-through", color: "text.secondary" }}>{money(visibleOffer.original_amount, currency)}</Typography>
+              <Typography fontWeight={800} color="success.main">Your website setup price: {money(visibleOffer.final_amount, currency)}</Typography>
+              <Typography color="text.secondary">Save {money(visibleOffer.discount_amount, currency)}</Typography>
             </Stack>
-            {hasRealExpiry(activeOffer) ? <Typography variant="caption" color="text.secondary">Offer expires {new Date(activeOffer.stripe_expires_at).toLocaleString()} · {expiryLabel(activeOffer.stripe_expires_at)}</Typography> : null}
+            {hasRealExpiry(visibleOffer) ? <Typography variant="caption" color="text.secondary">Offer expires {new Date(visibleOffer.stripe_expires_at || visibleOffer.expires_at).toLocaleString()} · {expiryLabel(visibleOffer.stripe_expires_at || visibleOffer.expires_at)}</Typography> : null}
           </Box>
           <WebsiteDesignCommitments commitments={commitments} compact />
           <Typography variant="body2" color="text.secondary">One-time setup fee. Monthly subscription and domain registration are separate.</Typography>
@@ -181,10 +189,10 @@ export default function WebsiteDesignOfferPopup({
         </Stack>}
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 2 }}>
-        {kind === "offer" ? <>
+        {kind === "offer" || kind === "assigned" ? <>
           <Button onClick={dismiss}>I’ll build it myself</Button>
           <Button onClick={remindLater}>Remind me later</Button>
-          <Button variant="contained" onClick={openReview}>Claim my offer</Button>
+          <Button variant="contained" onClick={kind === "assigned" ? () => { dismiss(); onOpenOffers?.(); } : openReview}>{kind === "assigned" ? "View offer" : "Claim my offer"}</Button>
         </> : <Button onClick={dismiss}>Skip for now</Button>}
       </DialogActions>
     </Dialog>

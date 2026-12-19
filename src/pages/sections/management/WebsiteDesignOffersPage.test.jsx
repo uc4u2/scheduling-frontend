@@ -58,16 +58,12 @@ test("uses the saved offer values, dynamic commitments, and compact promo contro
   expect(screen.getByTestId("review-dialog")).toBeInTheDocument();
 });
 
-test("moves the purchase action before the collapsed package information and keeps the default Ivory Studio preview", async () => {
+test("moves the purchase action before the collapsed package information without a template preview panel", async () => {
   render(<WebsiteDesignOffersPage />);
   await screen.findByText("SAVE200 applied");
   const button = screen.getByRole("button", { name: /Get my website set up/ });
   const accordion = screen.getByRole("button", { name: "What’s included in your website setup" });
   expect(button.compareDocumentPosition(accordion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getByText("Ivory Studio")).toBeInTheDocument();
-  expect(screen.getByRole("img", { name: /Ivory Studio illustrative Schedulaa website design/ })).toHaveAttribute("src", "/theme-previews/ivory-studio-desktop.svg");
-  expect(screen.queryByRole("button", { name: /website example/i })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Preview website" }));
-  expect(screen.getByRole("dialog", { name: "Ivory Studio website preview" })).toBeInTheDocument();
-  expect(screen.getByRole("img", { name: /Ivory Studio illustrative default new-business website/ })).toHaveAttribute("src", "/theme-previews/ivory-studio-desktop.svg");
+  expect(screen.queryByText("Ivory Studio")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Preview website" })).not.toBeInTheDocument();
 });

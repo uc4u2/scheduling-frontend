@@ -27,6 +27,7 @@ import {
   Accordion,
   AccordionSummary,
   AccordionDetails,
+  TableContainer,
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import platformAdminApi from "../../api/platformAdminApi";
@@ -34,6 +35,7 @@ import TimezoneSelect from "../../components/TimezoneSelect";
 import { websiteDesignPromotionErrorMessage } from "../../components/website/websiteDesignOfferState";
 import { formatDateTimeInTz } from "../../utils/datetime";
 import { getUserTimezone } from "../../utils/timezone";
+import OfferAssignmentDialog from "../components/OfferAssignmentDialog";
 
 export default function SearchPage() {
   const [query, setQuery] = useState("");
@@ -54,6 +56,9 @@ export default function SearchPage() {
   const [websiteDesignOffer, setWebsiteDesignOffer] = useState(null);
   const [websiteDesignOfferError, setWebsiteDesignOfferError] = useState("");
   const [websiteDesignOfferBusy, setWebsiteDesignOfferBusy] = useState(false);
+  const [selectedCompanyIds, setSelectedCompanyIds] = useState([]);
+  const [assignmentOpen, setAssignmentOpen] = useState(false);
+  const [assignmentPromotions, setAssignmentPromotions] = useState([]);
   const [tenantForm, setTenantForm] = useState({
     business_name: "",
     company_slug: "",
@@ -172,6 +177,7 @@ export default function SearchPage() {
   const search = async () => {
     const { data } = await platformAdminApi.get(`/search?q=${encodeURIComponent(query)}`);
     setResults(data?.tenants || []);
+    setSelectedCompanyIds([]);
   };
 
   const fetchTenants = async () => {
@@ -184,17 +190,32 @@ export default function SearchPage() {
       has_domain: hasDomain || undefined,
       viewer_timezone: viewerTimezone,
     };
-    const { data } = await platformAdminApi.get("/tenants", { params });
+    const { data } = await platformAdminApi.get("/tenants", { params: { ...params, limit: 200 } });
     setResults(data?.tenants || []);
     setPage(0);
+    setSelectedCompanyIds([]);
   };
 
+  const openAssignment = async () => {
+    try {
+      const { data } = await platformAdminApi.get("/website-design/promotions", { params: { status: "active" } });
+      setAssignmentPromotions(data?.promotions || []);
+      setAssignmentOpen(true);
+    } catch {
+      setCreateError("Unable to load active offers for assignment.");
+    }
+  };
+  const toggleSelectedCompany = (id) => setSelectedCompanyIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   const hasResults = useMemo(() => results && results.length > 0, [results]);
   const pagedResults = useMemo(() => {
     if (!hasResults) return [];
     const start = page * rowsPerPage;
     return results.slice(start, start + rowsPerPage);
   }, [hasResults, page, rowsPerPage, results]);
+  const pageCompanyIds = pagedResults.map((tenant) => tenant.id);
+  const pageAllSelected = pageCompanyIds.length > 0 && pageCompanyIds.every((id) => selectedCompanyIds.includes(id));
+  const toggleCurrentPage = () => setSelectedCompanyIds((current) => pageAllSelected ? current.filter((id) => !pageCompanyIds.includes(id)) : [...new Set([...current, ...pageCompanyIds])]);
+  const selectAllMatching = () => setSelectedCompanyIds(results.map((tenant) => tenant.id));
 
   const exportCsv = () => {
     if (!hasResults) return;
@@ -317,10 +338,12 @@ export default function SearchPage() {
             No tenants found yet. Try adjusting filters.
           </Typography>
         )}
+        {selectedCompanyIds.length ? <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ mb: 1.5, p: 1.25, borderRadius: 1.5, bgcolor: "action.hover" }}><Typography fontWeight={750}>{selectedCompanyIds.length} business{selectedCompanyIds.length === 1 ? "" : "es"} selected</Typography><Button size="small" variant="contained" onClick={openAssignment}>Assign offer</Button><Button size="small" onClick={selectAllMatching}>Select all matching</Button><Button size="small" color="inherit" onClick={() => setSelectedCompanyIds([])}>Clear selection</Button></Stack> : null}
         {hasResults && (
-          <Table size="small">
+          <TableContainer><Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell padding="checkbox"><Checkbox checked={pageAllSelected} indeterminate={!pageAllSelected && pageCompanyIds.some((id) => selectedCompanyIds.includes(id))} onChange={toggleCurrentPage} inputProps={{ "aria-label": "Select current page" }} /></TableCell>
                 <TableCell>Company</TableCell>
                 <TableCell>ID</TableCell>
                 <TableCell>Slug</TableCell>
@@ -338,6 +361,7 @@ export default function SearchPage() {
             <TableBody>
               {pagedResults.map((tenant) => (
                 <TableRow key={tenant.id} hover>
+                  <TableCell padding="checkbox"><Checkbox checked={selectedCompanyIds.includes(tenant.id)} onChange={() => toggleSelectedCompany(tenant.id)} inputProps={{ "aria-label": `Select ${tenant.name}` }} /></TableCell>
                   <TableCell>
                     <Typography variant="subtitle2">{tenant.name}</Typography>
                     <Typography variant="caption" color="text.secondary">{tenant.email}</Typography>
@@ -360,7 +384,7 @@ export default function SearchPage() {
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </Table></TableContainer>
         )}
         {hasResults && (
           <TablePagination
@@ -465,6 +489,13 @@ export default function SearchPage() {
           ) : null}
         </DialogActions>
       </Dialog>
+      <OfferAssignmentDialog
+        open={assignmentOpen}
+        onClose={() => setAssignmentOpen(false)}
+        promotions={assignmentPromotions}
+        initialCompanyIds={selectedCompanyIds}
+        onAssigned={() => { setAssignmentOpen(false); fetchTenants(); }}
+      />
     </Box>
   );
 }
