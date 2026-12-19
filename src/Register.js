@@ -742,7 +742,7 @@ const Register = ({ slugOverride = "" }) => {
                     <TextField label="Promo code" value={websiteDesignPromoCode} onChange={(event) => { setWebsiteDesignPromoCode(event.target.value); setWebsiteDesignPromoClaim(""); setWebsiteDesignPromoOffer(null); setWebsiteDesignPromoError(""); }} fullWidth size="small" inputProps={{ autoCapitalize: "characters" }} />
                     <Button variant="outlined" onClick={applyWebsiteDesignPromo} disabled={!websiteDesignPromoCode.trim() || websiteDesignPromoBusy}>{websiteDesignPromoBusy ? "Checking…" : "Apply"}</Button>
                   </Stack>
-                  {websiteDesignPromoOffer ? <Alert severity="success"><strong>Promo code accepted!</strong><br />Your offer will be saved to your account. Visit Offers in your dashboard after signup to view the full details.</Alert> : null}
+                  {websiteDesignPromoOffer ? <Alert severity="success"><strong>Promo code accepted!</strong>{websiteDesignPromoOffer.service_name ? <> {websiteDesignPromoOffer.service_name} offer recognized.</> : null}<br />Your offer will be saved to your account. Visit Offers in your dashboard after signup to view the full details.</Alert> : null}
                   {websiteDesignPromoError ? <Alert severity="info">{websiteDesignPromoError}</Alert> : null}
                 </Stack></AccordionDetails>
               </Accordion> : null}
