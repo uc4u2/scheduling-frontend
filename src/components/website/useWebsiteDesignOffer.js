@@ -41,6 +41,8 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
   const [error, setError] = useState("");
   const [resolved, setResolved] = useState(false);
   const requestVersion = useRef(0);
+  const contextKey = `${companyId || ""}:${serviceKey}:${enabled}`;
+  const [dataContext, setDataContext] = useState("");
 
   const refresh = useCallback(async () => {
     if (!enabled || !companyId) return null;
@@ -51,12 +53,14 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
       const payload = await readOffer(companyId, serviceKey);
       if (requestVersion.current === version) {
         setData(payload);
+        setDataContext(contextKey);
         setResolved(true);
       }
       return payload;
     } catch (requestError) {
       if (requestVersion.current === version) {
         setData(null);
+        setDataContext(contextKey);
         setResolved(false);
         setError(websiteDesignPromotionErrorMessage(requestError?.response?.data?.error, "Unable to load your Website Design offer."));
       }
@@ -64,7 +68,7 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
     } finally {
       if (requestVersion.current === version) setLoading(false);
     }
-  }, [companyId, enabled, serviceKey]);
+  }, [companyId, enabled, serviceKey, contextKey]);
 
   useEffect(() => {
     // Never render a prior active company's price while the authenticated
@@ -91,19 +95,21 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
     });
     if (response.data?.offer?.service_key === serviceKey) {
       setData(response.data);
+      setDataContext(contextKey);
       setResolved(true);
     }
     announceOfferChange();
     return response.data;
-  }, [serviceKey]);
+  }, [serviceKey, contextKey]);
 
   const remove = useCallback(async () => {
     const response = await api.delete("/api/manager/website-design/offer", { params: { service_key: serviceKey } });
     setData(response.data);
+    setDataContext(contextKey);
     setResolved(true);
     announceOfferChange();
     return response.data;
-  }, [serviceKey]);
+  }, [serviceKey, contextKey]);
 
   const claimAssignedOffer = useCallback(async (assignmentId, { confirmReplace = false } = {}) => {
     const response = await api.post(`/api/manager/website-design/assigned-offers/${assignmentId}/claim`, {
@@ -111,20 +117,23 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
     });
     if (response.data?.offer?.service_key === serviceKey) {
       setData(response.data);
+      setDataContext(contextKey);
       setResolved(true);
     }
     announceOfferChange();
     return response.data;
-  }, [serviceKey]);
+  }, [serviceKey, contextKey]);
+
+  const currentData = dataContext === contextKey ? data : null;
 
   return {
-    data,
-    offer: data?.offer || null,
-    assignedOffers: data?.assigned_offers || [],
-    package: data?.package || null,
-    loading,
+    data: currentData,
+    offer: currentData?.offer || null,
+    assignedOffers: currentData?.assigned_offers || [],
+    package: currentData?.package || null,
+    loading: loading || Boolean(enabled && companyId && dataContext !== contextKey),
     error,
-    resolved,
+    resolved: resolved && dataContext === contextKey,
     refresh,
     save,
     remove,
