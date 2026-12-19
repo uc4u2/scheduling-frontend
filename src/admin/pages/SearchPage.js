@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -40,6 +40,10 @@ import OfferAssignmentDialog from "../components/OfferAssignmentDialog";
 export default function SearchPage() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
+  const [totalResults, setTotalResults] = useState(0);
+  const [overflowResults, setOverflowResults] = useState([]);
+  const [appliedQueryParams, setAppliedQueryParams] = useState(null);
+  const searchGeneration = useRef(0);
   const [createdFrom, setCreatedFrom] = useState("");
   const [createdTo, setCreatedTo] = useState("");
   const [plan, setPlan] = useState("");
@@ -68,6 +72,8 @@ export default function SearchPage() {
   const [excludedCompanyIds, setExcludedCompanyIds] = useState([]);
   const [contactsExportOpen, setContactsExportOpen] = useState(false);
   const [contactsExportSummary, setContactsExportSummary] = useState(null);
+  const [contactsReviewToken, setContactsReviewToken] = useState("");
+  const [contactsExportError, setContactsExportError] = useState("");
   const [contactsExportLabel, setContactsExportLabel] = useState("Schedulaa");
   const [contactsExportBusy, setContactsExportBusy] = useState(false);
   const [assignmentOpen, setAssignmentOpen] = useState(false);
@@ -223,13 +229,21 @@ export default function SearchPage() {
   };
 
   const search = async () => {
-    const { data } = await platformAdminApi.get(`/search?q=${encodeURIComponent(query)}`);
+    const generation = ++searchGeneration.current;
+    const params = { q: query || undefined, viewer_timezone: viewerTimezone };
+    const { data } = await platformAdminApi.get("/tenants", { params: { ...params, limit: 200 } });
+    if (generation !== searchGeneration.current) return;
     setResults(data?.tenants || []);
+    setTotalResults(data?.total ?? (data?.tenants || []).length);
+    setAppliedQueryParams(params);
+    setOverflowResults([]);
+    setPage(0);
     setAppliedAudience({ all_matching: true, q: query || undefined });
     resetAudienceSelection();
   };
 
   const fetchTenants = async () => {
+    const generation = ++searchGeneration.current;
     const reviewedFilters = buildAudienceFilters();
     const params = {
       q: query || undefined,
@@ -247,8 +261,12 @@ export default function SearchPage() {
       viewer_timezone: viewerTimezone,
     };
     const { data } = await platformAdminApi.get("/tenants", { params: { ...params, limit: 200 } });
+    if (generation !== searchGeneration.current) return;
     setResults(data?.tenants || []);
-    setAppliedAudience(reviewedFilters);
+    setTotalResults(data?.total ?? (data?.tenants || []).length);
+    setAppliedQueryParams(params);
+    setOverflowResults([]);
+    setAppliedAudience({ ...reviewedFilters, ...(data?.selection_bounds || {}) });
     setPage(0);
     resetAudienceSelection();
   };
@@ -273,8 +291,22 @@ export default function SearchPage() {
   const pagedResults = useMemo(() => {
     if (!hasResults) return [];
     const start = page * rowsPerPage;
-    return results.slice(start, start + rowsPerPage);
-  }, [hasResults, page, rowsPerPage, results]);
+    return start < results.length ? results.slice(start, start + rowsPerPage) : overflowResults;
+  }, [hasResults, page, rowsPerPage, results, overflowResults]);
+  const changePage = async (newPage, pageSize = rowsPerPage) => {
+    const generation = ++searchGeneration.current;
+    const offset = newPage * pageSize;
+    setOverflowResults([]);
+    setPage(newPage);
+    if (offset < results.length || !appliedQueryParams) return;
+    try {
+      const { data } = await platformAdminApi.get("/tenants", { params: { ...appliedQueryParams, limit: pageSize, offset } });
+      if (generation !== searchGeneration.current) return;
+      setOverflowResults(data?.tenants || []);
+    } catch {
+      if (generation === searchGeneration.current) setCreateError("Unable to load this page of businesses.");
+    }
+  };
   const pageCompanyIds = pagedResults.map((tenant) => tenant.id);
   const isTenantSelected = (id) => allMatchingSelection ? !excludedCompanyIds.includes(id) : selectedCompanyIds.includes(id);
   const pageAllSelected = pageCompanyIds.length > 0 && pageCompanyIds.every(isTenantSelected);
@@ -299,22 +331,24 @@ export default function SearchPage() {
 
   const openContactsExport = async () => {
     if (!selectedCount) return;
-    setContactsExportOpen(true); setContactsExportBusy(true); setContactsExportSummary(null);
+    setContactsExportOpen(true); setContactsExportBusy(true); setContactsExportSummary(null); setContactsReviewToken(""); setContactsExportError("");
     try {
       const { data } = await platformAdminApi.post("/tenant-audience/google-contacts-preview", {
         selection: audienceSelection(), excluded_company_ids: excludedCompanyIds,
       });
       setContactsExportSummary(data?.summary || null);
+      setContactsReviewToken(data?.review_token || "");
     } catch {
-      setContactsExportSummary(null); setCreateError("Unable to review contacts for export.");
+      setContactsExportSummary(null); setContactsExportError("Unable to review contacts for export.");
     } finally { setContactsExportBusy(false); }
   };
 
   const exportGoogleContacts = async () => {
+    if (!contactsReviewToken) return;
     setContactsExportBusy(true);
     try {
       const response = await platformAdminApi.post("/tenant-audience/google-contacts.csv", {
-        selection: audienceSelection(), excluded_company_ids: excludedCompanyIds, label: contactsExportLabel,
+        review_token: contactsReviewToken, label: contactsExportLabel,
       }, { responseType: "blob" });
       const url = URL.createObjectURL(response.data);
       const link = document.createElement("a");
@@ -324,7 +358,7 @@ export default function SearchPage() {
       document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(url);
       setContactsExportOpen(false);
     } catch {
-      setCreateError("Unable to export eligible Google Contacts.");
+      setContactsReviewToken(""); setContactsExportError("Unable to export this reviewed audience. Close this dialog and review contacts again.");
     } finally { setContactsExportBusy(false); }
   };
 
@@ -520,11 +554,13 @@ export default function SearchPage() {
         {hasResults && (
           <TablePagination
             component="div"
-            count={results.length}
+            count={totalResults}
             page={page}
-            onPageChange={(_, newPage) => setPage(newPage)}
+            onPageChange={(_, newPage) => changePage(newPage)}
             rowsPerPage={rowsPerPage}
             onRowsPerPageChange={(event) => {
+              searchGeneration.current += 1;
+              setOverflowResults([]);
               setRowsPerPage(parseInt(event.target.value, 10));
               setPage(0);
             }}
@@ -633,10 +669,11 @@ export default function SearchPage() {
         <DialogTitle>Export contacts for Gmail</DialogTitle>
         <DialogContent dividers><Stack spacing={1.5}>
           <Alert severity="info">Only eligible marketing contacts are included. Exporting does not send any emails.</Alert>
+          {contactsExportError && <Alert severity="error">{contactsExportError}</Alert>}
           <TextField label="Google Contacts label" value={contactsExportLabel} onChange={(event) => setContactsExportLabel(event.target.value)} fullWidth helperText="Optional, for example Schedulaa-Yalda-2026." />
           {contactsExportBusy ? <Typography color="text.secondary">Reviewing current consent and suppression status…</Typography> : contactsExportSummary ? <Box component="dl" sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 1, m: 0 }}>{[["Businesses selected", contactsExportSummary.businesses_selected], ["Eligible unique recipients", contactsExportSummary.eligible_unique_recipients], ["Missing marketing consent", contactsExportSummary.missing_marketing_consent], ["Unsubscribed or suppressed", contactsExportSummary.unsubscribed_or_suppressed], ["Invalid or missing email", contactsExportSummary.invalid_or_missing_email], ["Duplicate addresses removed", contactsExportSummary.duplicate_email_addresses_removed]].map(([label, value]) => <React.Fragment key={label}><Typography component="dt" color="text.secondary">{label}</Typography><Typography component="dd" sx={{ m: 0, fontWeight: 700 }}>{value ?? 0}</Typography></React.Fragment>)}</Box> : null}
         </Stack></DialogContent>
-        <DialogActions><Button onClick={() => setContactsExportOpen(false)} disabled={contactsExportBusy}>Cancel</Button><Button variant="contained" onClick={exportGoogleContacts} disabled={contactsExportBusy || !contactsExportSummary?.eligible_unique_recipients}>Download Google Contacts CSV</Button></DialogActions>
+        <DialogActions><Button onClick={() => setContactsExportOpen(false)} disabled={contactsExportBusy}>Cancel</Button><Button variant="contained" onClick={exportGoogleContacts} disabled={contactsExportBusy || !contactsReviewToken || !contactsExportSummary?.eligible_unique_recipients}>Download Google Contacts CSV</Button></DialogActions>
       </Dialog>
     </Box>
   );

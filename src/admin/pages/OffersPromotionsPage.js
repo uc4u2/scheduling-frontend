@@ -134,6 +134,8 @@ export default function OffersPromotionsPage() {
   const [assignmentStatus, setAssignmentStatus] = useState("");
   const [campaignContactsOpen, setCampaignContactsOpen] = useState(false);
   const [campaignContactsSummary, setCampaignContactsSummary] = useState(null);
+  const [campaignContactsReviewToken, setCampaignContactsReviewToken] = useState("");
+  const [campaignContactsError, setCampaignContactsError] = useState("");
   const [campaignContactsLabel, setCampaignContactsLabel] = useState("");
   const [campaignContactsBusy, setCampaignContactsBusy] = useState(false);
 
@@ -228,20 +230,21 @@ export default function OffersPromotionsPage() {
     } catch (requestError) { setError(requestError?.response?.data?.error || "Unable to revoke this assignment."); }
   };
   const openCampaignContacts = async (promotion) => {
-    const selection = { all_matching: true, promotion_id: promotion.id, assignment_statuses: ["available", "claimed"] };
-    setCampaignContactsOpen(true); setCampaignContactsBusy(true); setCampaignContactsSummary(null); setCampaignContactsLabel(promotion.campaign_name || "Schedulaa");
+    const selection = { all_matching: true, promotion_id: promotion.id, assignment_statuses: assignmentStatus ? [assignmentStatus] : ["available", "claimed"], q: assignmentQuery || undefined };
+    setCampaignContactsOpen(true); setCampaignContactsBusy(true); setCampaignContactsSummary(null); setCampaignContactsReviewToken(""); setCampaignContactsError(""); setCampaignContactsLabel(promotion.campaign_name || "Schedulaa");
     try {
       const { data } = await platformAdminApi.post("/tenant-audience/google-contacts-preview", { selection });
       setCampaignContactsSummary(data?.summary || null);
-    } catch (requestError) { setError(requestError?.response?.data?.error || "Unable to review campaign contacts."); }
+      setCampaignContactsReviewToken(data?.review_token || "");
+    } catch { setCampaignContactsError("Unable to review campaign contacts."); }
     finally { setCampaignContactsBusy(false); }
   };
   const exportCampaignContacts = async () => {
-    if (!assignmentReport) return;
+    if (!assignmentReport || !campaignContactsReviewToken) return;
     setCampaignContactsBusy(true);
     try {
       const response = await platformAdminApi.post(`/website-design/promotions/${assignmentReport.id}/google-contacts.csv`, {
-        assignment_statuses: ["available", "claimed"], label: campaignContactsLabel,
+        review_token: campaignContactsReviewToken, label: campaignContactsLabel,
       }, { responseType: "blob" });
       const url = URL.createObjectURL(response.data); const link = document.createElement("a");
       link.href = url;
@@ -249,7 +252,7 @@ export default function OffersPromotionsPage() {
       link.download = match?.[1] || "schedulaa-contacts.csv";
       document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(url);
       setCampaignContactsOpen(false);
-    } catch { setError("Unable to export eligible campaign contacts."); }
+    } catch { setCampaignContactsReviewToken(""); setCampaignContactsError("Unable to export this reviewed audience. Close this dialog and review contacts again."); }
     finally { setCampaignContactsBusy(false); }
   };
   const copy = async (value) => { try { await navigator.clipboard.writeText(value); } catch { setError("Copy the code manually."); } };
@@ -287,6 +290,6 @@ export default function OffersPromotionsPage() {
     <PromotionsHelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
     <OfferAssignmentDialog open={Boolean(assignmentPromotion)} onClose={() => setAssignmentPromotion(null)} promotions={promotions} initialPromotionId={assignmentPromotion?.id} onAssigned={() => { setAssignmentPromotion(null); load(); }} />
     <Dialog open={Boolean(assignmentReport)} onClose={() => setAssignmentReport(null)} fullWidth maxWidth="md"><DialogTitle>Assigned businesses — {assignmentReport?.campaign_name}</DialogTitle><DialogContent dividers>{assignmentRows.length ? <Stack spacing={1.5}><Stack direction={{ xs: "column", sm: "row" }} spacing={1}><TextField label="Search businesses" size="small" value={assignmentQuery} onChange={(event) => setAssignmentQuery(event.target.value)} fullWidth/><FormControl size="small" sx={{ minWidth: 160 }}><InputLabel>Status</InputLabel><Select label="Status" value={assignmentStatus} onChange={(event) => setAssignmentStatus(event.target.value)}><MenuItem value="">All statuses</MenuItem>{["available", "claimed", "redeemed", "revoked"].map((value) => <MenuItem value={value} key={value}>{value}</MenuItem>)}</Select></FormControl></Stack><Table size="small"><TableHead><TableRow><TableCell>Business</TableCell><TableCell>Assigned</TableCell><TableCell>Status</TableCell><TableCell /></TableRow></TableHead><TableBody>{visibleAssignmentRows.map((assignment) => <TableRow key={assignment.id}><TableCell>{assignment.company?.name || "—"}<Typography variant="caption" display="block" color="text.secondary">{assignment.company?.slug || ""}</Typography></TableCell><TableCell>{assignment.assigned_at ? formatDateTimeInTz(assignment.assigned_at, viewerTimezone) : "—"}</TableCell><TableCell><Chip size="small" label={assignment.status || "available"} /></TableCell><TableCell>{assignment.status !== "redeemed" && assignment.status !== "revoked" ? <Button size="small" color="warning" onClick={() => revokeAssignment(assignment)}>Revoke</Button> : null}</TableCell></TableRow>)}</TableBody></Table></Stack> : <Typography color="text.secondary">No businesses have been assigned this offer.</Typography>}</DialogContent><DialogActions><Button onClick={() => openCampaignContacts(assignmentReport)} disabled={!assignmentRows.length}>Export eligible contacts</Button><Button onClick={() => setAssignmentReport(null)}>Close</Button></DialogActions></Dialog>
-    <Dialog open={campaignContactsOpen} onClose={() => !campaignContactsBusy && setCampaignContactsOpen(false)} fullWidth maxWidth="xs"><DialogTitle>Export campaign contacts</DialogTitle><DialogContent dividers><Stack spacing={1.5}><Alert severity="info">Only current marketing-eligible primary owners from available or claimed assignments are included. Exporting does not send any emails.</Alert><TextField label="Google Contacts label" value={campaignContactsLabel} onChange={(event) => setCampaignContactsLabel(event.target.value)} fullWidth />{campaignContactsBusy ? <Typography color="text.secondary">Reviewing recipients…</Typography> : campaignContactsSummary ? <Box component="dl" sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 1, m: 0 }}>{[["Businesses selected", campaignContactsSummary.businesses_selected], ["Eligible unique recipients", campaignContactsSummary.eligible_unique_recipients], ["Missing marketing consent", campaignContactsSummary.missing_marketing_consent], ["Unsubscribed or suppressed", campaignContactsSummary.unsubscribed_or_suppressed], ["Invalid or missing email", campaignContactsSummary.invalid_or_missing_email], ["Duplicate addresses removed", campaignContactsSummary.duplicate_email_addresses_removed]].map(([label, value]) => <React.Fragment key={label}><Typography component="dt" color="text.secondary">{label}</Typography><Typography component="dd" sx={{ m: 0, fontWeight: 700 }}>{value ?? 0}</Typography></React.Fragment>)}</Box> : null}</Stack></DialogContent><DialogActions><Button onClick={() => setCampaignContactsOpen(false)} disabled={campaignContactsBusy}>Cancel</Button><Button variant="contained" onClick={exportCampaignContacts} disabled={campaignContactsBusy || !campaignContactsSummary?.eligible_unique_recipients}>Download Google Contacts CSV</Button></DialogActions></Dialog>
+    <Dialog open={campaignContactsOpen} onClose={() => !campaignContactsBusy && setCampaignContactsOpen(false)} fullWidth maxWidth="xs"><DialogTitle>Export campaign contacts</DialogTitle><DialogContent dividers><Stack spacing={1.5}><Alert severity="info">Only current marketing-eligible primary owners in the reviewed audience are included. Exporting does not send any emails.</Alert>{campaignContactsError && <Alert severity="error">{campaignContactsError}</Alert>}<TextField label="Google Contacts label" value={campaignContactsLabel} onChange={(event) => setCampaignContactsLabel(event.target.value)} fullWidth />{campaignContactsBusy ? <Typography color="text.secondary">Reviewing recipients…</Typography> : campaignContactsSummary ? <Box component="dl" sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 1, m: 0 }}>{[["Businesses selected", campaignContactsSummary.businesses_selected], ["Eligible unique recipients", campaignContactsSummary.eligible_unique_recipients], ["Missing marketing consent", campaignContactsSummary.missing_marketing_consent], ["Unsubscribed or suppressed", campaignContactsSummary.unsubscribed_or_suppressed], ["Invalid or missing email", campaignContactsSummary.invalid_or_missing_email], ["Duplicate addresses removed", campaignContactsSummary.duplicate_email_addresses_removed]].map(([label, value]) => <React.Fragment key={label}><Typography component="dt" color="text.secondary">{label}</Typography><Typography component="dd" sx={{ m: 0, fontWeight: 700 }}>{value ?? 0}</Typography></React.Fragment>)}</Box> : null}</Stack></DialogContent><DialogActions><Button onClick={() => setCampaignContactsOpen(false)} disabled={campaignContactsBusy}>Cancel</Button><Button variant="contained" onClick={exportCampaignContacts} disabled={campaignContactsBusy || !campaignContactsReviewToken || !campaignContactsSummary?.eligible_unique_recipients}>Download Google Contacts CSV</Button></DialogActions></Dialog>
   </Box>;
 }

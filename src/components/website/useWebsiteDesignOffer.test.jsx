@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import useWebsiteDesignOffer, { clearWebsiteDesignCatalogueCache } from "./useWebsiteDesignOffer";
 import api from "../../utils/api";
 
@@ -71,4 +71,20 @@ test("does not show an actionable saved price that conflicts with the verified t
   expect(result.current.resolved).toBe(false);
   expect(result.current.offer).toBeNull();
   expect(result.current.package).toBeNull();
+});
+
+test("keeps the tier catalogue mounted while a same-company offer refresh is pending", async () => {
+  let resolveRefresh;
+  let pending = false;
+  api.get.mockImplementation((url) => url.endsWith("/services") ? Promise.resolve({ data: { services } }) : pending
+    ? new Promise((resolve) => { resolveRefresh = resolve; })
+    : Promise.resolve({ data: { offer: null, assigned_offers: [{ id: 9 }] } }));
+  const { result } = renderHook(() => useWebsiteDesignOffer());
+  await waitFor(() => expect(result.current.resolved).toBe(true));
+  pending = true;
+  act(() => { result.current.refresh(); });
+  await waitFor(() => expect(result.current.loading).toBe(true));
+  expect(result.current.notificationServices).toEqual(services);
+  await act(async () => { resolveRefresh({ data: { offer: null, assigned_offers: [] } }); });
+  await waitFor(() => expect(result.current.loading).toBe(false));
 });

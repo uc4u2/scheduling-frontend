@@ -78,10 +78,11 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
     const version = ++requestVersion.current;
     setLoading(true);
     setError("");
-    setNotificationData(null);
+    let receivedNotifications = false;
     try {
       const [payload, services] = await Promise.all([readOffer(companyId, serviceKey), readCatalogue(companyId)]);
       if (requestVersion.current === version) {
+        receivedNotifications = true;
         setNotificationData({ assignments: payload.assigned_offers || [], savedOffers: payload.saved_offers || (payload.offer ? [payload.offer] : []), services });
         setNotificationContext(contextKey);
       }
@@ -102,6 +103,7 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
       return verifiedPayload;
     } catch (requestError) {
       if (requestVersion.current === version) {
+        if (!receivedNotifications) setNotificationData(null);
         setData(null);
         setDataContext(contextKey);
         setResolved(false);
