@@ -41,7 +41,7 @@ export const websiteDesignPromotionsHelp = [
   },
   {
     title: "Claim, redeem, and revoke",
-    content: "Customers claim an assigned offer from Manager Offers. If they already have another saved promotion, they must explicitly choose whether to replace it. Claiming is not payment; the normal secure Website Design review and Checkout remain unchanged. A verified successful payment for the matching promotion marks it redeemed. Revoke removes only the targeted assignment, preserves paid history, and does not disable a separately public promo code.",
+    content: "Customers claim an assigned offer from Manager Offers. Replacing a saved promotion for the same service requires confirmation; promotions for other services remain separate. Claiming is not payment. A verified successful payment for the matching promotion marks it redeemed. A Platform Owner can revoke an individual assignment from Tenant 360 or its campaign; this preserves paid history and does not disable a separately eligible public promo code.",
   },
   {
     title: "Export eligible Google Contacts",

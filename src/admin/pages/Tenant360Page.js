@@ -61,6 +61,10 @@ export default function Tenant360Page() {
   const [riskResetMessage, setRiskResetMessage] = useState("");
   const [assignmentOpen, setAssignmentOpen] = useState(false);
   const [assignmentPromotions, setAssignmentPromotions] = useState([]);
+  const [promotionOwner, setPromotionOwner] = useState(false);
+  const [revokeTarget, setRevokeTarget] = useState(null);
+  const [revokeBusy, setRevokeBusy] = useState(false);
+  const [offerActionMessage, setOfferActionMessage] = useState("");
   const viewerTimezone = useMemo(() => getUserTimezone(), []);
 
   const load = useCallback(async () => {
@@ -87,6 +91,14 @@ export default function Tenant360Page() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    let active = true;
+    platformAdminApi.get("/auth/me").then(({ data }) => {
+      if (active) setPromotionOwner(data?.role === "platform_owner");
+    }).catch(() => { if (active) setPromotionOwner(false); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -210,6 +222,23 @@ export default function Tenant360Page() {
       setAssignmentOpen(true);
     } catch {
       // Keep the existing operational view available when promotion access is unavailable.
+    }
+  };
+
+  const revokeOfferAssignment = async () => {
+    if (!revokeTarget || revokeBusy) return;
+    setRevokeBusy(true);
+    setOfferActionMessage("");
+    try {
+      await platformAdminApi.post(`/website-design/offer-assignments/${revokeTarget.id}/revoke`);
+      setRevokeTarget(null);
+      setOfferActionMessage("Offer assignment revoked.");
+      try { await load(); }
+      catch { setOfferActionMessage("Offer assignment revoked. Refresh this page to see the latest status."); }
+    } catch {
+      setOfferActionMessage("Unable to revoke this assignment. Please try again.");
+    } finally {
+      setRevokeBusy(false);
     }
   };
 
@@ -459,7 +488,7 @@ export default function Tenant360Page() {
           <Button variant="outlined" onClick={() => window.open(`/manager/dashboard?company_id=${tenant.id}`, "_blank")}>
             Open manager dashboard
           </Button>
-          <Button variant="outlined" onClick={openAssignment}>Assign offer</Button>
+          {promotionOwner ? <Button variant="outlined" onClick={openAssignment}>Assign offer</Button> : null}
           {publishStatus === "live" ? (
             <Button color="warning" variant="outlined" onClick={unpublishWebsite}>
               Unpublish website
@@ -493,11 +522,18 @@ export default function Tenant360Page() {
       <Paper id="offers" sx={{ p: 2, mb: 2 }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} justifyContent="space-between" alignItems={{ sm: "center" }} sx={{ mb: 1 }}>
           <Box><Typography variant="subtitle1" fontWeight={800}>Offers & Promotions</Typography><Typography variant="body2" color="text.secondary">Targeted assignments, saved Website Design promotions, and completed purchases.</Typography></Box>
-          <Button variant="outlined" onClick={openAssignment}>Assign another offer</Button>
+          {promotionOwner ? <Button variant="outlined" onClick={openAssignment}>Assign another offer</Button> : null}
         </Stack>
+        {offerActionMessage ? <Alert severity={offerActionMessage.startsWith("Unable") ? "error" : "success"} sx={{ mb: 1.25 }}>{offerActionMessage}</Alert> : null}
         {websiteDesignOffers.length ? <Stack spacing={1} sx={{ mb: 1.25 }}>{websiteDesignOffers.map((saved) => <Box key={saved.service_key}><Typography fontWeight={700}>{({ website_design_basic: "Basic", website_design_growth: "Growth", website_design_premium: "Premium" })[saved.service_key] || "Website Design"} · {saved.paid_at ? "Purchased" : saved.promotion_code ? `${saved.promotion_code} · ${saved.status || "saved"}` : "No saved promotion"}</Typography><Typography variant="body2" color="text.secondary">Regular {offerMoney(saved.original_amount, saved.currency)} · Customer price {offerMoney(saved.final_amount, saved.currency)}{saved.discount_amount != null ? ` · Discount ${offerMoney(saved.discount_amount, saved.currency)}` : ""}</Typography><Typography variant="caption" color="text.secondary">{saved.paid_at ? `Purchased ${formatViewerDateTime(saved.paid_at)}` : saved.stripe_expires_at ? `Expires ${formatViewerDateTime(saved.stripe_expires_at)}` : saved.saved_until ? `Saved until ${formatViewerDateTime(saved.saved_until)}` : ""}</Typography></Box>)}</Stack> : <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>No Website Design offer saved.</Typography>}
-        {websiteDesignAssignments.length ? <Stack spacing={1}>{websiteDesignAssignments.map((assignment) => <Paper key={assignment.id} variant="outlined" sx={{ p: 1.25 }}><Stack direction={{ xs: "column", sm: "row" }} spacing={1} justifyContent="space-between"><Box><Typography fontWeight={700}>{assignment.promotion?.campaign_name || assignment.promotion?.promotion_code || "Website Design"}</Typography><Typography variant="body2" color="text.secondary">{assignment.promotion?.promotion_code || "—"} · {assignment.status || "available"} · {assignment.promotion ? `${offerMoney(assignment.promotion.original_amount, assignment.promotion.currency)} → ${offerMoney(assignment.promotion.final_amount, assignment.promotion.currency)}` : ""}</Typography><Typography variant="caption" color="text.secondary">Assigned {formatViewerDateTime(assignment.assigned_at)}{assignment.claimed_at ? ` · Claimed ${formatViewerDateTime(assignment.claimed_at)}` : ""}{assignment.redeemed_at ? ` · Redeemed ${formatViewerDateTime(assignment.redeemed_at)}` : ""}{assignment.show_dashboard_popup ? " · Popup enabled" : ""}</Typography></Box></Stack></Paper>)}</Stack> : <Typography variant="body2" color="text.secondary">No targeted offers have been assigned.</Typography>}
+        {websiteDesignAssignments.length ? <Stack spacing={1}>{websiteDesignAssignments.map((assignment) => <Paper key={assignment.id} variant="outlined" sx={{ p: 1.25 }}><Stack direction={{ xs: "column", sm: "row" }} spacing={1} justifyContent="space-between"><Box><Typography fontWeight={700}>{assignment.promotion?.campaign_name || assignment.promotion?.promotion_code || "Website Design"}</Typography><Typography variant="body2" color="text.secondary">{({ website_design_basic: "Basic", website_design_growth: "Growth", website_design_premium: "Premium" })[assignment.promotion?.service_key] || "Website Design"} · {assignment.promotion?.promotion_code || "—"} · {assignment.status || "available"} · {assignment.promotion ? `${offerMoney(assignment.promotion.original_amount, assignment.promotion.currency)} → ${offerMoney(assignment.promotion.final_amount, assignment.promotion.currency)}` : ""}</Typography><Typography variant="caption" color="text.secondary">Assigned {formatViewerDateTime(assignment.assigned_at)}{assignment.claimed_at ? ` · Claimed ${formatViewerDateTime(assignment.claimed_at)}` : ""}{assignment.redeemed_at ? ` · Redeemed ${formatViewerDateTime(assignment.redeemed_at)}` : ""}{assignment.promotion?.expires_at ? ` · Expires ${formatViewerDateTime(assignment.promotion.expires_at)}` : ""}{assignment.show_dashboard_popup ? " · Popup enabled" : ""}</Typography></Box>{promotionOwner ? <Stack direction="row" spacing={1} alignItems="center"><Button size="small" href="/admin/offers-promotions">View campaigns</Button>{assignment.status !== "redeemed" && assignment.status !== "revoked" ? <Button size="small" color="warning" onClick={() => setRevokeTarget(assignment)}>Revoke</Button> : null}</Stack> : null}</Stack></Paper>)}</Stack> : <Typography variant="body2" color="text.secondary">No targeted offers have been assigned.</Typography>}
       </Paper>
+
+      <Dialog open={Boolean(revokeTarget)} onClose={() => !revokeBusy && setRevokeTarget(null)} aria-labelledby="revoke-offer-title">
+        <DialogTitle id="revoke-offer-title">Revoke this assigned offer?</DialogTitle>
+        <DialogContent>This removes the assignment from this business. It does not change a separately eligible public code or any completed purchase.</DialogContent>
+        <DialogActions><Button onClick={() => setRevokeTarget(null)} disabled={revokeBusy}>Cancel</Button><Button color="warning" onClick={revokeOfferAssignment} disabled={revokeBusy}>Revoke assignment</Button></DialogActions>
+      </Dialog>
 
       <Grid container spacing={2} sx={{ mb: 2 }}>
         <Grid item xs={12} md={6}>
