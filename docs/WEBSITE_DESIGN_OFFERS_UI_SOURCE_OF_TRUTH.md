@@ -5,7 +5,8 @@ This document describes the React application presentation of the backend-owned 
 ## Registration and authentication
 
 - `AuthCardShell` uses the transparent official Schedulaa wordmark from `src/logo/logo.png`, which is the same frontend navigation brand asset. It links to the configured marketing origin through `buildMarketingUrl("/")`.
-- The public registration preview of a Schedulaa-hosted website appears only after a business owner enters a non-empty business name. The existing generated slug, availability checks, manual edit flow, reserved slug protections, and backend validation remain authoritative.
+- The public registration preview of a Schedulaa-hosted website appears only after a business owner enters a non-empty business name. It contains the independent, default-off **Publish after signup** switch; this is still sent as `publish_starter_website` and is not coupled to legal or marketing consent. The existing generated slug, availability checks, manual edit flow, reserved slug protections, and backend validation remain authoritative.
+- Business-name and phone examples are compact, keyboard- and touch-accessible tooltips, not permanent helper copy. Field validation errors remain inline.
 - The public Website Design promo accordion remains collapsed by default and intentionally contains no service pricing, package details, interest checkbox, or purchase action. Full commercial details belong to authenticated Offers and order review.
 
 ## Manager Offers
@@ -14,7 +15,7 @@ This document describes the React application presentation of the backend-owned 
 - The CTA is placed after authoritative pricing and promotion state, before optional detail. It opens the shared `WebsiteDesignReviewDialog` and never begins payment itself.
 - USD is displayed as `US$` with trailing zero decimals omitted. Other currencies retain the existing localized `Intl` formatting.
 - Package benefits and normalized campaign commitments are grouped under one closed-by-default **What’s included in your website setup** accordion. The separate **Additional services & costs** accordion stays closed by default. The order review remains the final purchase disclosure.
-- The visual showcase uses approved generic template assets in `public/theme-previews`: Still Bloom, Clear Clinic, Black Letter, Circuit North, and Paw & Pine. It is manual-only, responsive, and has no customer-site links. The current offer response does not safely expose a company industry value, so the showcase begins with a general example rather than deriving a customer-specific one.
+- The visual showcase is the actual catalog-backed default for new manager workspaces: **Ivory Studio**, with `salon-starter` content and the Next.js renderer (see `backend/app/services/website_catalog.py#get_new_tenant_default_website_starter` and `backend/docs/website-builder.md`). It uses the approved generic asset `public/theme-previews/ivory-studio-desktop.svg`, not a customer website. **Preview website** opens that isolated, read-only visual preview; it neither provisions nor changes a manager website, template, draft, or publication state. There is no carousel, industry selection, customer-site link, or customer data dependency.
 
 ## Platform Admin promotions
 

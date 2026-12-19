@@ -8,6 +8,9 @@ import {
   Stack,
   FormControlLabel,
   Checkbox,
+  Switch,
+  Tooltip,
+  IconButton,
   Link as MuiLink,
   CircularProgress,
   Chip,
@@ -18,6 +21,7 @@ import {
   useTheme,
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 import PasswordField from "./PasswordField";
@@ -446,8 +450,17 @@ const Register = ({ slugOverride = "" }) => {
                       setBusinessName(e.target.value);
                       clearFieldError("business_name");
                     }}
-                    helperText={fieldErrors.business_name || "Use your own name if you are a sole proprietor."}
+                    helperText={fieldErrors.business_name}
                     error={Boolean(fieldErrors.business_name)}
+                    InputProps={{
+                      endAdornment: (
+                        <Tooltip title="For example, Maple & Bloom Studio" describeChild>
+                          <IconButton edge="end" size="small" aria-label="Business example">
+                            <InfoOutlinedIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      ),
+                    }}
                     required
                   />
                   {hasBusinessName ? <Box
@@ -491,6 +504,28 @@ const Register = ({ slugOverride = "" }) => {
                       >
                         {slugEditing ? "Done" : "Edit"}
                       </Button>
+                    </Stack>
+                    <Stack
+                      direction="row"
+                      spacing={0.5}
+                      alignItems="center"
+                      justifyContent="space-between"
+                      sx={{ mt: 1.1, pt: 1, borderTop: "1px solid", borderColor: "divider" }}
+                    >
+                      <Stack direction="row" spacing={0.35} alignItems="center" sx={{ minWidth: 0 }}>
+                        <Typography variant="body2" fontWeight={700}>Publish after signup</Typography>
+                        <Tooltip title="Your website will be publicly visible. You can unpublish it anytime." describeChild>
+                          <IconButton size="small" aria-label="About publishing your website" sx={{ p: 0.35 }}>
+                            <InfoOutlinedIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Stack>
+                      <Switch
+                        inputProps={{ id: "register-publish_starter_website", "aria-label": "Publish my free website after signup" }}
+                        checked={publishStarterWebsite}
+                        onChange={(e) => setPublishStarterWebsite(e.target.checked)}
+                        color="primary"
+                      />
                     </Stack>
                     {slugEditing ? (
                       <TextField
@@ -564,7 +599,16 @@ const Register = ({ slugOverride = "" }) => {
                   autoComplete="tel"
                   required
                   error={Boolean(fieldErrors.phone)}
-                  helperText={fieldErrors.phone || "For example: +1 416 555 0123"}
+                  helperText={fieldErrors.phone}
+                  InputProps={{
+                    endAdornment: (
+                      <Tooltip title="For example, +1 416 555 0123" describeChild>
+                        <IconButton edge="end" size="small" aria-label="Contact number example">
+                          <InfoOutlinedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    ),
+                  }}
                 />
               </Stack>
               <PasswordField
@@ -702,27 +746,6 @@ const Register = ({ slugOverride = "" }) => {
                   {websiteDesignPromoError ? <Alert severity="info">{websiteDesignPromoError}</Alert> : null}
                 </Stack></AccordionDetails>
               </Accordion> : null}
-              {isBusinessOwner ? (
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      inputProps={{ id: "register-publish_starter_website" }}
-                      checked={publishStarterWebsite}
-                      onChange={(e) => setPublishStarterWebsite(e.target.checked)}
-                      color="primary"
-                      size={isMobile ? "small" : "medium"}
-                    />
-                  }
-                  label={
-                    <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.55 }}>
-                      <strong>Publish my free website after signup.</strong>
-                      <br />
-                      It will be publicly accessible. You can edit or unpublish it anytime from your dashboard.
-                    </Typography>
-                  }
-                  sx={{ alignItems: "flex-start", ml: -0.25 }}
-                />
-              ) : null}
               <FormControlLabel
                 control={
                   <Checkbox
@@ -742,7 +765,7 @@ const Register = ({ slugOverride = "" }) => {
                     color="text.secondary"
                     sx={{ fontSize: isMobile ? "0.94rem" : undefined, lineHeight: isMobile ? 1.55 : undefined }}
                   >
-                    {isBusinessOwner ? "I confirm that I am authorized to create and manage this business account. I agree to the " : "I agree to the "}
+                    {isBusinessOwner ? "I'm authorized to create and manage this business account and agree to the " : "I agree to the "}
                     <MuiLink href={agreementDocumentUrl("user_agreement", USER_AGREEMENT_URL)} target="_blank" rel="noopener" sx={{ fontWeight: 600 }}>
                       User Agreement
                     </MuiLink>
@@ -750,11 +773,11 @@ const Register = ({ slugOverride = "" }) => {
                     <MuiLink href={agreementDocumentUrl("terms", TERMS_URL)} target="_blank" rel="noopener" sx={{ fontWeight: 600 }}>
                       Terms of Service
                     </MuiLink>
-                    {isBusinessOwner ? " including the " : ", the "}
+                    {isBusinessOwner ? " and applicable " : ", the "}
                     <MuiLink href={agreementDocumentUrl("data_processing", DATA_PROCESSING_URL)} target="_blank" rel="noopener" sx={{ fontWeight: 600 }}>
                       Data Processing Addendum
                     </MuiLink>
-                    {isBusinessOwner ? " where applicable, and acknowledge the " : ", and the "}
+                    {isBusinessOwner ? ". I acknowledge the " : ", and the "}
                     <MuiLink href={agreementDocumentUrl("privacy", PRIVACY_URL)} target="_blank" rel="noopener" sx={{ fontWeight: 600 }}>
                       Privacy Policy
                     </MuiLink>
@@ -781,7 +804,7 @@ const Register = ({ slugOverride = "" }) => {
                   }
                   label={
                     <Typography variant="body2" color="text.secondary" sx={{ fontSize: isMobile ? "0.94rem" : undefined, lineHeight: isMobile ? 1.55 : undefined }}>
-                      I&apos;d like to receive occasional product updates, helpful tips, and special offers from Schedulaa. I can unsubscribe at any time.
+                      Email me Schedulaa tips, updates and special offers. Unsubscribe anytime.
                     </Typography>
                   }
                   sx={{ alignItems: "flex-start", ml: -0.25 }}

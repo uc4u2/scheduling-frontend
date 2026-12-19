@@ -93,6 +93,8 @@ Key redesign outcomes:
 - preserved owner/client registration logic
 - preserved timezone contract
 - role field aligned to the same `RoleSelect` pattern as login
+- business-name and phone examples are compact accessible tooltips; validation feedback remains inline
+- the website preview appears only after a business owner enters a business name and contains the independent default-off publication switch. It preserves the `publish_starter_website` request contract and is not part of the legal or marketing consent controls.
 
 ## Forgot Password Page
 
