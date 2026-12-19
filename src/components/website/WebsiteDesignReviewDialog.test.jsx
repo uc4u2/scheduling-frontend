@@ -4,6 +4,7 @@ import WebsiteDesignReviewDialog from "./WebsiteDesignReviewDialog";
 
 const mockApiGet = jest.fn();
 const mockApiPost = jest.fn();
+let mockSavedOffers = [];
 
 jest.mock("react-router-dom", () => ({ useNavigate: () => jest.fn() }), { virtual: true });
 jest.mock("../../hooks/useCompanyId", () => () => 7);
@@ -16,6 +17,7 @@ jest.mock("../../utils/api", () => ({
 }));
 jest.mock("./useWebsiteDesignOffer", () => () => ({
   offer: null,
+  savedOffers: mockSavedOffers,
   package: { name: "Basic Website Setup", original_amount: 49900, currency: "usd" },
   loading: false,
   error: "",
@@ -23,6 +25,8 @@ jest.mock("./useWebsiteDesignOffer", () => () => ({
   refresh: jest.fn(),
   remove: jest.fn(),
 }));
+
+beforeEach(() => { mockSavedOffers = []; });
 
 test("reviews the standard package and keeps promotion codes in Stripe checkout", async () => {
   mockApiGet.mockResolvedValue({ data: { name: "Anar Handmade" } });
@@ -59,4 +63,11 @@ test("uses the refreshed authoritative package price instead of stale catalogue 
   await screen.findByText("Test business");
   expect(screen.getByRole("button", { name: /Continue to secure checkout — US\$499/ })).toBeInTheDocument();
   expect(screen.queryByText("US$1,500")).not.toBeInTheDocument();
+});
+
+test("discloses that purchasing another tier is a separate order", async () => {
+  mockSavedOffers = [{ service_key: "website_design_growth", status: "purchased", paid_at: "2026-12-01T00:00:00Z" }];
+  mockApiGet.mockResolvedValue({ data: { name: "Test business" } });
+  render(<WebsiteDesignReviewDialog open onClose={jest.fn()} />);
+  expect(await screen.findByText(/This is a separate order/)).toBeInTheDocument();
 });
