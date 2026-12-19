@@ -11,12 +11,19 @@ This document describes the React application presentation of the backend-owned 
 
 ## Manager Offers
 
-- `WebsiteDesignOffersPage` reads its tenant-scoped offer through `useWebsiteDesignOffer`; it never calculates a different discount or makes direct Stripe calls.
+- Manager Offers is a compact service-discovery hub. Basic Website Setup opens the existing authoritative Website Design detail experience; Growth and Premium route to their established contact-led workflow, Marketing Credits routes to the existing campaign-credit workflow, and Field Photos routes to its existing billing-preview/activation workflow. The hub does not invent prices, discounts, checkout flows, or placeholder campaigns.
+- `WebsiteDesignOffersPage` and `WebsiteDesignReviewDialog` read their tenant-scoped offer through `useWebsiteDesignOffer`; neither calculates a different discount or makes direct Stripe calls. The hook waits for the active company, coalesces concurrent reads for that company, rejects stale responses, and exposes an explicit unresolved state. Until it has resolved, customer-facing surfaces show loading or Retry rather than an actionable fallback price.
+- A popup opens the Website Design detail experience directly. An available targeted assignment is promoted only on its own Basic card; the main Offers badge counts outstanding unclaimed assignments, not already claimed saved offers.
 - The CTA is placed after authoritative pricing and promotion state, before optional detail. It opens the shared `WebsiteDesignReviewDialog` and never begins payment itself.
 - USD is displayed as `US$` with trailing zero decimals omitted. Other currencies retain the existing localized `Intl` formatting.
 - Package benefits and normalized campaign commitments are grouped under one closed-by-default **What’s included in your website setup** accordion. The separate **Additional services & costs** accordion stays closed by default. The order review remains the final purchase disclosure.
 - Manager Offers deliberately has no website-template showcase or preview action. It is an offer centre: compact tenant-scoped saved, assigned, and publicly discoverable promotion cards are de-duplicated by immutable catalogue promotion identity. Removing this presentation does not remove Website Builder templates, tenant websites, images, default provisioning, or the Visual Site Builder.
 - An individually assigned Available offer uses **Claim offer**. Claiming calls the authenticated backend assignment endpoint and saves the existing promotion through the same shared offer state used by order review and Checkout. If a different saved offer is active, the manager must explicitly approve replacement. No Stripe redemption or Checkout starts on claim.
+
+### Future Website Design tiers
+
+- Basic is the only directly purchasable Website Design tier today. Growth and Premium remain contact-led until separately configured and implemented end-to-end.
+- Future tier support must extend the existing service-key, Stripe product restriction, saved-offer, assignment, review, Checkout, webhook, ticket, and commitment contracts together. It must not reinterpret a Basic promotion as a Growth or Premium promotion or expose a customer price before the corresponding authoritative product is configured.
 
 ## Platform Admin promotions
 

@@ -150,7 +150,6 @@ import AddRecruiter from "./AddRecruiter";
 import WebsiteSuite from "./pages/sections/management/WebsiteSuite";
 import WebsiteDesignOffersPage from "./pages/sections/management/WebsiteDesignOffersPage";
 import useWebsiteDesignOffer from "./components/website/useWebsiteDesignOffer";
-import { isWebsiteDesignOfferActive } from "./components/website/websiteDesignOfferState";
 import OperationsLauncher from "./pages/sections/management/OperationsLauncher";
 import ManagerClientsWorkspace from "./pages/sections/management/ManagerClientsWorkspace";
 import ManagementFrame from "./components/ui/ManagementFrame";
@@ -2992,15 +2991,14 @@ const NewManagementDashboard = ({
     assignedOffers: navigationWebsiteDesignAssignments = [],
     package: navigationWebsiteDesignPackage,
   } = useWebsiteDesignOffer({ enabled: isManager });
-  const hasActiveWebsiteDesignOffer = isWebsiteDesignOfferActive(navigationWebsiteDesignOffer);
-  // A manager can manually save the same code before claiming its targeted
-  // assignment. Count that offer once in the navigation badge.
+  // The badge is a notification count, not a count of every purchase option.
+  // A claimed/saved offer stays available on Offers without remaining pending.
   const savedPromotionCode = String(navigationWebsiteDesignOffer?.promotion_code || "").trim().toUpperCase();
   const availableWebsiteDesignAssignmentCount = navigationWebsiteDesignAssignments.filter((assignment) => (
     assignment.status === "available"
     && String(assignment.promotion?.promotion_code || "").trim().toUpperCase() !== savedPromotionCode
   )).length;
-  const websiteDesignOfferBadgeCount = (hasActiveWebsiteDesignOffer ? 1 : 0) + availableWebsiteDesignAssignmentCount;
+  const websiteDesignOfferBadgeCount = availableWebsiteDesignAssignmentCount;
   const canManageOnboarding = Boolean(currentUserInfo?.can_manage_onboarding);
   const canManageOnboardingLimited = Boolean(currentUserInfo?.can_manage_onboarding_limited);
   const canManageShifts = Boolean(currentUserInfo?.can_manage_shifts);
@@ -3150,6 +3148,7 @@ const NewManagementDashboard = ({
 
   // Sidebar state
   const [selectedView, setSelectedView] = useState(getInitialSelectedView);
+  const [offersDetailRequested, setOffersDetailRequested] = useState(false);
   const [timeTrackingViewNonce, setTimeTrackingViewNonce] = useState(0);
   const [isDrawerOpen, setIsDrawerOpen] = useState(() => !isRtl);
   const [overviewOpen, setOverviewOpen] = useState(false); // legacy for overview; kept for compatibility
@@ -3721,7 +3720,7 @@ const NewManagementDashboard = ({
     return `/manager/${viewKey}`;
   };
 
-  const handleNavSelect = (viewKey) => {
+  const handleNavSelect = (viewKey, options = {}) => {
     if (viewKey === "billing") {
       navigate("/manager/settings?tab=billing");
       setSelectedView("settings");
@@ -3731,6 +3730,7 @@ const NewManagementDashboard = ({
       }
       return;
     }
+    if (viewKey === "offers") setOffersDetailRequested(Boolean(options.websiteDesignDetail));
     setSelectedView(viewKey);
     const parentGroup = menuItems.find((item) =>
       Array.isArray(item.children) && item.children.some((child) => child.key === viewKey)
@@ -4984,7 +4984,7 @@ const NewManagementDashboard = ({
         return <WebsiteSuite />;
 
       case "offers":
-        return <WebsiteDesignOffersPage />;
+        return <WebsiteDesignOffersPage initialWebsiteDesignDetail={offersDetailRequested} />;
 
       case "website-analytics":
         // Preserve old analytics deep links while keeping the Website & Pages
@@ -5252,7 +5252,7 @@ const NewManagementDashboard = ({
                     </ListItemIcon>
                     {drawerExpanded && (
                       <ListItemText
-                        primary={item.key === "offers" ? <Badge color="warning" badgeContent={websiteDesignOfferBadgeCount} invisible={!websiteDesignOfferBadgeCount} sx={{ "& .MuiBadge-badge": { right: -8, top: 8 } }}>{item.navLabel || item.label}</Badge> : item.navLabel || item.label}
+                        primary={item.key === "offers" ? <Badge badgeContent={websiteDesignOfferBadgeCount} invisible={!websiteDesignOfferBadgeCount} sx={{ "& .MuiBadge-badge": { right: -8, top: 8, color: "#9a3412", bgcolor: "#ffedd5", border: "1px solid #fdba74", fontWeight: 800 } }}>{item.navLabel || item.label}</Badge> : item.navLabel || item.label}
                         primaryTypographyProps={{ sx: { whiteSpace: "nowrap", overflow: "visible" } }}
                         sx={{ pr: 1 }}
                       />
@@ -5431,8 +5431,9 @@ const NewManagementDashboard = ({
         offer={navigationWebsiteDesignOffer}
         assignedOffers={navigationWebsiteDesignAssignments}
         websitePackage={navigationWebsiteDesignPackage}
+        suppress={selectedView === "offers" || location.pathname.includes("/manager/offers")}
         onBuildItYourself={() => handleNavSelect("website-pages")}
-        onOpenOffers={() => handleNavSelect("offers")}
+        onOpenOffers={() => handleNavSelect("offers", { websiteDesignDetail: true })}
       />
     </Box>
   );

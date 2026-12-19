@@ -22,3 +22,23 @@ export function websiteDesignPromotionErrorMessage(errorCode, fallback = "That p
   }
   return fallback;
 }
+
+export function formatWebsiteDesignMoney(amount, currency = "usd") {
+  if (amount == null) return "—";
+  const value = Number(amount) / 100;
+  if (!Number.isFinite(value)) return "—";
+  const minimumFractionDigits = Number.isInteger(value) ? 0 : 2;
+  const normalizedCurrency = String(currency || "usd").toUpperCase();
+  const number = new Intl.NumberFormat(undefined, {
+    minimumFractionDigits,
+    maximumFractionDigits: 2,
+  }).format(value);
+  if (normalizedCurrency === "USD") return `US$${number}`;
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency: normalizedCurrency,
+    currencyDisplay: "code",
+    minimumFractionDigits,
+    maximumFractionDigits: 2,
+  }).format(value);
+}

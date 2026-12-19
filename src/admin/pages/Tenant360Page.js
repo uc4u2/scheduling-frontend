@@ -369,6 +369,14 @@ export default function Tenant360Page() {
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return value;
     return formatDateTimeInTz(value, viewerTimezone) || value;
   };
+  const offerMoney = (amount, currency = "usd") => {
+    if (amount == null) return "—";
+    const value = Number(amount) / 100;
+    const digits = Number.isInteger(value) ? 0 : 2;
+    return String(currency).toUpperCase() === "USD"
+      ? `US$${new Intl.NumberFormat(undefined, { minimumFractionDigits: digits, maximumFractionDigits: 2 }).format(value)}`
+      : new Intl.NumberFormat(undefined, { style: "currency", currency: String(currency).toUpperCase(), currencyDisplay: "code", minimumFractionDigits: digits, maximumFractionDigits: 2 }).format(value);
+  };
 
   return (
     <Box>
@@ -479,6 +487,15 @@ export default function Tenant360Page() {
             </Button>
           )}
         </Stack>
+      </Paper>
+
+      <Paper id="offers" sx={{ p: 2, mb: 2 }}>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1} justifyContent="space-between" alignItems={{ sm: "center" }} sx={{ mb: 1 }}>
+          <Box><Typography variant="subtitle1" fontWeight={800}>Offers & Promotions</Typography><Typography variant="body2" color="text.secondary">Targeted assignments, saved Website Design promotions, and completed purchases.</Typography></Box>
+          <Button variant="outlined" onClick={openAssignment}>Assign another offer</Button>
+        </Stack>
+        {websiteDesignOffer.promotion_code ? <Box sx={{ mb: 1.25 }}><Typography fontWeight={700}>{websiteDesignOffer.promotion_code} · {websiteDesignOffer.status || "saved"}</Typography><Typography variant="body2" color="text.secondary">Regular {offerMoney(websiteDesignOffer.original_amount, websiteDesignOffer.currency)} · Customer price {offerMoney(websiteDesignOffer.final_amount, websiteDesignOffer.currency)}{websiteDesignOffer.discount_amount != null ? ` · Discount ${offerMoney(websiteDesignOffer.discount_amount, websiteDesignOffer.currency)}` : ""}</Typography><Typography variant="caption" color="text.secondary">{websiteDesignOffer.paid_at ? `Purchased ${formatViewerDateTime(websiteDesignOffer.paid_at)}` : websiteDesignOffer.stripe_expires_at ? `Expires ${formatViewerDateTime(websiteDesignOffer.stripe_expires_at)}` : websiteDesignOffer.saved_until ? `Saved until ${formatViewerDateTime(websiteDesignOffer.saved_until)}` : ""}</Typography></Box> : <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>No Website Design offer saved.</Typography>}
+        {websiteDesignAssignments.length ? <Stack spacing={1}>{websiteDesignAssignments.map((assignment) => <Paper key={assignment.id} variant="outlined" sx={{ p: 1.25 }}><Stack direction={{ xs: "column", sm: "row" }} spacing={1} justifyContent="space-between"><Box><Typography fontWeight={700}>{assignment.promotion?.campaign_name || assignment.promotion?.promotion_code || "Website Design"}</Typography><Typography variant="body2" color="text.secondary">{assignment.promotion?.promotion_code || "—"} · {assignment.status || "available"} · {assignment.promotion ? `${offerMoney(assignment.promotion.original_amount, assignment.promotion.currency)} → ${offerMoney(assignment.promotion.final_amount, assignment.promotion.currency)}` : ""}</Typography><Typography variant="caption" color="text.secondary">Assigned {formatViewerDateTime(assignment.assigned_at)}{assignment.claimed_at ? ` · Claimed ${formatViewerDateTime(assignment.claimed_at)}` : ""}{assignment.redeemed_at ? ` · Redeemed ${formatViewerDateTime(assignment.redeemed_at)}` : ""}{assignment.show_dashboard_popup ? " · Popup enabled" : ""}</Typography></Box></Stack></Paper>)}</Stack> : <Typography variant="body2" color="text.secondary">No targeted offers have been assigned.</Typography>}
       </Paper>
 
       <Grid container spacing={2} sx={{ mb: 2 }}>

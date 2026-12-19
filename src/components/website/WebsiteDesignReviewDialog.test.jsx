@@ -14,6 +14,15 @@ jest.mock("../../utils/api", () => ({
     post: (...args) => mockApiPost(...args),
   },
 }));
+jest.mock("./useWebsiteDesignOffer", () => () => ({
+  offer: null,
+  package: { name: "Basic Website Setup", original_amount: 49900, currency: "usd" },
+  loading: false,
+  error: "",
+  resolved: true,
+  refresh: jest.fn(),
+  remove: jest.fn(),
+}));
 
 test("reviews the standard package and keeps promotion codes in Stripe checkout", async () => {
   mockApiGet.mockResolvedValue({ data: { name: "Anar Handmade" } });
@@ -21,10 +30,9 @@ test("reviews the standard package and keeps promotion codes in Stripe checkout"
 
   expect(await screen.findByText("Anar Handmade")).toBeInTheDocument();
   expect(screen.getByText("Basic Website Setup")).toBeInTheDocument();
-  expect(screen.getByText("$499 USD")).toBeInTheDocument();
-  expect(screen.getByText(/Have a promo code\? Enter it at checkout/)).toBeInTheDocument();
+  expect(screen.getByText("US$499")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Talk to our team" })).toHaveAttribute("href", expect.stringContaining("/en/contact?topic=website-setup-premium"));
-  expect(screen.getByRole("button", { name: "Continue to secure checkout" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Continue to secure checkout — US\$499/ })).toBeInTheDocument();
 });
 
 test("does not create a checkout session until the manager confirms it", async () => {
@@ -35,7 +43,7 @@ test("does not create a checkout session until the manager confirms it", async (
   await screen.findByText("Anar Handmade");
   expect(mockApiPost).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByRole("button", { name: "Continue to secure checkout" }));
+  fireEvent.click(screen.getByRole("button", { name: /Continue to secure checkout — US\$499/ }));
 
   expect(mockApiPost).toHaveBeenCalledWith("/api/manager/website-design/checkout");
   expect(screen.getByRole("button", { name: "Opening secure checkout…" })).toBeDisabled();

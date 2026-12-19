@@ -16,13 +16,9 @@ import CloseIcon from "@mui/icons-material/Close";
 import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import WebsiteDesignReviewDialog from "../website/WebsiteDesignReviewDialog";
 import WebsiteDesignCommitments from "../website/WebsiteDesignCommitments";
-import { isWebsiteDesignOfferActive } from "../website/websiteDesignOfferState";
+import { formatWebsiteDesignMoney, isWebsiteDesignOfferActive } from "../website/websiteDesignOfferState";
 
 const REMIND_LATER_MS = 3 * 24 * 60 * 60 * 1000;
-
-const money = (amount, currency = "usd") => amount == null
-  ? "—"
-  : new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(amount / 100);
 
 function popupKey(companyId, managerId, identity) {
   return `schedulaa:website-design-popup:${companyId}:${managerId}:${identity}`;
@@ -65,6 +61,7 @@ export default function WebsiteDesignOfferPopup({
   enabled,
   onBuildItYourself,
   onOpenOffers,
+  suppress = false,
 }) {
   const [open, setOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -89,7 +86,7 @@ export default function WebsiteDesignOfferPopup({
   }, [activeOffer, assignedOffer, currentUserInfo?.website_setup_welcome_eligible_at, kind]);
 
   useEffect(() => {
-    if (!enabled || !kind || !companyId || !managerId || !identity || typeof window === "undefined") {
+    if (suppress || !enabled || !kind || !companyId || !managerId || !identity || typeof window === "undefined") {
       setOpen(false);
       return undefined;
     }
@@ -120,7 +117,7 @@ export default function WebsiteDesignOfferPopup({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [companyId, enabled, identity, kind, managerId]);
+  }, [companyId, enabled, identity, kind, managerId, suppress]);
 
   if (!kind || !companyId || !managerId || !identity) return null;
   const key = popupKey(companyId, managerId, identity);
@@ -157,12 +154,12 @@ export default function WebsiteDesignOfferPopup({
         {kind === "offer" || kind === "assigned" ? <Stack spacing={2}>
           <Typography>Let our team help you launch your website. We professionally customize an existing Schedulaa template for your business, with up to five pages.</Typography>
           <Box sx={{ p: 2, borderRadius: 2, bgcolor: "rgba(249, 115, 22, 0.08)" }}>
-            <Typography variant="body2" color="text.secondary">Applied code</Typography>
+            <Typography variant="body2" color="text.secondary">{kind === "assigned" ? "Your offer code" : "Applied code"}</Typography>
             <Typography fontWeight={800}>{visibleOffer.promotion_code}</Typography>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={{ xs: 0.5, sm: 2 }} sx={{ mt: 1 }}>
-              <Typography sx={{ textDecoration: "line-through", color: "text.secondary" }}>{money(visibleOffer.original_amount, currency)}</Typography>
-              <Typography fontWeight={800} color="success.main">Your website setup price: {money(visibleOffer.final_amount, currency)}</Typography>
-              <Typography color="text.secondary">Save {money(visibleOffer.discount_amount, currency)}</Typography>
+              <Typography sx={{ textDecoration: "line-through", color: "text.secondary" }}>{formatWebsiteDesignMoney(visibleOffer.original_amount, currency)}</Typography>
+              <Typography fontWeight={800} color="success.main">Your website setup price: {formatWebsiteDesignMoney(visibleOffer.final_amount, currency)}</Typography>
+              <Typography color="text.secondary">Save {formatWebsiteDesignMoney(visibleOffer.discount_amount, currency)}</Typography>
             </Stack>
             {hasRealExpiry(visibleOffer) ? <Typography variant="caption" color="text.secondary">Offer expires {new Date(visibleOffer.stripe_expires_at || visibleOffer.expires_at).toLocaleString()} · {expiryLabel(visibleOffer.stripe_expires_at || visibleOffer.expires_at)}</Typography> : null}
           </Box>
@@ -179,7 +176,7 @@ export default function WebsiteDesignOfferPopup({
             <Box sx={{ flex: 1, p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}>
               <Typography fontWeight={800}>Let us build it for you</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Professional template-based setup with up to five website pages.</Typography>
-              <Typography fontWeight={800} sx={{ mt: 1 }}>{websitePackage?.original_amount != null ? money(websitePackage.original_amount, websitePackage.currency) : "US$499"}</Typography>
+              {websitePackage?.original_amount != null ? <Typography fontWeight={800} sx={{ mt: 1 }}>{formatWebsiteDesignMoney(websitePackage.original_amount, websitePackage.currency)}</Typography> : null}
               <Button sx={{ mt: 1 }} variant="contained" onClick={openReview}>Explore setup services</Button>
             </Box>
           </Stack>

@@ -75,7 +75,7 @@ test("shows a saved active offer and hands off to review without starting paymen
   act(() => jest.advanceTimersByTime(800));
   expect(screen.getByText("Your special offer is waiting!")).toBeInTheDocument();
   expect(screen.getByText("SAVE200")).toBeInTheDocument();
-  expect(screen.getByText(/Your website setup price: \$299\.00/)).toBeInTheDocument();
+  expect(screen.getByText(/Your website setup price: US\$299/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Claim my offer" }));
   expect(screen.getByTestId("website-design-review")).toBeInTheDocument();
 });

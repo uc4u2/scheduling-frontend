@@ -26,12 +26,9 @@ import InlineSiteEditor from "./InlineSiteEditor";
 import ManagementFrame from "../../../components/ui/ManagementFrame";
 import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesignReviewDialog";
 import useWebsiteDesignOffer from "../../../components/website/useWebsiteDesignOffer";
-import { isWebsiteDesignOfferActive } from "../../../components/website/websiteDesignOfferState";
-import { WEBSITE_SETUP_SERVICES } from "../../../landing/data/pricingCatalog";
+import { formatWebsiteDesignMoney, isWebsiteDesignOfferActive } from "../../../components/website/websiteDesignOfferState";
 
 const TAB_KEYS = ["manager", "privacy", "analytics", "editor", "templates", "builder", "seo"];
-const basicWebsiteSetup = WEBSITE_SETUP_SERVICES.items.find(({ key }) => key === "basic");
-
 function initialWebsiteTab(defaultTab = "") {
   try {
     const params = new URLSearchParams(window.location.search || "");
@@ -49,7 +46,7 @@ export default function WebsiteSuite({ initialTab = "" }) {
   const [open, setOpen] = useState(requestedTab >= 0);
   const [full, setFull] = useState(true);
   const [websiteDesignReviewOpen, setWebsiteDesignReviewOpen] = useState(false);
-  const { offer: websiteDesignOffer } = useWebsiteDesignOffer();
+  const { offer: websiteDesignOffer, package: websiteDesignPackage, resolved: websiteDesignOfferResolved } = useWebsiteDesignOffer();
   const activeWebsiteDesignOffer = isWebsiteDesignOfferActive(websiteDesignOffer) ? websiteDesignOffer : null;
   const [websiteDesignOfferVisible, setWebsiteDesignOfferVisible] = useState(() => {
     try { return window.sessionStorage.getItem("website_design_offer_dismissed") !== "1"; } catch { return true; }
@@ -158,13 +155,13 @@ export default function WebsiteSuite({ initialTab = "" }) {
           Support session active. Changes will apply to the tenant’s website.
         </Alert>
       )}
-      {websiteDesignOfferVisible && (
+      {websiteDesignOfferVisible && websiteDesignOfferResolved && (
         <Paper variant="outlined" sx={{ mb: 2, p: { xs: 2, sm: 2.25 }, borderRadius: 2, bgcolor: "rgba(255, 128, 56, 0.06)", borderColor: "rgba(255, 128, 56, 0.24)" }}>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ sm: "center" }} justifyContent="space-between">
             <Box>
               <Typography variant="subtitle1" fontWeight={800}>Need help building your website?</Typography>
               <Typography variant="body2" color="text.secondary">Let our team design and launch a professional website for your business.</Typography>
-              <Typography variant="caption" sx={{ display: "block", mt: 0.5, fontWeight: 700 }}>{activeWebsiteDesignOffer ? `${activeWebsiteDesignOffer.promotion_code}: ${new Intl.NumberFormat(undefined, { style: "currency", currency: (activeWebsiteDesignOffer.currency || "usd").toUpperCase() }).format((activeWebsiteDesignOffer.final_amount || 0) / 100)} after ${new Intl.NumberFormat(undefined, { style: "currency", currency: (activeWebsiteDesignOffer.currency || "usd").toUpperCase() }).format((activeWebsiteDesignOffer.discount_amount || 0) / 100)} savings` : `From ${basicWebsiteSetup.price} · One-time setup`}</Typography>
+              <Typography variant="caption" sx={{ display: "block", mt: 0.5, fontWeight: 700 }}>{activeWebsiteDesignOffer ? `${activeWebsiteDesignOffer.promotion_code}: ${formatWebsiteDesignMoney(activeWebsiteDesignOffer.final_amount, activeWebsiteDesignOffer.currency)} after ${formatWebsiteDesignMoney(activeWebsiteDesignOffer.discount_amount, activeWebsiteDesignOffer.currency)} savings` : websiteDesignPackage?.original_amount != null ? `From ${formatWebsiteDesignMoney(websiteDesignPackage.original_amount, websiteDesignPackage.currency)} · One-time setup` : null}</Typography>
             </Box>
             <Stack direction="row" spacing={0.5} alignItems="center">
               <Button variant="contained" size="small" onClick={() => setWebsiteDesignReviewOpen(true)}>Explore website design services</Button>

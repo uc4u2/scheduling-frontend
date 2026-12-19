@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../../utils/api";
 import useCompanyId from "../../hooks/useCompanyId";
 import {
@@ -14,6 +14,21 @@ export {
 };
 
 const OFFER_CHANGED_EVENT = "schedulaa:website-design-offer-changed";
+// The dashboard shell, Offers page, and review dialog can mount together.
+// Coalesce their tenant-scoped reads so a transition cannot create a burst of
+// identical authenticated requests (or let an older response win a newer one).
+const inFlightOfferReads = new Map();
+
+function readOffer(companyId) {
+  const key = String(companyId);
+  if (!inFlightOfferReads.has(key)) {
+    const request = api.get("/api/manager/website-design/offer")
+      .then((response) => response.data)
+      .finally(() => inFlightOfferReads.delete(key));
+    inFlightOfferReads.set(key, request);
+  }
+  return inFlightOfferReads.get(key);
+}
 
 function announceOfferChange() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(OFFER_CHANGED_EVENT));
@@ -22,30 +37,43 @@ function announceOfferChange() {
 export default function useWebsiteDesignOffer({ enabled = true } = {}) {
   const companyId = useCompanyId();
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(Boolean(enabled));
+  const [loading, setLoading] = useState(Boolean(enabled && companyId));
   const [error, setError] = useState("");
+  const [resolved, setResolved] = useState(false);
+  const requestVersion = useRef(0);
 
   const refresh = useCallback(async () => {
-    if (!enabled) return null;
+    if (!enabled || !companyId) return null;
+    const version = ++requestVersion.current;
     setLoading(true);
+    setError("");
     try {
-      const response = await api.get("/api/manager/website-design/offer");
-      setData(response.data);
-      setError("");
-      return response.data;
+      const payload = await readOffer(companyId);
+      if (requestVersion.current === version) {
+        setData(payload);
+        setResolved(true);
+      }
+      return payload;
     } catch (requestError) {
-      setError(websiteDesignPromotionErrorMessage(requestError?.response?.data?.error, "Unable to load your Website Design offer."));
+      if (requestVersion.current === version) {
+        setData(null);
+        setResolved(false);
+        setError(websiteDesignPromotionErrorMessage(requestError?.response?.data?.error, "Unable to load your Website Design offer."));
+      }
       return null;
     } finally {
-      setLoading(false);
+      if (requestVersion.current === version) setLoading(false);
     }
-  }, [enabled]);
+  }, [companyId, enabled]);
 
   useEffect(() => {
     // Never render a prior active company's price while the authenticated
     // company context is changing and the next tenant-scoped read is pending.
+    requestVersion.current += 1;
     setData(null);
-    if (!enabled) {
+    setError("");
+    setResolved(false);
+    if (!enabled || !companyId) {
       setLoading(false);
       return undefined;
     }
@@ -55,12 +83,14 @@ export default function useWebsiteDesignOffer({ enabled = true } = {}) {
     return () => window.removeEventListener(OFFER_CHANGED_EVENT, refresh);
   }, [companyId, enabled, refresh]);
 
-  const save = useCallback(async ({ promotionCode, designInterest } = {}) => {
+  const save = useCallback(async ({ promotionCode, designInterest, confirmReplace = false } = {}) => {
     const response = await api.post("/api/manager/website-design/offer", {
       ...(promotionCode !== undefined ? { promotion_code: promotionCode } : {}),
       ...(designInterest ? { design_interest: true } : {}),
+      ...(confirmReplace ? { confirm_replace: true } : {}),
     });
     setData(response.data);
+    setResolved(true);
     announceOfferChange();
     return response.data;
   }, []);
@@ -68,6 +98,7 @@ export default function useWebsiteDesignOffer({ enabled = true } = {}) {
   const remove = useCallback(async () => {
     const response = await api.delete("/api/manager/website-design/offer");
     setData(response.data);
+    setResolved(true);
     announceOfferChange();
     return response.data;
   }, []);
@@ -77,6 +108,7 @@ export default function useWebsiteDesignOffer({ enabled = true } = {}) {
       confirm_replace: confirmReplace,
     });
     setData(response.data);
+    setResolved(true);
     announceOfferChange();
     return response.data;
   }, []);
@@ -88,6 +120,7 @@ export default function useWebsiteDesignOffer({ enabled = true } = {}) {
     package: data?.package || null,
     loading,
     error,
+    resolved,
     refresh,
     save,
     remove,

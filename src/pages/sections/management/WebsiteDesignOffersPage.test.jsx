@@ -25,6 +25,9 @@ jest.mock("../../../components/website/useWebsiteDesignOffer", () => () => ({
   package: { name: "Basic Website Setup", original_amount: 49900, currency: "usd" },
   loading: false,
   error: "",
+  resolved: true,
+  assignedOffers: [],
+  refresh: jest.fn(),
   save: (...args) => mockSave(...args),
   remove: (...args) => mockRemove(...args),
 }));
@@ -38,7 +41,7 @@ beforeEach(() => {
 });
 
 test("uses the saved offer values, dynamic commitments, and compact promo controls", async () => {
-  render(<WebsiteDesignOffersPage />);
+  render(<WebsiteDesignOffersPage initialWebsiteDesignDetail />);
 
   expect(await screen.findByText("SAVE200 applied")).toBeInTheDocument();
   expect(screen.getByText("US$499")).toBeInTheDocument();
@@ -49,7 +52,7 @@ test("uses the saved offer values, dynamic commitments, and compact promo contro
   expect(screen.getByText("Domain connection assistance")).toBeInTheDocument();
   expect(screen.getByText("1 revision round")).toBeInTheDocument();
   expect(screen.getByText(/7-business-day delivery target/)).toBeInTheDocument();
-  expect(screen.queryByLabelText("Promo code")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Promo code")).not.toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: "Change" }));
   expect(screen.getByLabelText("Promo code")).toBeInTheDocument();
@@ -59,7 +62,7 @@ test("uses the saved offer values, dynamic commitments, and compact promo contro
 });
 
 test("moves the purchase action before the collapsed package information without a template preview panel", async () => {
-  render(<WebsiteDesignOffersPage />);
+  render(<WebsiteDesignOffersPage initialWebsiteDesignDetail />);
   await screen.findByText("SAVE200 applied");
   const button = screen.getByRole("button", { name: /Get my website set up/ });
   const accordion = screen.getByRole("button", { name: "What’s included in your website setup" });

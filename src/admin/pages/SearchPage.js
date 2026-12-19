@@ -107,6 +107,13 @@ export default function SearchPage() {
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return value;
     return formatDateTimeInTz(value, viewerTimezone) || value;
   };
+  const offerSummaryLabel = (tenant) => {
+    const summary = tenant.offer_assignment_summary || {};
+    if (summary.redeemed) return summary.redeemed === 1 ? "Redeemed" : `${summary.redeemed} redeemed`;
+    if (summary.claimed) return summary.claimed === 1 ? "Claimed" : `${summary.claimed} claimed`;
+    if (summary.available) return summary.available === 1 ? "1 available" : `${summary.available} available`;
+    return "No offers";
+  };
 
   useEffect(() => {
     if (!createOpen || !tenantForm.company_slug.trim()) {
@@ -437,6 +444,7 @@ export default function SearchPage() {
                 <TableCell align="right">Managers</TableCell>
                 <TableCell align="right">Bookings (30d)</TableCell>
                 <TableCell>Last booking</TableCell>
+                <TableCell>Offers</TableCell>
                 <TableCell />
               </TableRow>
             </TableHead>
@@ -458,6 +466,7 @@ export default function SearchPage() {
                   <TableCell align="right">{tenant.manager_count ?? 0}</TableCell>
                   <TableCell align="right">{tenant.bookings_last_30 ?? 0}</TableCell>
                   <TableCell>{formatViewerDateTime(tenant.last_booking_at)}</TableCell>
+                  <TableCell><Button size="small" onClick={() => navigate(`/admin/tenants/${tenant.id}#offers`)}>{offerSummaryLabel(tenant)}</Button></TableCell>
                   <TableCell>
                     <Button variant="outlined" size="small" onClick={() => navigate(`/admin/tenants/${tenant.id}`)}>
                       Open
