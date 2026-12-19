@@ -1,17 +1,19 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import WebsiteDesignTierCard from "./WebsiteDesignTierCard";
 
 const mockClaim = jest.fn();
+const mockRemove = jest.fn();
+let mockOffer = null;
 let mockAssignedOffers = [{ id: 4, status: "available", promotion: { service_key: "website_design_growth", original_amount: 150000, final_amount: 70000, discount_amount: 80000, currency: "usd" } }];
 let mockFailure = false;
 const mockRefresh = jest.fn();
 jest.mock("../../utils/api", () => ({ __esModule: true, default: { post: jest.fn() } }));
 jest.mock("./useWebsiteDesignOffer", () => () => ({
-  offer: null,
+  offer: mockOffer,
   assignedOffers: mockAssignedOffers,
   package: { available: true, original_amount: 150000, currency: "usd" },
-  resolved: !mockFailure, loading: false, error: mockFailure ? "Unavailable" : "", refresh: mockRefresh, claimAssignedOffer: mockClaim,
+  resolved: !mockFailure, loading: false, error: mockFailure ? "Unavailable" : "", refresh: mockRefresh, remove: mockRemove, claimAssignedOffer: mockClaim,
 }));
 jest.mock("./WebsiteDesignReviewDialog", () => () => null);
 
@@ -80,4 +82,18 @@ test("shows a public Growth promotion without treating it as claimed", () => {
   expect(screen.getByText(/Apply the code below to use this offer/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /Review without promotion — US\$1,500/ })).toBeInTheDocument();
   expect(screen.queryByText("GROWTH applied")).not.toBeInTheDocument();
+});
+
+test("allows changing or removing the saved promotion for this tier", async () => {
+  mockAssignedOffers = [];
+  mockOffer = { status: "active", promotion_code: "GROWTH", original_amount: 150000, discount_amount: 80000, final_amount: 70000, currency: "usd" };
+  mockRemove.mockResolvedValue({});
+  render(<WebsiteDesignTierCard service={{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 150000, currency: "usd", includes: [] }} />);
+  fireEvent.click(screen.getByRole("button", { name: "View details" }));
+  expect(screen.queryByLabelText("Have a promo code?")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Change" }));
+  expect(screen.getByLabelText("Have a promo code?")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(mockRemove).toHaveBeenCalled());
+  mockOffer = null;
 });

@@ -69,6 +69,8 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
   const requestVersion = useRef(0);
   const contextKey = `${companyId || ""}:${serviceKey}:${enabled}`;
   const [dataContext, setDataContext] = useState("");
+  const [notificationData, setNotificationData] = useState(null);
+  const [notificationContext, setNotificationContext] = useState("");
 
   const refresh = useCallback(async (options = {}) => {
     if (!enabled || !companyId) return null;
@@ -76,8 +78,13 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
     const version = ++requestVersion.current;
     setLoading(true);
     setError("");
+    setNotificationData(null);
     try {
       const [payload, services] = await Promise.all([readOffer(companyId, serviceKey), readCatalogue(companyId)]);
+      if (requestVersion.current === version) {
+        setNotificationData({ assignments: payload.assigned_offers || [], savedOffers: payload.saved_offers || (payload.offer ? [payload.offer] : []) });
+        setNotificationContext(contextKey);
+      }
       const service = services.find((item) => item.service_key === serviceKey);
       if (!service?.available || service.original_amount == null) {
         clearWebsiteDesignCatalogueCache(companyId);
@@ -108,6 +115,7 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
     // company context is changing and the next tenant-scoped read is pending.
     requestVersion.current += 1;
     setData(null);
+    setNotificationData(null);
     setError("");
     setResolved(false);
     if (!enabled || !companyId) {
@@ -156,6 +164,8 @@ export default function useWebsiteDesignOffer({ enabled = true, serviceKey = "we
     data: currentData,
     offer: currentData?.offer || null,
     assignedOffers: currentData?.assigned_offers || [],
+    notificationAssignments: notificationContext === contextKey ? notificationData?.assignments || [] : [],
+    savedOffers: notificationContext === contextKey ? notificationData?.savedOffers || [] : [],
     package: currentData?.package || null,
     loading: loading || Boolean(enabled && companyId && dataContext !== contextKey),
     error,

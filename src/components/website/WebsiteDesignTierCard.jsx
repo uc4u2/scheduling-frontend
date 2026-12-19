@@ -9,14 +9,16 @@ import WebsiteDesignPromoEntry from "./WebsiteDesignPromoEntry";
 import { formatWebsiteDesignMoney, isWebsiteDesignOfferActive } from "./websiteDesignOfferState";
 
 export default function WebsiteDesignTierCard({ service, requestedCode, requested = false, onOtherService, publicPromotions = [] }) {
-  const { offer, assignedOffers, package: verifiedPackage, loading, error, resolved, refresh, claimAssignedOffer } = useWebsiteDesignOffer({ serviceKey: service.service_key });
+  const { offer, assignedOffers, package: verifiedPackage, loading, error, resolved, refresh, remove, claimAssignedOffer } = useWebsiteDesignOffer({ serviceKey: service.service_key });
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [replaceTarget, setReplaceTarget] = useState(null);
   const [message, setMessage] = useState("");
+  const [removing, setRemoving] = useState(false);
   const [selectedPublicCode, setSelectedPublicCode] = useState("");
+  const [changingCode, setChangingCode] = useState(false);
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { if (requested || requestedCode) setDetailsOpen(true); }, [requested, requestedCode]);
+  useEffect(() => { if (requested || requestedCode) setDetailsOpen(true); if (requestedCode) setChangingCode(true); }, [requested, requestedCode]);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60000); return () => window.clearInterval(timer); }, []);
   const active = isWebsiteDesignOfferActive(offer, now) ? offer : null;
   const seen = new Set();
@@ -56,6 +58,13 @@ export default function WebsiteDesignTierCard({ service, requestedCode, requeste
       else setMessage("This offer could not be claimed. Please try again.");
     }
   };
+  const removeOffer = async () => {
+    setRemoving(true);
+    setMessage("");
+    try { await remove(); }
+    catch { setMessage("This promotion could not be removed. Please try again."); }
+    finally { setRemoving(false); }
+  };
   return <>
     <Card variant="outlined" sx={{ borderRadius: 2.5, height: "100%" }}><CardContent><Stack spacing={1.25} alignItems="flex-start">
       <Typography variant="h6" fontWeight={800}>{service.name}</Typography>
@@ -68,9 +77,9 @@ export default function WebsiteDesignTierCard({ service, requestedCode, requeste
     </Stack></CardContent></Card>
     <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} fullWidth maxWidth="sm"><DialogTitle>{service.name}</DialogTitle><DialogContent dividers><Stack spacing={2}>
       {message ? <Alert severity="error">{message}</Alert> : null}
-      {!ready ? <Typography>{purchased ? "This service has been purchased." : "Pricing or offer details are unavailable. Please try again."}</Typography> : <><Typography variant="h5" fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>{display ? <Typography color="text.secondary">Regular {formatWebsiteDesignMoney(display.original_amount, currency)} · Save {formatWebsiteDesignMoney(display.discount_amount, currency)}</Typography> : null}{active ? <Typography>{active.promotion_code} applied</Typography> : assignment ? <Typography>No payment required to claim.</Typography> : publicOffer ? <Typography>Apply the code below to use this offer. No payment is required to apply it.</Typography> : null}<Box component="ul">{(service.includes || []).map((item) => <li key={item}>{item}</li>)}</Box><WebsiteDesignCommitments commitments={display?.campaign_commitments || {}} /><Typography variant="body2" color="text.secondary">One-time setup. Subscription and domain registration costs are separate. Additional custom requirements may be quoted separately.</Typography></>}
-      {ready ? <WebsiteDesignPromoEntry key={requestedCode || selectedPublicCode || publicOffer?.promotion_code || service.service_key} initialCode={requestedCode || selectedPublicCode || publicOffer?.promotion_code || ""} expectedServiceKey={service.service_key} onOtherService={(key, code) => { setDetailsOpen(false); onOtherService?.(key, code); }} /> : null}
-      {ready && publicOffers.length > (publicOffer ? 1 : 0) ? <Stack spacing={1}><Typography fontWeight={700}>Other available offers</Typography>{publicOffers.filter((item) => item.id !== publicOffer?.id).map((item) => <Box key={item.id}><Typography>{item.campaign_name} · {formatWebsiteDesignMoney(item.final_amount, item.currency)}</Typography><Button onClick={() => setSelectedPublicCode(item.promotion_code)}>Use this code</Button></Box>)}</Stack> : null}
+      {!ready ? <Typography>{purchased ? "This service has been purchased." : "Pricing or offer details are unavailable. Please try again."}</Typography> : <><Typography variant="h5" fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>{display ? <Typography color="text.secondary">Regular {formatWebsiteDesignMoney(display.original_amount, currency)} · Save {formatWebsiteDesignMoney(display.discount_amount, currency)}</Typography> : null}{active ? <Stack direction="row" spacing={1} alignItems="center"><Typography>{active.promotion_code} applied</Typography><Button size="small" onClick={() => setChangingCode(true)}>Change</Button><Button size="small" onClick={removeOffer} disabled={removing}>Remove</Button></Stack> : assignment ? <Typography>No payment required to claim.</Typography> : publicOffer ? <Typography>Apply the code below to use this offer. No payment is required to apply it.</Typography> : null}<Box component="ul">{(service.includes || []).map((item) => <li key={item}>{item}</li>)}</Box><WebsiteDesignCommitments commitments={display?.campaign_commitments || {}} /><Typography variant="body2" color="text.secondary">One-time setup. Subscription and domain registration costs are separate. Additional custom requirements may be quoted separately.</Typography></>}
+      {ready && (!active || changingCode) ? <WebsiteDesignPromoEntry key={requestedCode || selectedPublicCode || publicOffer?.promotion_code || service.service_key} initialCode={requestedCode || selectedPublicCode || publicOffer?.promotion_code || ""} expectedServiceKey={service.service_key} onApplied={() => setChangingCode(false)} onOtherService={(key, code) => { setDetailsOpen(false); onOtherService?.(key, code); }} /> : null}
+      {ready && publicOffers.length > (publicOffer ? 1 : 0) ? <Stack spacing={1}><Typography fontWeight={700}>Other available offers</Typography>{publicOffers.filter((item) => item.id !== publicOffer?.id).map((item) => <Box key={item.id}><Typography>{item.campaign_name} · {formatWebsiteDesignMoney(item.final_amount, item.currency)}</Typography><Button onClick={() => { setSelectedPublicCode(item.promotion_code); setChangingCode(true); }}>Use this code</Button></Box>)}</Stack> : null}
       {ready && otherAssignments.length ? <Stack spacing={1}><Typography fontWeight={700}>Other available offers</Typography>{otherAssignments.map((item) => <Box key={item.id} sx={{ p: 1.5, border: 1, borderColor: "divider", borderRadius: 2 }}><Typography fontWeight={700}>{item.promotion.campaign_name || "Website setup offer"}</Typography><Typography variant="body2">{formatWebsiteDesignMoney(item.promotion.final_amount, item.promotion.currency)}</Typography><Button onClick={() => claim(item)}>Claim this offer</Button></Box>)}</Stack> : null}
     </Stack></DialogContent><DialogActions><Button onClick={() => setDetailsOpen(false)}>Close</Button>{ready ? <Button variant="contained" onClick={() => assignment && !active ? claim(assignment) : setReviewOpen(true)}>{assignment && !active ? "Claim offer" : publicOffer ? `Review without promotion — ${formatWebsiteDesignMoney(verifiedPackage.original_amount, verifiedPackage.currency)}` : "Review setup"}</Button> : null}</DialogActions></Dialog>
     <Dialog open={Boolean(replaceTarget)} onClose={() => setReplaceTarget(null)}><DialogTitle>Replace your saved offer?</DialogTitle><DialogActions><Button onClick={() => setReplaceTarget(null)}>Cancel</Button><Button onClick={() => claim(replaceTarget, true)}>Replace offer</Button></DialogActions></Dialog>

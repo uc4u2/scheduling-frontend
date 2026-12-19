@@ -30,3 +30,16 @@ test("counts distinct available assignments across tiers and excludes expired or
   expect(countAvailableWebsiteDesignAssignments(rows, null)).toBe(2);
   expect(countAvailableWebsiteDesignAssignments(rows, { status: "active", promotion_identity: "a" })).toBe(1);
 });
+
+test("excludes saved and purchased promotions independently across tiers", () => {
+  const rows = [
+    { status: "available", promotion: { id: 1, service_key: "website_design_basic", promotion_identity: "basic" } },
+    { status: "available", promotion: { id: 2, service_key: "website_design_growth", promotion_identity: "growth" } },
+    { status: "available", promotion: { id: 3, service_key: "website_design_premium", promotion_identity: "premium" } },
+  ];
+  const saved = [
+    { service_key: "website_design_growth", status: "active", promotion_identity: "growth" },
+    { service_key: "website_design_premium", status: "purchased", paid_at: "2026-12-01T00:00:00Z" },
+  ];
+  expect(countAvailableWebsiteDesignAssignments(rows, saved)).toBe(1);
+});

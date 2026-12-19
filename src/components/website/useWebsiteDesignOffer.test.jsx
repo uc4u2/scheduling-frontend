@@ -10,20 +10,20 @@ beforeEach(() => { clearWebsiteDesignCatalogueCache(); api.get.mockReset(); });
 
 test("reads each service independently for the active company", async () => {
   api.get.mockImplementation((url, options) => url.endsWith("/services") ? Promise.resolve({ data: { services } }) : Promise.resolve({ data: { offer: { service_key: options.params.service_key } } }));
-  const basic = renderHook(() => useWebsiteDesignOffer());
-  const growth = renderHook(() => useWebsiteDesignOffer({ serviceKey: "website_design_growth" }));
-  await waitFor(() => expect(basic.result.current.offer?.service_key).toBe("website_design_basic"));
-  await waitFor(() => expect(growth.result.current.offer?.service_key).toBe("website_design_growth"));
+  const { result: basicResult } = renderHook(() => useWebsiteDesignOffer());
+  const { result: growthResult } = renderHook(() => useWebsiteDesignOffer({ serviceKey: "website_design_growth" }));
+  await waitFor(() => expect(basicResult.current.offer?.service_key).toBe("website_design_basic"));
+  await waitFor(() => expect(growthResult.current.offer?.service_key).toBe("website_design_growth"));
   expect(api.get).toHaveBeenCalledTimes(3);
 });
 
 test("reuses the short-lived catalogue when a review mounts after the offer page", async () => {
   api.get.mockImplementation((url, options) => url.endsWith("/services") ? Promise.resolve({ data: { services } }) : Promise.resolve({ data: { offer: { service_key: options.params.service_key } } }));
-  const first = renderHook(() => useWebsiteDesignOffer());
-  await waitFor(() => expect(first.result.current.resolved).toBe(true));
-  first.unmount();
-  const second = renderHook(() => useWebsiteDesignOffer());
-  await waitFor(() => expect(second.result.current.resolved).toBe(true));
+  const { result: firstResult, unmount } = renderHook(() => useWebsiteDesignOffer());
+  await waitFor(() => expect(firstResult.current.resolved).toBe(true));
+  unmount();
+  const { result: secondResult } = renderHook(() => useWebsiteDesignOffer());
+  await waitFor(() => expect(secondResult.current.resolved).toBe(true));
   expect(api.get.mock.calls.filter(([url]) => url.endsWith("/services"))).toHaveLength(1);
 });
 
@@ -49,4 +49,15 @@ test("does not expose a purchase price when the configured service is unavailabl
   await waitFor(() => expect(result.current.error).toBeTruthy());
   expect(result.current.resolved).toBe(false);
   expect(result.current.package).toBeNull();
+});
+
+test("keeps tenant-scoped notification summaries when Basic pricing is unavailable", async () => {
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/services")
+    ? { services: [{ service_key: "website_design_basic", available: false }] }
+    : { assigned_offers: [{ id: 9 }], saved_offers: [{ service_key: "website_design_growth", status: "active" }] } }));
+  const { result } = renderHook(() => useWebsiteDesignOffer());
+  await waitFor(() => expect(result.current.error).toBeTruthy());
+  expect(result.current.package).toBeNull();
+  expect(result.current.notificationAssignments).toEqual([{ id: 9 }]);
+  expect(result.current.savedOffers).toEqual([{ service_key: "website_design_growth", status: "active" }]);
 });

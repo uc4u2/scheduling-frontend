@@ -8,6 +8,7 @@ export function isWebsiteDesignOfferActive(offer, now = Date.now()) {
 
 export function countAvailableWebsiteDesignAssignments(assignments, savedOffer, now = Date.now()) {
   const seen = new Set();
+  const savedOffers = Array.isArray(savedOffer) ? savedOffer : [savedOffer];
   return (assignments || []).filter((assignment) => {
     const promotion = assignment?.promotion;
     if (assignment.status !== "available" || !promotion) return false;
@@ -16,7 +17,8 @@ export function countAvailableWebsiteDesignAssignments(assignments, savedOffer, 
     if (promotion.max_redemptions != null && (promotion.stripe_times_redeemed || 0) >= promotion.max_redemptions) return false;
     const identity = promotion.promotion_identity || promotion.id;
     if (!identity || seen.has(identity)) return false;
-    if (isWebsiteDesignOfferActive(savedOffer, now) && savedOffer.promotion_identity && savedOffer.promotion_identity === promotion.promotion_identity) return false;
+    if (savedOffers.some((saved) => saved && (saved.paid_at || saved.status === "redeemed" || saved.status === "purchased") && saved.service_key && saved.service_key === promotion.service_key)) return false;
+    if (savedOffers.some((saved) => isWebsiteDesignOfferActive(saved, now) && saved.promotion_identity && saved.promotion_identity === promotion.promotion_identity && (!saved.service_key || !promotion.service_key || saved.service_key === promotion.service_key))) return false;
     seen.add(identity);
     return true;
   }).length;

@@ -2990,11 +2990,13 @@ const NewManagementDashboard = ({
   const {
     offer: navigationWebsiteDesignOffer,
     assignedOffers: navigationWebsiteDesignAssignments = [],
+    notificationAssignments: navigationNotificationAssignments = [],
+    savedOffers: navigationSavedOffers = [],
     package: navigationWebsiteDesignPackage,
   } = useWebsiteDesignOffer({ enabled: isManager });
   // The badge is a notification count, not a count of every purchase option.
   // A claimed/saved offer stays available on Offers without remaining pending.
-  const availableWebsiteDesignAssignmentCount = countAvailableWebsiteDesignAssignments(navigationWebsiteDesignAssignments, navigationWebsiteDesignOffer);
+  const availableWebsiteDesignAssignmentCount = countAvailableWebsiteDesignAssignments(navigationNotificationAssignments, navigationSavedOffers);
   const websiteDesignOfferBadgeCount = availableWebsiteDesignAssignmentCount;
   const canManageOnboarding = Boolean(currentUserInfo?.can_manage_onboarding);
   const canManageOnboardingLimited = Boolean(currentUserInfo?.can_manage_onboarding_limited);
