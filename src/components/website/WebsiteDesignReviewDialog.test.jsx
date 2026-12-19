@@ -45,6 +45,9 @@ test("does not create a checkout session until the manager confirms it", async (
 
   fireEvent.click(screen.getByRole("button", { name: /Continue to secure checkout — US\$499/ }));
 
-  expect(mockApiPost).toHaveBeenCalledWith("/api/manager/website-design/checkout");
+  expect(mockApiPost).toHaveBeenCalledWith("/api/manager/website-design/checkout", {
+    service_key: "website_design_basic",
+    expected_quote: { amount: 49900, currency: "usd", promotion_identity: null },
+  });
   expect(screen.getByRole("button", { name: "Opening secure checkout…" })).toBeDisabled();
 });
