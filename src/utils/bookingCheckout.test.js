@@ -2,6 +2,7 @@ import {
   bookingCalendarDateKey,
   bookingsForCalendarDate,
   calendarDateKey,
+  formatBookingCalendarTime,
   resolveBookingCalendarTimezone,
 } from "./bookingCheckout";
 
@@ -57,4 +58,19 @@ describe("booking checkout calendar dates", () => {
       bookingsForCalendarDate(rows, dateKey, "America/Toronto").map((row) => row.id)
     ).toEqual([1, 3]);
   });
+});
+
+test("manager calendar distinguishes the repeated provider wall hour and following day", () => {
+  const repeated = {
+    start_iso_local: "2027-11-07T01:30:00-04:00",
+    end_iso_local: "2027-11-07T01:30:00-05:00",
+  };
+  expect(formatBookingCalendarTime(repeated, "en-US", "America/Toronto"))
+    .toBe("1:30 AM (UTC-04:00) – 1:30 AM (UTC-05:00)");
+  // Viewer-local conversion still uses the viewer's requested zone.
+  expect(formatBookingCalendarTime(repeated, "en-US", "Europe/London"))
+    .toBe("5:30 AM – 6:30 AM");
+  expect(formatBookingCalendarTime({
+    start_iso_local: "2027-01-31T23:30:00Z", end_iso_local: "2027-02-01T00:30:00Z",
+  }, "en-US", "Europe/London")).toBe("11:30 PM – 2027-02-01 12:30 AM");
 });

@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { slotOccurrenceLabel } from "./bookingSlots";
 
 const normalizeCalendarZone = (timeZone) => timeZone || "local";
 
@@ -50,13 +51,20 @@ export const formatBookingCalendarTime = (booking, locale, timeZone = "local") =
     (booking?.local_date && booking?.local_end_time
       ? `${booking.local_date}T${booking.local_end_time}`
       : "");
-  const formatTime = (value) => {
+  const formatTime = (value, startDay) => {
     const date = parseCalendarDateTime(value, timeZone);
     if (!date.isValid) return "";
-    return date.setLocale(locale || undefined).toLocaleString(DateTime.TIME_SIMPLE);
+    let label = date.setLocale(locale || undefined).toLocaleString(DateTime.TIME_SIMPLE);
+    if (typeof value === "string" && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) {
+      label += slotOccurrenceLabel(date.toUTC().toISO(), timeZone);
+    }
+    if (startDay && date.toISODate() !== startDay) {
+      label = `${date.toISODate()} ${label}`;
+    }
+    return label;
   };
   const startLabel = formatTime(start);
-  const endLabel = formatTime(end);
+  const endLabel = formatTime(end, bookingCalendarDateKey(booking, timeZone));
   return [startLabel, endLabel].filter(Boolean).join(" – ") || "Time unavailable";
 };
 

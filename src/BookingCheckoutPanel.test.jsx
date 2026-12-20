@@ -271,8 +271,23 @@ describe("BookingCheckoutPanel", () => {
     expect(screen.getByText("Casey Client • Riley Artist")).toBeInTheDocument();
     expect(screen.getByText("completed")).toBeInTheDocument();
     expect(screen.getByText("cancelled")).toBeInTheDocument();
-    expect(screen.getAllByText("paid").length).toBeGreaterThan(0);
-    expect(screen.getByText("unpaid")).toBeInTheDocument();
+    const completed = screen.getByRole("button", { name: /Ada Client • Riley Artist/ });
+    const cancelled = screen.getByRole("button", { name: /Casey Client • Riley Artist/ });
+    expect(within(completed).getByText("paid")).toBeInTheDocument();
+    expect(within(cancelled).getByText("unpaid")).toBeInTheDocument();
+
+    // All Employees uses the viewer's local day. The Toronto 00:30 booking
+    // on October 14 belongs to October 13 in Vancouver.
+    const night = new Date("2026-10-14T00:30:00-04:00");
+    const nightCard = screen.queryByRole("button", { name: /Night Client • Riley Artist/ });
+    if (night.getDate() === 13) {
+      expect(nightCard).toBeInTheDocument();
+      expect(within(nightCard).getByText("unpaid")).toBeInTheDocument();
+      expect(screen.getByText("4 bookings")).toBeInTheDocument();
+    } else {
+      expect(nightCard).not.toBeInTheDocument();
+      expect(screen.getByText("3 bookings")).toBeInTheDocument();
+    }
   });
 
   it("defaults a manager to their own employee record without overriding manual selection", async () => {
