@@ -12,6 +12,10 @@ import { requestTransactionalNavigation } from "../../utils/transactionalFrameBr
 import { Box, Paper, Stack, Typography, List, ListItem, ListItemText, Divider, Button, Alert, AlertTitle } from "@mui/material";
 import { formatCurrency } from "../../utils/formatters";
 
+const isExplicitZeroPrice = (value) =>
+  (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) &&
+  Number(value) === 0;
+
 export function useCheckoutContinuation(props) {
   const {
     physicalProductItems,
@@ -751,7 +755,7 @@ const bookServiceLines = async (
         client_email: client?.email || guest.email,
         ...(paymentIntentId ? { payment_intent_id: paymentIntentId } : {}),
         ...(setupIntentId ? { setup_intent_id: setupIntentId } : {}),
-        ...(finalTotal <= 0 ? { allow_unpaid: true } : {}),
+        ...(packageOnlyTotal ? { allow_unpaid: true } : {}),
         send_email: true,
         ...websiteAnalyticsBookingFields(),
         items: serviceItems.map((it) => ({
@@ -1002,7 +1006,11 @@ const bookWithoutPayment = async (e) => {
       setErr("Package purchases require online payment.");
       return;
     }
-    if (finalTotal <= 0 && !packageOnlyTotal) {
+    const freeServiceCart = finalTotal === 0 && effectivePaymentMode === "off" &&
+      serviceItems.length > 0 && productItems.length === 0 && serviceItems.every((item) =>
+        isExplicitZeroPrice(item.price) && getAddons(item).every((addon) => isExplicitZeroPrice(addon.base_price))
+      );
+    if (finalTotal <= 0 && !packageOnlyTotal && !freeServiceCart) {
       setErr("Cart total must be greater than zero.");
       return;
     }

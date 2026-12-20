@@ -108,6 +108,59 @@ describe("CheckoutFormCore", () => {
     mockGetOrCreateCheckoutRequestKey.mockReturnValue("11111111-1111-4111-8111-111111111111");
   });
 
+  test.each([false, true])("books a configured free service through offline checkout (batch=%s)", async (batch) => {
+    const slot = { ...mockLoadCart()[0], price: 0, date: "2027-01-30",
+      start_utc: "2027-01-30T18:00:00Z", end_utc: "2027-01-30T19:00:00Z",
+      start_time: "10:00", end_time: "11:00", timezone: "America/Vancouver", availability_id: 42,
+      addons: [{ id: 88, name: "Free extra", base_price: 0 }], addon_ids: [88] };
+    mockLoadCart.mockReturnValue(batch ? [slot, { ...slot, id: "second-slot", availability_id: 43,
+      start_time: "11:00", end_time: "12:00", start_utc: slot.end_utc,
+      end_utc: "2027-01-30T20:00:00Z" }] : [slot]);
+    mockApiPost.mockResolvedValue({ data: { success: true, appointment_id: 1, appointment_ids: [1, 2] } });
+    render(<CheckoutFormCore companySlug="fixture" paymentsEnabled={false}
+      tipEnabled={false} displayCurrency="CAD" policy={{ mode: "off" }} />);
+    fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: "Fixture Client" } });
+    fireEvent.change(screen.getByLabelText(/your email/i), { target: { value: "fixture@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: batch ? "Book appointments" : "Book appointment" }));
+    const path = `/public/fixture/${batch ? "book-batch" : "book"}`;
+    await waitFor(() => expect(mockApiPost).toHaveBeenCalledWith(path, expect.any(Object), expect.any(Object)));
+    const payload = mockApiPost.mock.calls.find(([url]) => url === path)[1];
+    const lines = batch ? payload.items : [payload];
+    expect(lines).toHaveLength(batch ? 2 : 1);
+    expect(lines[0]).toEqual(expect.objectContaining({ start_utc: slot.start_utc,
+      availability_id: 42, addon_ids: [88] }));
+    if (batch) expect(lines[1]).toEqual(expect.objectContaining({ start_utc: slot.end_utc, availability_id: 43 }));
+    expect(payload).not.toHaveProperty("allow_unpaid");
+    expect(payload).not.toHaveProperty("payment_intent_id");
+    expect(payload).not.toHaveProperty("setup_intent_id");
+    expect(mockStartHostedCheckout).not.toHaveBeenCalled();
+  });
+
+  test.each(["pay", "deposit", "capture"])("a free service does not switch %s policy into offline booking", async (mode) => {
+    mockLoadCart.mockReturnValue([{ ...mockLoadCart()[0], price: 0 }]);
+    render(<CheckoutFormCore companySlug="fixture" paymentsEnabled={mode !== "capture"}
+      cardOnFileEnabled={mode === "capture"} tipEnabled={false} displayCurrency="CAD" policy={{ mode }} />);
+    fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: "Fixture Client" } });
+    fireEvent.change(screen.getByLabelText(/your email/i), { target: { value: "fixture@example.test" } });
+    expect(screen.queryByRole("button", { name: "Book appointment" })).not.toBeInTheDocument();
+    if (mode === "capture") fireEvent.click(screen.getByRole("checkbox", { name: /I agree that/i }));
+    fireEvent.click(screen.getByRole("button", { name: { pay: "Pay & Book", deposit: "Pay Deposit & Book", capture: "Save Card & Book" }[mode] }));
+    expect(await screen.findByText(/No payment is due/)).toBeInTheDocument();
+    expect(mockStartHostedCheckout).not.toHaveBeenCalled();
+    expect(mockApiPost.mock.calls.some(([url]) => /\/book(?:-batch)?$/.test(url))).toBe(false);
+  });
+
+  test.each([null, -1])("an invalid price (%s) does not enter the free service path", async (price) => {
+    mockLoadCart.mockReturnValue([{ ...mockLoadCart()[0], price }]);
+    render(<CheckoutFormCore companySlug="fixture" paymentsEnabled={false}
+      tipEnabled={false} displayCurrency="CAD" policy={{ mode: "off" }} />);
+    fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: "Fixture Client" } });
+    fireEvent.change(screen.getByLabelText(/your email/i), { target: { value: "fixture@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Book appointment" }));
+    expect(await screen.findByText("Cart total must be greater than zero.")).toBeInTheDocument();
+    expect(mockApiPost.mock.calls.some(([url]) => /\/book(?:-batch)?$/.test(url))).toBe(false);
+  });
+
   test("removing the final service while checkout is loading clears the flow and releases the hold", async () => {
     const onRequestAddService = jest.fn();
 
