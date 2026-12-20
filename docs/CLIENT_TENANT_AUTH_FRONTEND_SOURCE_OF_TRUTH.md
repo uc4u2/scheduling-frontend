@@ -169,6 +169,15 @@ authentication. Direct React preserves the tenant `site`; the Next public shell
 restores either the trusted platform slug prefix or the custom-domain root. A
 generic login-to-My-Bookings transition must not override this continuation.
 
+Public package service redemption (Phase 1A.5) uses the same tenant
+verification before submitting. Checkout preserves a saved package selection and
+its canonical slot through login, expired credential recovery and package-list
+refresh. Package availability is scoped to the verified client and tenant slug;
+an unavailable selection requires an explicit eligible-package choice or normal
+payment opt-out. Non-package guest booking has the existing continuation.
+The server remains authoritative for ownership, eligibility, available credit
+and payment amount, including races after the displayed package list loads.
+
 The browser event and iframe message are presentation signals only. They never
 grant API authorization; backend JWT and tenant-membership checks remain
 authoritative.

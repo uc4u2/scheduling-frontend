@@ -91,7 +91,8 @@ selected-provider/viewer-time rules continue to apply.
   date of the Toronto midnight fixture. The provider-calendar implementation
   and existing provider-zone regression are retained.
 
-Phase 1A.5 release verification requires authenticated public package
-redemption UX and backward compatibility, insufficient-credit competing paid
-Checkout reconciliation, and legacy manager manual redemption authorization
-and tenant isolation.
+Phase 1A.5 verified package login recovery preserves the selected canonical
+slot and tenant context. The original Vancouver provider and manager calendar
+regressions passed under Vancouver TZ. Release remains blocked by the verified
+legacy manager package authorization defect; see the backend Checkout and
+Package source of truth and the consolidated Phase 1A.5 report.
