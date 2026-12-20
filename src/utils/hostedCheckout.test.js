@@ -128,6 +128,49 @@ describe("buildHostedCheckoutPayload", () => {
     expect(payload.card_on_file_consent.accepted_at).toBeUndefined();
   });
 
+  test("sends package credit and paid add-on alongside the selected DST occurrence", () => {
+    const payload = buildHostedCheckoutPayload({
+      cartItems: [
+        {
+          type: "service",
+          service_id: 7,
+          artist_id: 16,
+          date: "2027-11-07",
+          start_time: "01:30",
+          start_utc: "2027-11-07T09:30:00Z",
+          end_utc: "2027-11-07T10:30:00Z",
+          availability_id: 987,
+          timezone: "America/Vancouver",
+          client_package_id: 32,
+          addon_ids: [18],
+          price: 100,
+        },
+      ],
+      policyMode: "pay",
+      currency: "cad",
+      clientName: "Jamie Buyer",
+      clientEmail: "jamie@example.com",
+    });
+
+    expect(payload.items).toEqual([
+      {
+        type: "service",
+        service_id: 7,
+        artist_id: 16,
+        date: "2027-11-07",
+        start_time: "01:30",
+        start_utc: "2027-11-07T09:30:00Z",
+        end_utc: "2027-11-07T10:30:00Z",
+        availability_id: 987,
+        timezone: "America/Vancouver",
+        client_package_id: 32,
+        addon_ids: [18],
+        line_price: 0,
+        tip_amount: 0,
+      },
+    ]);
+  });
+
   test("preserves canonical slot timestamps for service lines", () => {
     const payload = buildHostedCheckoutPayload({
       cartItems: [
