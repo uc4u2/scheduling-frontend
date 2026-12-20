@@ -610,14 +610,12 @@ describe("CheckoutFormCore", () => {
         slot={{ ...first, start_utc: "2027-11-07T06:15:00Z",
           end_utc: "2027-11-07T06:45:00Z", availability_id: 2 }} />
     );
-    await waitFor(() => {
-      const saved = mockSaveCart.mock.calls.at(-1)?.[0];
-      expect(saved).toHaveLength(2);
-      expect(saved.map((line) => line.start_utc)).toEqual([
-        first.start_utc, "2027-11-07T06:15:00Z",
-      ]);
-      expect(new Set(saved.map((line) => line.id)).size).toBe(2);
-    });
+    await waitFor(() => expect(mockSaveCart.mock.calls.at(-1)?.[0]).toHaveLength(2));
+    const saved = mockSaveCart.mock.calls.at(-1)[0];
+    expect(saved.map((line) => line.start_utc)).toEqual([
+      first.start_utc, "2027-11-07T06:15:00Z",
+    ]);
+    expect(new Set(saved.map((line) => line.id)).size).toBe(2);
   });
 
   test("service hosted checkout preserves the selected availability row in cart payload", async () => {

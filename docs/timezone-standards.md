@@ -47,3 +47,26 @@
 ### Why this is safe
 - Broadens selection without changing the time handling contract.
 - Keeps IANA strings end-to-end; no moment-style offsets or custom abbreviations.
+
+## Public appointment slot identity (Phase 1A.2)
+
+The provider-owned local date/time and offset-bearing `start_utc` together
+identify a selected customer appointment. The server resolves provider ->
+company -> UTC and validates the selection against its availability. Preserve
+`date`, `start_time`, `start_utc`, `end_utc`, `timezone` and
+`availability_id` through both public booking entry paths and the cart.
+
+- Provider-specific selection keys use UTC when supplied, with an
+  availability-ID and local-field fallback for historical responses.
+- All-provider grouping retains its UTC key. When a provider's local time has
+  two possible offsets, the option shows the offset of the supplied instant.
+- Service cart identity includes the provider and canonical instant, so the two
+  occurrences of a repeated wall time can coexist. Older cart lines use their
+  availability ID and local fields when no UTC value is available.
+- Availability cart-conflict requests and direct/hosted Checkout payloads
+  preserve the same fields. The server validates identity and decides whether
+  a legacy wall time can be safely resolved.
+
+The historical provider-calendar timezone preference and management
+selected-provider/viewer-time rules continue to apply. Review/confirmation
+display and appointment-duration changes are separately scoped.

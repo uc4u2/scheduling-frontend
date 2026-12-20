@@ -112,6 +112,8 @@ describe("EmployeeAvailabilityCalendar", () => {
       );
       const options = await screen.findAllByRole("button", { name: /^01:15/ });
       expect(options).toHaveLength(2);
+      expect(options[0]).toHaveTextContent("UTC-04:00");
+      expect(options[1]).toHaveTextContent("UTC-05:00");
       fireEvent.click(options[1]);
       fireEvent.click(screen.getByRole("button", { name: "Continue" }));
       expect(onSlotSelect).toHaveBeenCalledWith(expect.objectContaining({

@@ -1,3 +1,9 @@
+import {
+  buildServiceDetailsBookingParams,
+  mergeAvailabilityResponse,
+  aggregateAvailabilityByUTC,
+} from "./ServiceDetails";
+
 jest.mock("../../utils/api", () => ({
   __esModule: true,
   api: {},
@@ -20,12 +26,6 @@ jest.mock("../../utils/tenant", () => ({
 jest.mock("../../utils/timezone", () => ({
   getUserTimezone: () => "America/Toronto",
 }));
-
-import {
-  buildServiceDetailsBookingParams,
-  mergeAvailabilityResponse,
-  aggregateAvailabilityByUTC,
-} from "./ServiceDetails";
 
 describe("ServiceDetails availability helpers", () => {
   test("keeps available group slots when seats are still left", () => {
@@ -53,6 +53,24 @@ describe("ServiceDetails availability helpers", () => {
     expect(merged).toHaveLength(1);
     expect(merged[0].type).toBe("available");
     expect(merged[0].seats_left).toBe(6);
+  });
+
+  test("keeps both repeated provider wall times as distinct UTC choices", () => {
+    const artist = { id: 16, timezone: "America/Toronto" };
+    const slots = ["2027-11-07T05:15:00Z", "2027-11-07T06:15:00Z"].map(
+      (start_utc, index) => ({
+        date: "2027-11-07", start_time: "01:15", end_time: "01:45",
+        start_utc, end_utc: index ? "2027-11-07T06:45:00Z" : "2027-11-07T05:45:00Z",
+        availability_id: index + 1, timezone: artist.timezone, type: "available",
+      })
+    );
+    const aggregated = aggregateAvailabilityByUTC("2027-11-07", [{ emp: artist, slots }], 12);
+    expect(aggregated).toHaveLength(2);
+    const selected = buildServiceDetailsBookingParams({ slot: aggregated[1], artist, serviceId: 12 });
+    expect(selected.get("start_time")).toBe("01:15");
+    expect(selected.get("start_utc")).toBe(slots[1].start_utc);
+    expect(selected.get("end_utc")).toBe(slots[1].end_utc);
+    expect(selected.get("availability_id")).toBe("2");
   });
 
   test("preserves canonical provider availability fields through aggregation and booking handoff", () => {

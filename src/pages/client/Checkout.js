@@ -515,7 +515,7 @@ export function CheckoutFormCore({
     }
 
     const newItem = {
-      id: `${service.id}-${slot.date}-${slot.start_time}`,
+      id: `${service.id}-${artist?.id}-${slot.start_utc || [slot.date, slot.start_time, slot.availability_id].join("-")}`,
       type: CartTypes.SERVICE,
       service_id: service.id,
       service_name: service.name,
@@ -541,7 +541,17 @@ export function CheckoutFormCore({
       hold_started_at: new Date().toISOString(),
     };
 
-    const merged = [...saved.filter((i) => i.id !== newItem.id), newItem];
+    const merged = [...saved.filter((item) => {
+      if ((item.type || CartTypes.SERVICE) !== CartTypes.SERVICE ||
+          String(item.service_id) !== String(newItem.service_id) ||
+          String(item.artist_id) !== String(newItem.artist_id)) return true;
+      if (item.start_utc && newItem.start_utc) {
+        return Date.parse(item.start_utc) !== Date.parse(newItem.start_utc);
+      }
+      if (item.availability_id != null && newItem.availability_id != null &&
+          String(item.availability_id) !== String(newItem.availability_id)) return true;
+      return item.date !== newItem.date || item.start_time !== newItem.start_time;
+    }), newItem];
     saveCart(merged);
     setCart(merged);
   }, [service, artist, slot]);
@@ -1234,6 +1244,8 @@ export function CheckoutFormCore({
       artist_id: item.artist_id,
       date: item.date,
       start_time: item.start_time,
+      start_utc: item.start_utc,
+      availability_id: item.availability_id,
       addon_ids: item.addon_ids,
       tip_amount: item.tip_amount,
       package_template_id: item.package_template_id,

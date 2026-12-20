@@ -45,6 +45,7 @@ import {
   slotIsFullGroup,
   buildClientBookingKey,
   clientBookedSlot,
+  slotOccurrenceLabel,
 } from "../../utils/bookingSlots";
 
 /* ───────────────── helpers ───────────────── */
@@ -64,6 +65,10 @@ function buildCartPayload({ date, artistId = null }) {
         service_id: it.service_id,
         date: it.date,
         start_time: it.start_time,
+        start_utc: it.start_utc,
+        end_utc: it.end_utc,
+        availability_id: it.availability_id,
+        timezone: it.timezone,
         // normalize to addon_ids array; backend also accepts it.addons with {id}, but we keep compact
         addon_ids:
           Array.isArray(it.addon_ids) && it.addon_ids.length
@@ -542,11 +547,12 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
     (slot) => {
       if (!slot?.start_utc) return "";
       try {
+        const zone = slotTimezone(slot);
         return new Date(slot.start_utc).toLocaleTimeString([], {
           hour: "numeric",
           minute: "2-digit",
-          timeZone: slotTimezone(slot),
-        });
+          timeZone: zone,
+        }) + slotOccurrenceLabel(slot.start_utc, zone);
       } catch {
         return "";
       }
@@ -1070,7 +1076,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                       {p.full_name}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" noWrap>
-                      {p.start_time_local} • {service?.name}
+                      {p.start_time_local}{slotOccurrenceLabel(p.start_utc, p.timezone)} • {service?.name}
                     </Typography>
                     {p.mode === "group" && Number.isFinite(p.seats_left) && (
                       <Typography variant="caption" color="text.secondary" noWrap>
@@ -1090,7 +1096,8 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                       p.service_id || serviceId,
                       p.id,
                       p.date || selectedDate,
-                      p.start_time
+                      p.start_time,
+                      p.start_utc
                     )
                   }
                   onClick={() => handleArtistSelect(p)}
@@ -1151,7 +1158,8 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                   p.service_id || serviceId,
                   p.id,
                   p.date || selectedDate,
-                  p.start_time
+                  p.start_time,
+                  p.start_utc
                 )
               )
             : false;

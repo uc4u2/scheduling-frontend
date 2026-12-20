@@ -30,6 +30,8 @@ import {
   slotIsFullGroup,
   buildClientBookingKey,
   clientBookedSlot,
+  slotSelectionKey,
+  slotOccurrenceLabel,
 } from "../../utils/bookingSlots";
 
 /* ───────────────── helpers ────────────────── */
@@ -74,6 +76,10 @@ const buildCartPayload = ({ date, artistId = null }) => {
         service_id: it.service_id,
         date: it.date,
         start_time: it.start_time,
+        start_utc: it.start_utc,
+        end_utc: it.end_utc,
+        availability_id: it.availability_id,
+        timezone: it.timezone,
         addon_ids: Array.isArray(it.addon_ids) && it.addon_ids.length
           ? it.addon_ids
           : Array.isArray(it.addons)
@@ -121,7 +127,7 @@ export default function EmployeeAvailabilityCalendar({
   const cacheRef = useRef(new Map());
   const inflightRef = useRef(new Map());
   const monthCacheRef = useRef(new Map());
-  const [selectedTime, setSelectedTime] = useState(""); // "HH:MM"
+  const [selectedTime, setSelectedTime] = useState(""); // canonical slot identity
   const [saving, setSaving] = useState(false);
   const [priceInfo, setPriceInfo] = useState(null); // optional: fetched price
   const [timeSheetOpen, setTimeSheetOpen] = useState(false);
@@ -209,7 +215,7 @@ export default function EmployeeAvailabilityCalendar({
     if (cached && cached.expiresAt > now) {
       setSlots(cached.data || []);
       setSelectedTime((prev) =>
-        (cached.data || []).some((s) => s.start_time === prev) ? prev : ""
+        (cached.data || []).some((s) => slotSelectionKey(s) === prev) ? prev : ""
       );
       setLoading(false);
       setHasLoadedOnce(true);
@@ -222,7 +228,7 @@ export default function EmployeeAvailabilityCalendar({
         .then((data) => {
           setSlots(data || []);
           setSelectedTime((prev) =>
-            (data || []).some((s) => s.start_time === prev) ? prev : ""
+            (data || []).some((s) => slotSelectionKey(s) === prev) ? prev : ""
           );
         })
         .catch(() => {
@@ -291,7 +297,7 @@ export default function EmployeeAvailabilityCalendar({
         }
         setSlots(data);
         setSelectedTime((prev) =>
-          data.some((s) => s.start_time === prev) ? prev : ""
+          data.some((s) => slotSelectionKey(s) === prev) ? prev : ""
         );
         setAvailableMap((prev) => ({
           ...prev,
@@ -325,7 +331,7 @@ export default function EmployeeAvailabilityCalendar({
         list.forEach((b) => {
           if (!b?.service_id || !b?.recruiter_id || !b?.date || !b?.start_time) return;
           next.add(
-            buildClientBookingKey(b.service_id, b.recruiter_id, b.date, b.start_time)
+            buildClientBookingKey(b.service_id, b.recruiter_id, b.date, b.start_time, b.start_utc)
           );
         });
         setClientBookedSet(next);
@@ -349,7 +355,7 @@ export default function EmployeeAvailabilityCalendar({
     }
 
     if (autoSelectFirstTime && !selectedTime) {
-      setSelectedTime(slots[0].start_time);
+      setSelectedTime(slotSelectionKey(slots[0]));
     }
 
     if (isMobile) {
@@ -521,10 +527,11 @@ export default function EmployeeAvailabilityCalendar({
       alert("Pick a date & time first.");
       return;
     }
-    const matchedSlot = slots.find((s) => s.start_time === selectedTime) || null;
+    const matchedSlot = slots.find((s) => slotSelectionKey(s) === selectedTime);
+    if (!matchedSlot) return;
     const chosen = {
-      date: selectedDate,
-      start_time: selectedTime,
+      date: matchedSlot.date || selectedDate,
+      start_time: matchedSlot.start_time,
       end_time: matchedSlot?.end_time || null,
       start_utc: matchedSlot?.start_utc || null,
       end_utc: matchedSlot?.end_utc || null,
@@ -595,7 +602,8 @@ export default function EmployeeAvailabilityCalendar({
       }}
     >
       {slots.map((s, idx) => {
-        const label = s.start_time || "";
+        const slotKey = slotSelectionKey(s);
+        const label = (s.start_time || "") + slotOccurrenceLabel(s.start_utc, s.timezone || displayTimezone);
         const seatsLeft = resolveSeatsLeft(s);
         const isFullGroup = slotIsFullGroup(s);
         const seatsLabel = slotSeatsLabel(s);
@@ -604,17 +612,18 @@ export default function EmployeeAvailabilityCalendar({
           serviceId,
           artistId,
           selectedDate,
-          s.start_time
+          s.start_time,
+          s.start_utc
         );
 
         return (
           <Button
-            key={s.start_time}
-            variant={selectedTime === s.start_time ? "contained" : "outlined"}
+            key={slotKey}
+            variant={selectedTime === slotKey ? "contained" : "outlined"}
             size="small"
             onClick={() => {
               if (isFullGroup || alreadyBooked) return;
-              setSelectedTime(s.start_time);
+              setSelectedTime(slotKey);
               if (isMobile) {
                 setTimeSheetOpen(false);
               }
@@ -626,15 +635,15 @@ export default function EmployeeAvailabilityCalendar({
               textTransform: "none",
               fontWeight: 600,
               borderRadius: 1,
-              border: `1px solid ${selectedTime === s.start_time ? accentColor : borderColor}`,
-              backgroundColor: selectedTime === s.start_time ? accentColor : "transparent",
-              color: selectedTime === s.start_time ? accentContrast : bodyColor,
+              border: `1px solid ${selectedTime === slotKey ? accentColor : borderColor}`,
+              backgroundColor: selectedTime === slotKey ? accentColor : "transparent",
+              color: selectedTime === slotKey ? accentContrast : bodyColor,
               px: 2,
               justifyContent: variant === "drawer" ? "center" : "flex-start",
-              boxShadow: selectedTime === s.start_time ? buttonShadow : "none",
+              boxShadow: selectedTime === slotKey ? buttonShadow : "none",
               transition: "all .2s ease",
               "&:hover": {
-                backgroundColor: selectedTime === s.start_time ? accentColor : softBg,
+                backgroundColor: selectedTime === slotKey ? accentColor : softBg,
                 borderColor: accentColor,
               },
               "&:focus-visible": focusRing,
