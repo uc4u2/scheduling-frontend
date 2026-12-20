@@ -126,10 +126,10 @@ describe("CheckoutFormCore", () => {
     await waitFor(() => expect(mockApiPost).toHaveBeenCalledWith(path, expect.any(Object), expect.any(Object)));
     const payload = mockApiPost.mock.calls.find(([url]) => url === path)[1];
     const lines = batch ? payload.items : [payload];
-    expect(lines).toHaveLength(batch ? 2 : 1);
-    expect(lines[0]).toEqual(expect.objectContaining({ start_utc: slot.start_utc,
-      availability_id: 42, addon_ids: [88] }));
-    if (batch) expect(lines[1]).toEqual(expect.objectContaining({ start_utc: slot.end_utc, availability_id: 43 }));
+    const expectedLines = [expect.objectContaining({ start_utc: slot.start_utc,
+      availability_id: 42, addon_ids: [88] })];
+    if (batch) expectedLines.push(expect.objectContaining({ start_utc: slot.end_utc, availability_id: 43 }));
+    expect(lines).toEqual(expectedLines);
     expect(payload).not.toHaveProperty("allow_unpaid");
     expect(payload).not.toHaveProperty("payment_intent_id");
     expect(payload).not.toHaveProperty("setup_intent_id");
