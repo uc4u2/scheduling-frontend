@@ -68,5 +68,30 @@ company -> UTC and validates the selection against its availability. Preserve
   a legacy wall time can be safely resolved.
 
 The historical provider-calendar timezone preference and management
-selected-provider/viewer-time rules continue to apply. Review/confirmation
-display and appointment-duration changes are separately scoped.
+selected-provider/viewer-time rules continue to apply.
+
+## Booking Review, Checkout and Confirmation (Phase 1A.4)
+
+- Review uses the selected canonical UTC start and offered UTC service end in
+  the explicit provider timezone. Selected add-on minutes extend the elapsed
+  service end once. A different local end date is displayed explicitly.
+  Legacy local-only selections remain provider-local and retain server slot
+  validation.
+- Checkout keeps the original provider-local fields and canonical UTC payload.
+  Review, Checkout, confirmation, client history and calendar time ranges show
+  the actual offset for a repeated local hour when the canonical instant is
+  present. Historical local-only confirmation values are already local wall
+  values and require no browser conversion.
+- Public confirmation and client history consume the API's canonical UTC fields
+  and provider-local labels. A next-day local end includes its date. These
+  displays do not alter the stored appointment or the existing price.
+- Management retains the selected-provider effective timezone and All Employees
+  viewer-local behavior. The historical Vancouver selected-day regression was
+  repaired by scoping assertions to named cards and verifying the viewer-local
+  date of the Toronto midnight fixture. The provider-calendar implementation
+  and existing provider-zone regression are retained.
+
+Phase 1A.5 release verification requires authenticated public package
+redemption UX and backward compatibility, insufficient-credit competing paid
+Checkout reconciliation, and legacy manager manual redemption authorization
+and tenant isolation.
