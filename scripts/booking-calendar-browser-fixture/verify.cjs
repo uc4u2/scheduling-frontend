@@ -49,6 +49,11 @@ function assertOverflow(record) {
 }
 async function touchScroll(page, scope) {
   await page.bringToFront();
+  // Let the real slide transition finish before measuring the touch origin.
+  await scope.evaluate(async el => {
+    const paper=el.closest('.MuiDrawer-paper');
+    await Promise.allSettled(paper.getAnimations().map(animation=>animation.finished));
+  });
   const bounds = await scope.evaluate(el => {
     const region = Array.from(el.querySelectorAll("div")).find(node =>
       getComputedStyle(node).overflowY === "auto" && node.scrollHeight > node.clientHeight + 2);
@@ -59,9 +64,9 @@ async function touchScroll(page, scope) {
   assert(bounds, "The mobile time sheet must have a genuinely scrollable region");
   const session = await page.context().newCDPSession(page);
   await session.send("Input.dispatchTouchEvent", {type:"touchStart",touchPoints:[{x:bounds.x,y:bounds.y}]});
-  for(let step=1;step<=8;step++) {
-    await session.send("Input.dispatchTouchEvent", {type:"touchMove",touchPoints:[{x:bounds.x,y:bounds.y+(bounds.endY-bounds.y)*step/8}]});
-    await page.waitForTimeout(20);
+  for(let step=1;step<=10;step++) {
+    await session.send("Input.dispatchTouchEvent", {type:"touchMove",touchPoints:[{x:bounds.x,y:bounds.y+(bounds.endY-bounds.y)*step/10}]});
+    await page.waitForTimeout(40);
   }
   await session.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('.MuiDrawer-root:not([aria-hidden="true"]) div')).some(node=>node.scrollTop>0),null,{timeout:3500});
