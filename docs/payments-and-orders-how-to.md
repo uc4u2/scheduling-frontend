@@ -20,3 +20,14 @@ Manager Portal → Services & Bookings → Payments
 1. Switch to Product Orders view if available.
 2. Open an order to see items and totals.
 3. Update status if needed.
+
+## Paid package booking awaiting confirmation
+
+If a customer received a payment receipt but the appointment is still awaiting
+confirmation, ask for the checkout reference shown on the original confirmation
+page. Check the existing booking and Payments records. A paid package checkout
+without an appointment may not yet appear in these records. Ask the customer
+to use Check booking status on the original checkout page and avoid paying again.
+If the appointment remains unresolved, open a support ticket with its checkout
+reference so the payment and package credit can be reconciled. The appointment
+refund action becomes available only for eligible existing appointment payments.

@@ -278,6 +278,10 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
   );
 
   const bookingFinalized = useMemo(() => {
+    if (stripeSession?.booking_fulfillment_status) {
+      return stripeSession.booking_fulfillment_status === "confirmed" &&
+        Boolean(stripeSession.appointments?.length);
+    }
     const apptPaid = Boolean(raw?.appointment);
 
     const orderPaid = PAID_STATUS_SET.has(
@@ -295,6 +299,10 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
       apptPaid || orderPaid || sessionPaid || stripeSessionStatus === "success"
     );
   }, [raw, productOrder, stripeSession, stripeSessionStatus]);
+
+  const paidPackageAwaitingFulfillment = ["paid_unfulfilled", "refund_observed"].includes(
+    stripeSession?.booking_fulfillment_status,
+  );
 
   const awaitingStripe = ["pending", "loading"].includes(stripeSessionStatus);
 
@@ -356,7 +364,7 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
   );
 
   useEffect(() => {
-    if (!cartClearedRef.current && bookingFinalized) {
+    if (!cartClearedRef.current && (bookingFinalized || paidPackageAwaitingFulfillment)) {
       try {
         clearCart();
       } catch (err) {
@@ -365,7 +373,7 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
         cartClearedRef.current = true;
       }
     }
-  }, [bookingFinalized]);
+  }, [bookingFinalized, paidPackageAwaitingFulfillment]);
 
   const productSummary = useMemo(() => {
     if (!productOrder && !stripeSession) return null;
@@ -870,20 +878,26 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
         const sessionStatus = String(data?.status || "").toLowerCase();
         const checkoutMode = String(data?.checkout_mode || "").toLowerCase();
         const customerStatus = String(data?.customer_status || "").toLowerCase();
+        const packageFulfillment = data?.booking_fulfillment_status;
 
         const orderPaymentStatus = String(
           data?.product_order?.payment_status || "",
         ).toLowerCase();
 
         const paidish =
-          checkoutMode === "capture"
+          packageFulfillment
+            ? packageFulfillment === "confirmed" && Boolean(data?.appointments?.length)
+            : checkoutMode === "capture"
             ? customerStatus === "confirmed"
             : Boolean(data?.paid) ||
               [paymentStatus, sessionStatus, orderPaymentStatus].some((s) =>
                 ["paid", "complete", "succeeded"].includes(s),
               );
 
-        if (paidish) {
+        if (["paid_unfulfilled", "refund_observed"].includes(packageFulfillment)) {
+          stripeRetryRef.current = 0;
+          setStripeSessionStatus("review");
+        } else if (paidish) {
           stripeRetryRef.current = 0;
 
           setStripeSessionStatus("success");
@@ -973,6 +987,7 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
   const stripeCheckoutMode = String(stripeSession?.checkout_mode || "").toLowerCase();
   const hasCaptureOnlyContext =
     !productOrder && stripeCheckoutMode === "capture";
+  const packageFulfillment = stripeSession?.booking_fulfillment_status;
   const hasProductContext = Boolean(
     productOrder ||
       (stripeSession && !hasCaptureOnlyContext) ||
@@ -993,6 +1008,61 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
         <CircularProgress />
 
         <Typography sx={{ mt: 2 }}>Loading details...</Typography>
+      </Box>
+    );
+  } else if (stripeSessionId && !stripeSession && !raw && !productOrder) {
+    content = (
+      <Box p={3} textAlign="center">
+        {stripeSessionStatus === "error" ? (
+          <>
+            <Alert severity="warning">Checkout status is unavailable. Check the original session before paying again.</Alert>
+            <Button sx={{ mt: 2 }} onClick={() => setStripeSessionFetchNonce(n => n + 1)}>Check booking status</Button>
+          </>
+        ) : (
+          <>
+            <CircularProgress />
+            <Typography sx={{ mt: 2 }}>Checking checkout status...</Typography>
+          </>
+        )}
+      </Box>
+    );
+  } else if (packageFulfillment) {
+    const confirmed = packageFulfillment === "confirmed" && Boolean(stripeSession?.appointments?.length);
+    const refundObserved = packageFulfillment === "refund_observed";
+    const paymentReceived = packageFulfillment === "paid_unfulfilled" || refundObserved;
+    const title = confirmed ? "Booking confirmed" : refundObserved
+      ? "Refund recorded — booking not confirmed" : paymentReceived
+        ? "Payment received — booking not confirmed" : "Booking payment pending";
+    content = (
+      <Box sx={{ px: { xs: 2, md: 4 }, py: { xs: 4, md: 6 }, maxWidth: 900, mx: "auto" }}>
+        <Paper sx={{ p: { xs: 3, md: 5 }, borderRadius: "var(--page-card-radius, 18px)",
+          backgroundColor: "var(--page-card-bg, rgba(255,255,255,0.95))",
+          color: "var(--page-body-color, inherit)" }} elevation={0}>
+          <Typography variant="h4" fontWeight={800} gutterBottom>{title}</Typography>
+          {(confirmed || paymentReceived) && (
+            <Typography>Amount paid {money((stripeSession?.amount_total || 0) / 100, stripeSession?.currency)}</Typography>
+          )}
+          {refundObserved && (
+            <Typography>Recorded refund {money((stripeSession?.package_refunded_cents || 0) / 100, stripeSession?.currency)}</Typography>
+          )}
+          {confirmed ? (
+            <Alert severity="success" sx={{ mt: 2 }}>Your appointment is confirmed. You can view it in My Bookings.</Alert>
+          ) : (
+            <Alert severity="info" sx={{ mt: 2 }}>
+              {paymentReceived ? "The selected appointment has not been booked. Contact the business with the reference below to resolve the payment and booking. Please do not pay again."
+                : "We are checking the payment status. Please wait for confirmation before booking again."}
+            </Alert>
+          )}
+          {stripeSession?.pending_checkout_id && (
+            <Typography sx={{ mt: 2, overflowWrap: "anywhere" }} variant="body2">Checkout reference {stripeSession.pending_checkout_id}</Typography>
+          )}
+          {productOrder && renderProductSummary()}
+          {confirmed ? (
+            <Button sx={{ mt: 2 }} variant="contained" onClick={() => go(`${basePath}/my-bookings`)}>My Bookings</Button>
+          ) : (
+            <Button sx={{ mt: 2 }} variant="outlined" disabled={awaitingStripe} onClick={() => setStripeSessionFetchNonce(n => n + 1)}>Check booking status</Button>
+          )}
+        </Paper>
       </Box>
     );
   } else if (canRenderCaptureOnly) {

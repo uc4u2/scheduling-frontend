@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import BookingConfirmation from "./BookingConfirmation";
 
@@ -74,6 +74,50 @@ describe("BookingConfirmation card-on-file return states", () => {
 
     expect(screen.getByText("Card verification incomplete")).toBeInTheDocument();
     expect(screen.queryByText("Order confirmed")).not.toBeInTheDocument();
+  });
+
+  test("a paid package checkout without an appointment shows reconciliation, and retries only the same session", async () => {
+    const paid = { id: "cs_capture_1", checkout_mode: "pay", currency: "CAD", paid: true,
+      payment_status: "paid", status: "complete", amount_total: 2000, payment_received: true,
+      pending_checkout_id: "fixture-pending-reference", appointments: [], line_items: [] };
+    mockApiGet.mockResolvedValueOnce({ data: { ...paid, booking_fulfillment_status: "paid_unfulfilled" } })
+      .mockResolvedValue({ data: { ...paid, booking_fulfillment_status: "confirmed", appointments: [{ id: 42 }] } });
+    render(<BookingConfirmation slugOverride="tenant" />);
+    expect(await screen.findByText("Payment received — booking not confirmed")).toBeInTheDocument();
+    expect(screen.getByText(/do not pay again/i)).toBeInTheDocument();
+    expect(screen.getByText(/fixture-pending-reference/)).toBeInTheDocument();
+    expect(screen.queryByText("Order confirmed")).not.toBeInTheDocument();
+    expect(screen.queryByText(/We sent a confirmation/)).not.toBeInTheDocument();
+    expect(mockClearCheckoutRequestKey).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Check booking status" }));
+    expect(await screen.findByText("Booking confirmed")).toBeInTheDocument();
+    expect(mockApiGet.mock.calls.filter(([url]) => url.includes("/checkout-session/"))).toEqual([
+      ["/public/tenant/checkout-session/cs_capture_1"], ["/public/tenant/checkout-session/cs_capture_1"],
+    ]);
+    expect(mockClearCheckoutRequestKey).toHaveBeenCalledWith({ scope: "tenant" });
+  });
+
+  test("a hosted return does not report a confirmed order before its status arrives", async () => {
+    let resolveStatus;
+    mockApiGet.mockReturnValue(new Promise(resolve => { resolveStatus = resolve; }));
+    render(<BookingConfirmation slugOverride="tenant" />);
+    expect(await screen.findByText("Checking checkout status...")).toBeInTheDocument();
+    expect(screen.queryByText("Order confirmed")).not.toBeInTheDocument();
+    resolveStatus({ data: { id: "cs_capture_1", booking_fulfillment_status: "paid_unfulfilled",
+      paid: true, payment_status: "paid", amount_total: 2000, currency: "CAD", appointments: [] } });
+    expect(await screen.findByText("Payment received — booking not confirmed")).toBeInTheDocument();
+  });
+
+  test("verified provider refund evidence never presents an unfulfilled booking as confirmed", async () => {
+    mockApiGet.mockResolvedValue({ data: { id: "cs_capture_1", checkout_mode: "pay", currency: "CAD",
+      paid: true, payment_status: "paid", status: "complete", amount_total: 2000, payment_received: true,
+      pending_checkout_id: "fixture-pending-reference", booking_fulfillment_status: "refund_observed",
+      package_refunded_cents: 2000, appointments: [], line_items: [] } });
+    render(<BookingConfirmation slugOverride="tenant" />);
+    expect(await screen.findByText("Refund recorded — booking not confirmed")).toBeInTheDocument();
+    expect(screen.queryByText("Order confirmed")).not.toBeInTheDocument();
+    expect(screen.queryByText(/We sent a confirmation/)).not.toBeInTheDocument();
+    expect(mockClearCheckoutRequestKey).not.toHaveBeenCalled();
   });
 
   test("shows the processing message while card verification is still pending", async () => {
