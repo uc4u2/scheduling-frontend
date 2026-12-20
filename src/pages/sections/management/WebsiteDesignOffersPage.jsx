@@ -6,10 +6,13 @@ import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import WebRoundedIcon from "@mui/icons-material/WebRounded";
 import CampaignRoundedIcon from "@mui/icons-material/CampaignRounded";
 import PhotoCameraRoundedIcon from "@mui/icons-material/PhotoCameraRounded";
+import TrendingUpRoundedIcon from "@mui/icons-material/TrendingUpRounded";
+import WorkspacePremiumRoundedIcon from "@mui/icons-material/WorkspacePremiumRounded";
 import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesignReviewDialog";
 import WebsiteDesignCommitments from "../../../components/website/WebsiteDesignCommitments";
 import WebsiteDesignTierCard from "../../../components/website/WebsiteDesignTierCard";
 import WebsiteDesignPromoEntry from "../../../components/website/WebsiteDesignPromoEntry";
+import { hubCardContentSx, hubCardSx, hubDescriptionSx, hubTitleSx } from "../../../components/website/websiteDesignHubStyles";
 import useWebsiteDesignOffer from "../../../components/website/useWebsiteDesignOffer";
 import useCompanyId from "../../../hooks/useCompanyId";
 import { formatWebsiteDesignMoney, isWebsiteDesignOfferActive, websiteDesignOfferWindowLabel, websiteDesignPrimaryButtonSx, websiteDesignPromotionErrorMessage } from "../../../components/website/websiteDesignOfferState";
@@ -50,7 +53,8 @@ function PriceBlock({ item, discounted, websitePackage }) {
 }
 
 function ServiceDiscoveryCard({ title, description, badge, action, href, price, originalPrice, savings, icon }) {
-  return <Card variant="outlined" sx={{ height: "100%", borderRadius: 2.5, display: "flex", flexDirection: "column" }}><CardContent sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1.25, flexGrow: 1 }}>{icon}<Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" width="100%"><Typography variant="h6" fontWeight={850}>{title}</Typography>{badge ? <Chip size="small" label={badge} sx={{ color: "#9a3412", bgcolor: "#ffedd5", border: "1px solid #fdba74", fontWeight: 800 }} /> : null}</Stack><Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>{description}</Typography>{originalPrice ? <Typography variant="body2" color="text.secondary" sx={{ textDecoration: "line-through" }}>{originalPrice}</Typography> : null}{price ? <Typography fontWeight={850}>{price}</Typography> : null}{savings ? <Typography variant="body2" color="success.dark">Save {savings}</Typography> : null}<Box sx={{ flexGrow: 1 }} /><Button component={href ? "a" : "button"} href={href} variant="outlined" onClick={href ? undefined : action?.onClick}>{action?.label || "View options"}</Button></CardContent></Card>;
+  const fallbackIcon = title.startsWith("Growth") ? <TrendingUpRoundedIcon color="primary" aria-hidden="true" /> : <WorkspacePremiumRoundedIcon color="primary" aria-hidden="true" />;
+  return <Card variant="outlined" sx={hubCardSx}><CardContent sx={hubCardContentSx}>{icon || fallbackIcon}<Typography variant="h6" fontWeight={850} sx={hubTitleSx}>{title}</Typography><Typography variant="body2" color="text.secondary" sx={hubDescriptionSx}>{description}</Typography><Box sx={{ minHeight: { xs: 0, md: 24 } }}>{badge ? <Chip size="small" label={badge} sx={{ color: "#9a3412", bgcolor: "#ffedd5", border: "1px solid #fdba74", fontWeight: 800 }} /> : null}</Box>{originalPrice ? <Typography variant="body2" color="text.secondary" sx={{ textDecoration: "line-through" }}>{originalPrice}</Typography> : null}{price ? <Box><Typography variant="caption" color="text.secondary">One-time setup</Typography><Typography fontWeight={850}>{price}</Typography></Box> : null}{savings ? <Typography variant="body2" color="success.dark">Save {savings}</Typography> : null}<Box sx={{ flexGrow: 1 }} /><Button component={href ? "a" : "button"} href={href} variant="outlined" onClick={href ? undefined : action?.onClick}>{action?.label || "View options"}</Button></CardContent></Card>;
 }
 
 function OffersHub({ primaryOffer, primaryAssignment, websitePackage, onOpenWebsiteDesign, requestedOffer, onOtherService, onProductApplied, purchased, basicResolved, basicLoading, retryBasic, catalogue, catalogueReady, retryCatalogue, basicPendingCount, services }) {

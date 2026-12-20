@@ -18,6 +18,16 @@ jest.mock("./useWebsiteDesignOffer", () => () => ({
 }));
 jest.mock("./WebsiteDesignReviewDialog", () => () => null);
 
+test.each([
+  ["website_design_growth", "Growth Website Setup", "TrendingUpRoundedIcon"],
+  ["website_design_premium", "Premium Website Setup", "WorkspacePremiumRoundedIcon"],
+])("places the %s icon before its title", (serviceKey, name, iconId) => {
+  render(<WebsiteDesignTierCard service={{ service_key: serviceKey, name, available: true, original_amount: 150000, currency: "usd" }} />);
+  const icon = screen.getByTestId(iconId);
+  const title = screen.getByText(name);
+  expect(icon.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 test("shows and explicitly claims the assigned Growth offer without checkout", async () => {
   mockClaim.mockResolvedValue({});
   render(<WebsiteDesignTierCard service={{ service_key: "website_design_growth", name: "Growth Website Setup", available: true, original_amount: 150000, currency: "usd", includes: [] }} />);

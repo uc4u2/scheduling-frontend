@@ -9,6 +9,7 @@ import WebsiteDesignCommitments from "./WebsiteDesignCommitments";
 import WebsiteDesignPromoEntry from "./WebsiteDesignPromoEntry";
 import { formatWebsiteDesignMoney, isWebsiteDesignOfferActive, websiteDesignPrimaryButtonSx, websiteDesignServiceBenefits } from "./websiteDesignOfferState";
 import useCompanyId from "../../hooks/useCompanyId";
+import { hubCardContentSx, hubCardSx, hubDescriptionSx, hubTitleSx } from "./websiteDesignHubStyles";
 
 export default function WebsiteDesignTierCard({ service, requestedCode, requested = false, onOtherService, publicPromotions = [], catalogueReady = true, retryCatalogue }) {
   const companyId = useCompanyId();
@@ -83,15 +84,16 @@ export default function WebsiteDesignTierCard({ service, requestedCode, requeste
     finally { setRemoving(false); }
   };
   return <>
-    <Card variant="outlined" sx={{ borderRadius: 2.5, height: "100%" }}><CardContent><Stack spacing={1.25} alignItems="flex-start">
-      <Typography variant="h6" fontWeight={800}>{service.name}</Typography>
+    <Card variant="outlined" sx={hubCardSx}><CardContent sx={hubCardContentSx}>
       {service.service_key === "website_design_growth" ? <TrendingUpRoundedIcon color="primary" aria-hidden="true" /> : <WorkspacePremiumRoundedIcon color="primary" aria-hidden="true" />}
-      <Typography variant="body2" color="text.secondary">{service.service_key === "website_design_growth" ? "A branded website with more room for your services and products." : "A personalized website with additional pages and content support."}</Typography>
-      <Stack direction="row" spacing={1} flexWrap="wrap">{service.service_key === "website_design_growth" ? <Chip size="small" label="Recommended" /> : null}{!purchased && availableAssignments.length ? <Chip size="small" label={`${availableAssignments.length} offer${availableAssignments.length === 1 ? "" : "s"}`} sx={{ color: "#9a3412", bgcolor: "#ffedd5", border: "1px solid #fdba74" }} /> : null}</Stack>
+      <Typography variant="h6" fontWeight={800} sx={hubTitleSx}>{service.name}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={hubDescriptionSx}>{service.service_key === "website_design_growth" ? "A branded website with more room for your services and products." : "A personalized website with additional pages and content support."}</Typography>
+      <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ minHeight: { xs: 0, md: 24 } }}>{service.service_key === "website_design_growth" ? <Chip size="small" label="Recommended" sx={{ color: "#334155", bgcolor: "#f1f5f9", border: "1px solid #cbd5e1" }} /> : null}{!purchased && availableAssignments.length ? <Chip size="small" label={`${availableAssignments.length} offer${availableAssignments.length === 1 ? "" : "s"}`} sx={{ color: "#9a3412", bgcolor: "#ffedd5", border: "1px solid #fdba74" }} /> : null}</Stack>
       {minutesRemaining != null && Number.isFinite(minutesRemaining) ? <Typography variant="caption" color="text.secondary">Offer ends in {Math.floor(minutesRemaining / 1440)}d {Math.floor((minutesRemaining % 1440) / 60)}h {minutesRemaining % 60}m</Typography> : null}
-      {loading ? <Typography>Loading offer…</Typography> : error || !resolved || pricingMismatch || !catalogueReady ? <Button onClick={retryCatalogue || refresh}>Retry</Button> : !verifiedPackage?.available ? <Typography color="text.secondary">Pricing unavailable</Typography> : purchased ? <Typography>Purchased</Typography> : <Box>{display?.discount_amount > 0 ? <Typography variant="body2" color="text.secondary" sx={{ textDecoration: "line-through" }}>{formatWebsiteDesignMoney(display.original_amount, currency)}</Typography> : null}<Typography fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>{display?.discount_amount > 0 ? <Typography variant="body2" color="success.dark">Save {formatWebsiteDesignMoney(display.discount_amount, currency)}</Typography> : null}</Box>}
+      {loading ? <Typography>Loading offer…</Typography> : error || !resolved || pricingMismatch || !catalogueReady ? <Button onClick={retryCatalogue || refresh}>Retry</Button> : !verifiedPackage?.available ? <Typography color="text.secondary">Pricing unavailable</Typography> : purchased ? <Typography>Purchased</Typography> : <Box><Typography variant="caption" color="text.secondary">One-time setup</Typography>{display?.discount_amount > 0 ? <Typography variant="body2" color="text.secondary" sx={{ textDecoration: "line-through" }}>{formatWebsiteDesignMoney(display.original_amount, currency)}</Typography> : null}<Typography fontWeight={800}>{service.starting_price ? "From " : ""}{formatWebsiteDesignMoney(price, currency)}</Typography>{display?.discount_amount > 0 ? <Typography variant="body2" color="success.dark">Save {formatWebsiteDesignMoney(display.discount_amount, currency)}</Typography> : null}</Box>}
+      <Box sx={{ flexGrow: 1 }} />
       <Button variant="outlined" onClick={() => setDetailsOpen(true)}>View details</Button>
-    </Stack></CardContent></Card>
+    </CardContent></Card>
     <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} fullWidth maxWidth="sm"><DialogTitle>{service.name}</DialogTitle><DialogContent dividers><Stack spacing={2}>
       {message ? <Alert severity="error">{message}</Alert> : null}
       {ready && display?.campaign_name ? <Typography fontWeight={700}>{display.campaign_name}</Typography> : null}

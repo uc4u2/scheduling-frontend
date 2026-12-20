@@ -11,6 +11,8 @@ This document describes the React application presentation of the backend-owned 
 
 ## Manager Offers
 
+- The catalogue uses consistent icon-first, theme-aware cards with bottom-aligned actions. Website setup prices are labeled as one-time; promotional amounts and availability remain backend-authoritative.
+
 - Manager Offers is a compact service-discovery hub. Basic, Growth and Premium each open their Website Design detail and existing authenticated purchase workflow when their authoritative Stripe price is configured. Marketing Credits and Field Photos retain their existing workflows. The hub does not invent prices, discounts or placeholder campaigns.
 - `WebsiteDesignOffersPage` and `WebsiteDesignReviewDialog` read their tenant-scoped offer through `useWebsiteDesignOffer`; neither calculates a different discount or makes direct Stripe calls. The hook waits for the active company, coalesces concurrent reads for that company, rejects stale responses, and exposes an explicit unresolved state. Until it has resolved, customer-facing surfaces show loading or Retry rather than an actionable fallback price.
 - A popup opens the matching Website Design detail experience directly. An available targeted assignment appears on its matching tier card; the main Offers badge counts outstanding unclaimed assignments, not already claimed saved offers.
