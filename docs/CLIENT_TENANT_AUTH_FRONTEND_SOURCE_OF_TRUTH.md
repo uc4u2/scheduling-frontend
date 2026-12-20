@@ -190,6 +190,12 @@ the tenant origin. A handoff code must never be stored in local or session
 storage on the tenant origin. Explicit logout revokes the client session at
 the backend before local credentials are cleared. `schedulaa:client-session:<slug>`
 remains a header hint, not authentication and not a reason to redirect.
+The analytics association request and PKCE handoff request are separate
+messages and have no relative ordering requirement. Phase 1A.5B corrected the
+bootstrap regression test to identify the unique PKCE message by its type,
+verify the origin, source, tenant, challenge and one-time redemption, and
+confirm `/me` membership before credentials or signed-in state are published.
+The runtime session implementation already satisfied these checks.
 
 ### Auth entry points
 

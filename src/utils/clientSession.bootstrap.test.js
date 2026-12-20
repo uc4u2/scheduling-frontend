@@ -52,10 +52,22 @@ describe("PKCE client bootstrap document", () => {
     };
     const dispose = bridge.installClientSessionBridge(api);
     await flush();
-    const request = parent.postMessage.mock.calls[0][0];
-    expect(request.type).toBe(bridge.CLIENT_SESSION_HANDOFF_REQUEST_TYPE);
+    // Analytics association and PKCE bootstrap are independent bridge messages.
+    expect(parent.postMessage).toHaveBeenCalledWith({
+      type: "schedulaa:analytics-association-request", tenantSlug: "beauty-salon",
+    }, "https://www.lumiereprivatesalon.com");
+    const requests = parent.postMessage.mock.calls.filter(([message]) =>
+      message.type === bridge.CLIENT_SESSION_HANDOFF_REQUEST_TYPE);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toEqual([{
+      type: bridge.CLIENT_SESSION_HANDOFF_REQUEST_TYPE,
+      tenantSlug: "beauty-salon",
+      codeChallenge: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+    }, "https://www.lumiereprivatesalon.com"]);
+    const [request] = requests[0];
     const data = { type: bridge.CLIENT_SESSION_HANDOFF_TYPE, tenantSlug: "beauty-salon", code: "c".repeat(43) };
     send(data, parent, "https://evil.example");
+    send(data, { postMessage: jest.fn() });
     send({ ...data, tenantSlug: "other-salon" }, parent);
     send({ ...data, code: "bad" }, parent);
     expect(api.post).not.toHaveBeenCalled();
@@ -64,6 +76,13 @@ describe("PKCE client bootstrap document", () => {
     await flush();
     expect(api.post).toHaveBeenCalledTimes(1);
     const body = api.post.mock.calls[0][1];
+    expect(api.post).toHaveBeenCalledWith("/client-session/handoff/redeem", {
+      code: data.code, slug: "beauty-salon", code_verifier: expect.any(String),
+    }, { noAuth: true, noCompanyHeader: true });
+    expect(api.get).toHaveBeenCalledWith("/me", {
+      params: { slug: "beauty-salon" }, headers: { Authorization: `Bearer ${token(9)}` },
+      noCompanyHeader: true, noAuth: true,
+    });
     expect(createHash("sha256").update(body.code_verifier).digest("base64url")).toBe(request.codeChallenge);
     expect(localStorage.getItem("token")).toBeNull();
     resolveMe({ data: { email: "client@example.test" } });
