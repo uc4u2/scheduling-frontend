@@ -1474,3 +1474,91 @@ describe("CheckoutFormCore", () => {
     if (previousReferrer) Object.defineProperty(document, "referrer", previousReferrer);
   });
 });
+
+describe("authenticated package redemption recovery", () => {
+  const selected = {
+    id: "synthetic-package-slot", type: "service", service_id: 107,
+    service_name: "Studio rental", price: 100, allow_packages: true,
+    artist_name: "Provider", artist_id: 16, date: "2027-01-30",
+    start_time: "10:00", end_time: "11:00", timezone: "America/Vancouver",
+    start_utc: "2027-01-30T18:00:00Z", end_utc: "2027-01-30T19:00:00Z",
+    availability_id: 42, client_package_id: 32, addon_ids: [], addons: [],
+    quantity: 1, hold_started_at: new Date().toISOString(),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    mockLoadCart.mockReturnValue([selected]);
+    mockApiGet.mockResolvedValue({ data: [] });
+    mockApiPost.mockResolvedValue({ data: {} });
+  });
+
+  test("saved package selection prompts guest login and allows explicit normal payment", async () => {
+    render(<CheckoutFormCore companySlug="test-studio" paymentsEnabled
+      tipEnabled={false} displayCurrency="CAD" policy={{ mode: "pay" }} />);
+    expect(await screen.findByText(/log in to redeem your selected package/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Log in to redeem package" }));
+    expect(await screen.findByText("Client Login")).toBeInTheDocument();
+    expect(mockStartHostedCheckout).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("dialog"), {key: "Escape"});
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Pay normally instead" }));
+    await waitFor(() => expect(mockSaveCart.mock.calls.at(-1)?.[0][0]).toEqual(
+      expect.objectContaining({client_package_id: null, start_utc: selected.start_utc, availability_id: 42})
+    ));
+  });
+
+  test("login to original tenant preserves selected package and slot", async () => {
+    // Login and /me verification use the existing tenant-scoped session contract.
+    mockApiPost.mockImplementation((path) => {
+      if (path === "/login") return Promise.resolve({data: {access_token: "fixture-client-token"}});
+      return Promise.resolve({data: {}});
+    });
+    mockApiGet.mockImplementation((path) => Promise.resolve({data:
+      path === "/me" ? {id: 101, email: "fixture@example.test", full_name: "Fixture Client", company_id: 23} :
+      path === "/me/packages" ? [{id: 32, remaining: 1, template: {service_id: 107, name: "Studio credits"}}] : []
+    }));
+    render(<CheckoutFormCore companySlug="test-studio" paymentsEnabled
+      tipEnabled={false} displayCurrency="CAD" policy={{ mode: "pay" }} />);
+    fireEvent.click(await screen.findByRole("button", {name: "Log in to redeem package"}));
+    fireEvent.change(within(screen.getByRole("dialog")).getByLabelText(/^Email/), {target:{value:"fixture@example.test"}});
+    fireEvent.change(within(screen.getByRole("dialog")).getByLabelText(/^Password/), {target:{value:"synthetic"}});
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("button", {name:"Login"}));
+    expect(await screen.findByText(/package applied/i)).toBeInTheDocument();
+    expect(mockApiGet).toHaveBeenCalledWith("/me/packages", expect.objectContaining({params:{slug:"test-studio"}}));
+    expect(mockApiPost).toHaveBeenCalledWith("/login", expect.objectContaining({company_slug:"test-studio"}));
+    fireEvent.click(await screen.findByRole("button", {name:"Confirm booking"}));
+    await waitFor(() => expect(mockApiPost).toHaveBeenCalledWith("/public/test-studio/book", expect.objectContaining({
+      client_package_id:32, start_utc:selected.start_utc, availability_id:42,
+    }), expect.any(Object)));
+  });
+
+  test("an unavailable selected package never silently changes into another package or paid service", async () => {
+    mockApiPost.mockImplementation((path) => Promise.resolve({ data: path === "/login"
+      ? { access_token: "fixture-client-token" } : {} }));
+    mockApiGet.mockImplementation((path) => Promise.resolve({ data:
+      path === "/me" ? { id: 101, email: "fixture@example.test", full_name: "Fixture Client", company_id: 23 } :
+      path === "/me/packages" ? [{ id: 99, remaining: 1, template: { service_id: 107, name: "Other credits" } }] : []
+    }));
+    render(<CheckoutFormCore companySlug="test-studio" paymentsEnabled
+      tipEnabled={false} displayCurrency="CAD" policy={{ mode: "pay" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Log in to redeem package" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText(/^Email/), { target: { value: "fixture@example.test" } });
+    fireEvent.change(dialog.getByLabelText(/^Password/), { target: { value: "synthetic" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Login" }));
+    expect(await screen.findByText(/your selected package has not been verified/i)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm booking" }));
+    expect(await screen.findByText(/selected package is unavailable/i)).toBeInTheDocument();
+    expect(mockStartHostedCheckout).not.toHaveBeenCalled();
+    expect(mockApiPost.mock.calls.some(([path]) => path.endsWith("/book"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Pay normally instead" }));
+    await waitFor(() => expect(mockSaveCart.mock.calls.at(-1)?.[0][0]).toEqual(
+      expect.objectContaining({ client_package_id: null, start_utc: selected.start_utc, availability_id: 42 })
+    ));
+  });
+
+});

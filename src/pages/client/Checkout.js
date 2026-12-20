@@ -344,7 +344,11 @@ export function CheckoutFormCore({
   const [importChargesAcknowledged, setImportChargesAcknowledged] = useState(false);
   const [cart, setCart] = useState([]);
   const [productMetadataLoading, setProductMetadataLoading] = useState(false);
-  const [clientPackages, setClientPackages] = useState([]);
+  const [packageResult, setPackageResult] = useState(null);
+  const packageContext = client?.id && slugLocal ? `${slugLocal}:${client.id}` : null;
+  const clientPackages = useMemo(() => (
+    packageContext && packageResult?.context === packageContext ? packageResult.packages : []
+  ), [packageContext, packageResult]);
   const [packagesLoading, setPackagesLoading] = useState(false);
   const [packagesError, setPackagesError] = useState("");
 
@@ -393,6 +397,7 @@ export function CheckoutFormCore({
       setGuest({ name: "", email: "" });
       return undefined;
     }
+    setClient(null);
     let active = true;
     (async () => {
       const result = await verifyClientSessionForTenant(slugLocal, { apiClient });
@@ -462,7 +467,7 @@ export function CheckoutFormCore({
 
   useEffect(() => {
     if (!client?.id) {
-      setClientPackages([]);
+      setPackageResult(null);
       setPackagesLoading(false);
       setPackagesError("");
       return;
@@ -470,16 +475,18 @@ export function CheckoutFormCore({
     let active = true;
     setPackagesLoading(true);
     setPackagesError("");
+    setPackageResult(null);
     apiClient
-      .get("/me/packages")
+      .get("/me/packages", { params: { slug: slugLocal } })
       .then(({ data }) => {
         if (!active) return;
-        setClientPackages(Array.isArray(data) ? data : []);
+        setPackageResult({ context: packageContext, packages: Array.isArray(data) ? data : [] });
       })
-      .catch(() => {
+      .catch((error) => {
         if (!active) return;
+        if (error?.clientSessionInvalidated) setClient(null);
         setPackagesError("Unable to load packages.");
-        setClientPackages([]);
+        setPackageResult(null);
       })
       .finally(() => {
         if (!active) return;
@@ -488,7 +495,7 @@ export function CheckoutFormCore({
     return () => {
       active = false;
     };
-  }, [client?.id]);
+  }, [packageContext, client?.id, slugLocal]);
 
   useEffect(() => {
     const saved = loadCart();
@@ -1387,6 +1394,9 @@ export function CheckoutFormCore({
     setCouponCode,
     client,
     clientPackages,
+    packagesLoading,
+    packagesError,
+    setLoginDialogOpen,
     packagesForService,
     finalTotal,
     tipAllowedNow,

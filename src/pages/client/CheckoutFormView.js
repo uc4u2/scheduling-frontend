@@ -229,7 +229,7 @@ export function CheckoutFormView(props) {
           );
           const selectedPackageLabel = selectedPackage
             ? `${selectedPackage?.template?.name || selectedPackage?.name || "Package"} (${Number(selectedPackage?.remaining ?? 0)} left)`
-            : "Pay normally";
+            : selectedPackageId ? "Selected package unavailable" : "Pay normally";
 
           if (isProduct(it)) {
             const quantity = getQuantity(it);
@@ -456,6 +456,23 @@ export function CheckoutFormView(props) {
                       />
                     )}
 
+                    {it.client_package_id && (!client || (!packagesLoading && !selectedPackage)) && (
+                      <Alert severity="warning" sx={{ mt: 1 }}>
+                        {!client ? "Log in to redeem your selected package." :
+                          "Your selected package has not been verified for this account."}
+                        <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1 }}>
+                          {!client && (
+                            <Button size="small" onClick={() => setLoginDialogOpen(true)}>
+                              Log in to redeem package
+                            </Button>
+                          )}
+                          <Button size="small" onClick={() => setPackageForItem(it.id, null)}>
+                            Pay normally instead
+                          </Button>
+                        </Stack>
+                      </Alert>
+                    )}
+
                     {client && it.allow_packages && (
                       <Box sx={{ mt: 1.5 }}>
                         {packagesLoading ? (
@@ -493,6 +510,9 @@ export function CheckoutFormView(props) {
                               }}
                             >
                               <MenuItem value="">Pay normally</MenuItem>
+                              {selectedPackageId > 0 && !selectedPackage && (
+                                <MenuItem value={it.client_package_id} disabled>Selected package unavailable</MenuItem>
+                              )}
                               {packageOptions.map((pkg) => {
                                 const pkgName =
                                   pkg?.template?.name ||
@@ -1059,8 +1079,10 @@ export function CheckoutFormView(props) {
 
       {/* Card   show when either pay-now or card-on-file is enabled */}
       {packageOnlyTotal ? (
-        <Alert severity="success" sx={{ mb: 1.5, ...infoAlertSx }}>
-          This booking is fully covered by your package credits. No Stripe payment is required.
+        <Alert severity={client ? "success" : "info"} sx={{ mb: 1.5, ...infoAlertSx }}>
+          {client
+            ? "This booking is fully covered by your package credits. No Stripe payment is required."
+            : "Sign in to verify the selected package before confirming this appointment."}
         </Alert>
       ) : effectivePaymentMode !== "off" ? (
         <Alert severity="info" sx={{ mb: 1.5, ...infoAlertSx }}>

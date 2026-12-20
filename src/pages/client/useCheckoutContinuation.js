@@ -64,6 +64,9 @@ export function useCheckoutContinuation(props) {
     setCouponCode,
     client,
     clientPackages,
+    packagesLoading,
+    packagesError,
+    setLoginDialogOpen,
     packagesForService,
     finalTotal,
     tipAllowedNow,
@@ -628,19 +631,17 @@ useEffect(() => {
         return pkgId > 0 && Number(remainingByPackage.get(pkgId) || 0) > 0;
       });
 
-      if (eligible.length === 0) {
-        if (item.client_package_id) {
-          changed = true;
-          return { ...item, client_package_id: null };
+      const selectedId = Number(item.client_package_id || 0);
+      if (selectedId > 0) {
+        if (eligible.some((pkg) => Number(pkg.id) === selectedId)) {
+          remainingByPackage.set(selectedId, Number(remainingByPackage.get(selectedId)) - 1);
         }
+        // A login or package refresh must never silently turn a selected
+        // credit into an ordinary paid service or another customer's credit.
         return item;
       }
 
-      const selectedId = Number(item.client_package_id || 0);
-      if (selectedId > 0 && Number(remainingByPackage.get(selectedId) || 0) > 0) {
-        remainingByPackage.set(selectedId, Number(remainingByPackage.get(selectedId) || 0) - 1);
-        return item;
-      }
+      if (eligible.length === 0) return item;
 
       if (item.package_auto_opt_out) {
         return { ...item, client_package_id: null };
@@ -668,6 +669,41 @@ useEffect(() => {
       persist(updated);
     }
   }, [cart, client, clientPackages]);
+const requestPackageLogin = () => {
+    setErr("Log in to redeem your selected package. Your appointment selection is saved.");
+    setLoginDialogOpen(true);
+  };
+const packageRedemptionReady = () => {
+    const selected = serviceItems.filter((item) => item.client_package_id);
+    if (!selected.length) return true;
+    if (!client) {
+      requestPackageLogin();
+      return false;
+    }
+    if (packagesLoading || packagesError) {
+      setErr("Unable to verify your selected package yet. Please wait or try logging in again.");
+      return false;
+    }
+    const remaining = new Map();
+    for (const item of selected) {
+      const id = Number(item.client_package_id);
+      const pkg = packagesForService(item.service_id).find((entry) => Number(entry.id) === id);
+      const used = (remaining.get(id) || 0) + 1;
+      if (!pkg || used > Number(pkg.remaining)) {
+        setErr("The selected package is unavailable for this account or has insufficient credits. Choose an eligible package or pay normally.");
+        return false;
+      }
+      remaining.set(id, used);
+    }
+    return true;
+  };
+const recoverPackageAuthentication = (error) => {
+    if (!serviceItems.some((item) => item.client_package_id)) return false;
+    if (!error?.clientSessionInvalidated && error?.response?.data?.error_code !== "PACKAGE_LOGIN_REQUIRED") return false;
+    setClient(null);
+    requestPackageLogin();
+    return true;
+  };
 const bookServiceLines = async (
     paymentIntentId = null,
     setupIntentId = null,
@@ -753,6 +789,7 @@ const bookServiceLines = async (
           paid_via: it.client_package_id ? "package" : null,
         }));
       } catch (err) {
+        if (recoverPackageAuthentication(err)) return [];
         const data = err?.response?.data;
         if (err?.response?.status === 402 && data?.error === "subscription_required") {
           showPublicBookingUnavailable();
@@ -808,6 +845,7 @@ const bookServiceLines = async (
         );
         results.push(res);
       } catch (err) {
+        if (recoverPackageAuthentication(err)) return [];
         const data = err?.response?.data;
         if (err?.response?.status === 402 && data?.error === "subscription_required") {
           showPublicBookingUnavailable();
@@ -947,6 +985,7 @@ const finalizeSuccess = ({ serviceResults = [], productOrder = null }) => {
 const bookWithoutPayment = async (e) => {
     e?.preventDefault?.();
     if (loading) return;
+    if (!packageRedemptionReady()) return;
     if (!slugLocal) {
       setErr("Unable to determine company. Please reload the page or navigate from the site home.");
       return;
@@ -1001,6 +1040,7 @@ const bookWithoutPayment = async (e) => {
 const payAndBook = async (e) => {
     e.preventDefault();
     if (loading) return;
+    if (!packageRedemptionReady()) return;
 
     const slug = slugLocal || companySlug;
     if (!slug) {
@@ -1078,6 +1118,10 @@ const payAndBook = async (e) => {
         payload,
       });
     } catch (ex) {
+      if (recoverPackageAuthentication(ex)) {
+        setLoading(false);
+        return;
+      }
       const data = ex?.response?.data || {};
       if (ex?.response?.status === 402 && data?.error === "subscription_required") {
         showPublicBookingUnavailable();
@@ -1107,6 +1151,7 @@ const payAndBook = async (e) => {
 const saveCardAndBook = async (e) => {
     e.preventDefault();
     if (loading) return;
+    if (!packageRedemptionReady()) return;
 
     const slug = slugLocal || companySlug;
     if (!slug) {
@@ -1190,6 +1235,10 @@ const saveCardAndBook = async (e) => {
         payload,
       });
     } catch (ex) {
+      if (recoverPackageAuthentication(ex)) {
+        setLoading(false);
+        return;
+      }
       const data = ex?.response?.data || {};
       if (ex?.response?.status === 402 && data?.error === "subscription_required") {
         showPublicBookingUnavailable();
