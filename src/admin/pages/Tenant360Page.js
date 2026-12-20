@@ -32,6 +32,7 @@ import { APP_ORIGIN } from "../../config/origins";
 import { formatDateTimeInTz } from "../../utils/datetime";
 import { getUserTimezone } from "../../utils/timezone";
 import OfferAssignmentDialog from "../components/OfferAssignmentDialog";
+import { PackagePaymentAttentionPanel } from "../../components/manager/PackagePaymentAttention";
 
 const TELEMETRY_OK_KEY = "staff_telemetry_ping_ok_count";
 const TELEMETRY_FAIL_KEY = "staff_telemetry_ping_fail_count";
@@ -49,6 +50,7 @@ export default function Tenant360Page() {
   const [domainDiagLoading, setDomainDiagLoading] = useState(false);
   const [domainDiagError, setDomainDiagError] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
+  const [packageAttentionError, setPackageAttentionError] = useState(false);
   const [tenantActionBusy, setTenantActionBusy] = useState(false);
   const [disableDialogOpen, setDisableDialogOpen] = useState(false);
   const [disableDialogBusy, setDisableDialogBusy] = useState(false);
@@ -91,6 +93,28 @@ export default function Tenant360Page() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const refreshPackageAttention = useCallback(async () => {
+    try {
+      const { data } = await platformAdminApi.get(`/tenants/${companyId}/package-payment-attention`);
+      setTenant(current => Number(current?.id) === Number(companyId)
+        ? { ...current, payments_diag: { ...current.payments_diag, package_payment_attention: data } }
+        : current);
+      setPackageAttentionError(false);
+    } catch {
+      setPackageAttentionError(true);
+    }
+  }, [companyId]);
+
+  useEffect(() => {
+    setPackageAttentionError(false);
+    const timer = setInterval(() => { if (!document.hidden) refreshPackageAttention(); }, 60000);
+    window.addEventListener("focus", refreshPackageAttention);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refreshPackageAttention);
+    };
+  }, [refreshPackageAttention]);
 
   useEffect(() => {
     let active = true;
@@ -320,6 +344,7 @@ export default function Tenant360Page() {
   const stats = tenant.stats || {};
   const website = tenant.website || {};
   const paymentsDiag = tenant.payments_diag || {};
+  const packageAttention = Number(tenant.id) === Number(companyId) ? paymentsDiag.package_payment_attention : null;
   const riskTelemetry = tenant.risk_telemetry || {};
   const paymentsCurrency =
     paymentsDiag.display_currency ||
@@ -419,6 +444,7 @@ export default function Tenant360Page() {
         <Tab label="Overview" value="overview" />
         <Tab label="Stripe & Payments" value="payments" />
       </Tabs>
+      {activeTab !== "payments" && <PackagePaymentAttentionPanel data={packageAttention} compact onReview={() => setActiveTab("payments")} error={packageAttentionError} onRefresh={refreshPackageAttention} />}
       {activeTab === "overview" ? (
         <>
       <Paper sx={{ p: 2, mb: 2 }}>
@@ -951,6 +977,7 @@ export default function Tenant360Page() {
 
       {activeTab === "payments" ? (
         <>
+          <PackagePaymentAttentionPanel data={packageAttention} onRefresh={refreshPackageAttention} error={packageAttentionError} />
           <Paper sx={{ p: 2, mb: 2 }}>
             <Typography variant="subtitle1">Stripe connect</Typography>
             {paymentsDiag.address_complete === false ? (

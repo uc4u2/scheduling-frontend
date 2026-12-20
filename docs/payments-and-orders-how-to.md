@@ -23,11 +23,20 @@ Manager Portal → Services & Bookings → Payments
 
 ## Paid package booking awaiting confirmation
 
-If a customer received a payment receipt but the appointment is still awaiting
-confirmation, ask for the checkout reference shown on the original confirmation
-page. Check the existing booking and Payments records. A paid package checkout
-without an appointment may not yet appear in these records. Ask the customer
-to use Check booking status on the original checkout page and avoid paying again.
-If the appointment remains unresolved, open a support ticket with its checkout
-reference so the payment and package credit can be reconciled. The appointment
-refund action becomes available only for eligible existing appointment payments.
+Check the Manager Overview alert and choose **Review payments**, or open
+Payments & Refunds directly. The **Package payment attention** section shows
+the paid checkout reference, client and package references, provider payment
+reference, amount, time and current booking or provider-refund status where
+available. Processing cases have a short grace period before they appear in the
+attention count. Use **Refresh status** to load the current result.
+
+If the booking requires attention, check the original appointment and package
+eligibility. Ask the customer to use Check booking status on the original
+checkout page and avoid paying again. Open a Support Ticket with the checkout
+reference to coordinate an eligible original-session retry or authorized
+financial resolution. A fully recovered booking moves into the ordinary booking
+payment records. A partial refund still requires attention; when a full provider
+refund is observed the attention alert clears. For a paid checkout without a
+booking, the usual appointment refund action is unavailable. An authorized
+payments operator must reconcile the original charge using the existing
+connected-account provider workflow and retain evidence in the support case.

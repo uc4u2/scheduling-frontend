@@ -27,6 +27,7 @@ import { useNavigate } from "react-router-dom";
 import api from "../../utils/api";
 import OnboardingWidget from "../../components/management/OnboardingWidget";
 import AttendanceSummaryCard from "../../components/management/AttendanceSummaryCard";
+import ManagerPackagePaymentAttention from "../../components/manager/PackagePaymentAttention";
 
 const toneMap = {
   good: { accent: "#15803d", bg: "rgba(22, 163, 74, 0.08)", border: "rgba(22, 163, 74, 0.22)" },
@@ -489,6 +490,7 @@ const Overview = () => {
       </Stack>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      <ManagerPackagePaymentAttention compact onReview={() => navigate("/manager/payments-hub")} />
 
       {loading ? (
         <Box sx={{ textAlign: "center", mt: 8 }}>

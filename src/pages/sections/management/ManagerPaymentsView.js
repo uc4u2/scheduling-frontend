@@ -55,6 +55,7 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 import { isMobileComplianceMode } from "../../../utils/mobileCompliance";
 import MobileWebOnlyNotice from "../../../components/mobile/MobileWebOnlyNotice";
 import FinanceInvoiceDetailDialog from "../../finance/FinanceInvoiceDetailDialog";
+import ManagerPackagePaymentAttention from "../../../components/manager/PackagePaymentAttention";
 
 // Timezone helpers
 const resolveTZ = () => getUserTimezone();
@@ -1791,6 +1792,8 @@ export default function ManagerPaymentsView({ connect }) {
             </Button>
           </Stack>
         </Stack>
+
+        <ManagerPackagePaymentAttention />
 
         <Paper
           variant="outlined"
