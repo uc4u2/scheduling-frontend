@@ -22,6 +22,12 @@ Manager Portal → Website & Pages → Website Manager → Public URL
 
 If a user asks “Where do clients book?” send them to the Booking URL.
 
+## Mobile all-provider calendar
+
+`ServiceDetails` displays the time and provider drawers above the calendar dialog on small screens. Availability for a newly selected date opens the time drawer once. Automatic preselection leaves that drawer in control. Selecting a time opens the provider picker, and a refresh or manual dismissal must leave the active view in place. The provider-specific calendar uses its existing independent selection flow. Both paths retain the canonical selected UTC instant and availability ID through Booking Review.
+
+The isolated browser regression in `scripts/booking-calendar-browser-fixture/` exercises the actual React calendar and Review, provider-specific and direct booking entry, and the Next `LegacyServiceModal` with its production stylesheet and readiness handler. Set `BOOKING_BROWSER_OUTPUT` to a disposable directory and `SCHEDULAA_TENANT_WEB_DIR` to the verified tenant renderer checkout. Run `node scripts/booking-calendar-browser-fixture/build.cjs`, then `node scripts/booking-calendar-browser-fixture/verify.cjs` using the installed Playwright browsers. API data is fictional and all non-fixture requests are blocked.
+
 ## Related guides
 
 - `frontend/docs/custom-domain-guide.md`
