@@ -420,6 +420,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
   const timesRef = useRef(null);
   const providersRef = useRef(null);
   const autoScrolledRef = useRef(false);
+  const autoOpenedTimeDateRef = useRef(null);
   const focusTimeoutRef = useRef(null);
   const closeGuardTimerRef = useRef(null);
   const fetchVersionRef = useRef(0);
@@ -907,18 +908,18 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
       setSelectedTimeKey((prev) => {
         const same = prev === key;
         if (!force && same) {
-          if (isMobile) {
+          if (isMobile && source === "user") {
             setTimeSheetOpen(false);
             setProviderSheetOpen(true);
-          } else {
+          } else if (!isMobile) {
             scrollProvidersIntoView();
           }
           return prev;
         }
-        if (isMobile) {
+        if (isMobile && source === "user") {
           setTimeSheetOpen(false);
           setProviderSheetOpen(true);
-        } else {
+        } else if (!isMobile) {
           scrollProvidersIntoView();
         }
         return key;
@@ -1234,6 +1235,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
   const handleDateSelect = useCallback(
     (newDate) => {
       if (!newDate) return;
+      autoOpenedTimeDateRef.current = null;
       setSelectedDate((prev) => (prev === newDate ? prev : newDate));
       setSelectedTimeKey("");
       setSelectionLock(null);
@@ -1367,7 +1369,13 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
     }
 
     if (isMobile) {
-      setTimeSheetOpen(true);
+      // Open once for the selected date. Refreshes and manual dismissal must
+      // leave the active provider picker or calendar in control.
+      if (selectionLock !== "user" && autoOpenedTimeDateRef.current !== selectedDate &&
+          !isFetchingSlots && daySlots[0]?.date === selectedDate) {
+        autoOpenedTimeDateRef.current = selectedDate;
+        setTimeSheetOpen(true);
+      }
       return;
     }
 
@@ -1394,11 +1402,12 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
         window.clearTimeout(focusTimer);
       }
     };
-  }, [daySlots, calendarOpen, selectedDate, isMobile, selectTimeSlot, selectedTimeKey, scrollSectionIntoView, armCloseGuard]);
+  }, [daySlots, calendarOpen, selectedDate, isMobile, isFetchingSlots, selectTimeSlot, selectedTimeKey, selectionLock, scrollSectionIntoView, armCloseGuard]);
 
   useEffect(() => {
     if (!calendarOpen) {
       autoScrolledRef.current = false;
+      autoOpenedTimeDateRef.current = null;
     }
   }, [calendarOpen, selectedDate]);
 
@@ -1880,6 +1889,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             </Button>
           )}
 
+          {/* Keep the mobile sheets above the calendar dialog. */}
           <SwipeableDrawer
             anchor="bottom"
             open={timeDrawerOpen}
@@ -1887,6 +1897,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             onClose={handleTimeSheetClose}
             disableSwipeToOpen={false}
             keepMounted
+            sx={{ zIndex: theme.zIndex.modal + 2 }}
             PaperProps={{
               sx: {
                 borderTopLeftRadius: 16,
@@ -1954,6 +1965,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             onClose={handleProviderSheetClose}
             disableSwipeToOpen={false}
             keepMounted
+            sx={{ zIndex: theme.zIndex.modal + 1 }}
             PaperProps={{
               sx: {
                 borderTopLeftRadius: 16,
