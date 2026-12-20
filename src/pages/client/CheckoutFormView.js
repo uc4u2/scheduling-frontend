@@ -3,6 +3,7 @@
 import { Box, Paper, Stack, Typography, Alert, List, ListItem, IconButton, ListItemText, Divider, Chip, TextField, MenuItem, Button, FormControlLabel, Checkbox, Autocomplete, FormControl, Select, AlertTitle, CircularProgress, Dialog, DialogTitle, DialogContent, ListItemButton, ListItemIcon, DialogActions } from "@mui/material";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { formatCurrency } from "../../utils/formatters";
+import { slotOccurrenceLabel } from "../../utils/bookingSlots";
 import RemoveIcon from "@mui/icons-material/Remove";
 import AddIcon from "@mui/icons-material/Add";
 import { requestTransactionalNavigation } from "../../utils/transactionalFrameBridge";
@@ -392,7 +393,8 @@ export function CheckoutFormView(props) {
                 secondary={
                   <Box>
                     <Typography variant="body2">
-                      {it.date}&nbsp; at&nbsp; {it.start_time}
+                      {it.date}&nbsp; at&nbsp; {it.start_time}{slotOccurrenceLabel(it.start_utc, it.timezone)}
+                      {it.timezone ? ` (${it.timezone})` : ""}
                     </Typography>
 
                     {hasLineAdjustments && (
@@ -1365,7 +1367,7 @@ export function CheckoutFormView(props) {
         <DialogContent dividers>
           {cart.map((it) => (
             <ListItemButton key={it.id} onClick={() => pickService(it.id)}>
-              {it.service_name}   {it.artist_name} ({it.date}   {it.start_time})
+              {it.service_name}   {it.artist_name} ({it.date}   {it.start_time}{slotOccurrenceLabel(it.start_utc, it.timezone)}{it.timezone ? ` ${it.timezone}` : ""})
             </ListItemButton>
           ))}
         </DialogContent>

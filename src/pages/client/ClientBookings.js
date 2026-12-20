@@ -21,7 +21,7 @@ import { alpha } from "@mui/material/styles";
 import api from "../../utils/api";
 import { useNavigate, useLocation, useParams } from "react-router-dom";
 import { getUserTimezone } from "../../utils/timezone";
-import { isoFromParts, formatDate, formatTime } from "../../utils/datetime";
+import { slotOccurrenceLabel } from "../../utils/bookingSlots";
 import { persistTenantSlug, resolveTenantSlug, tenantParams } from "../../utils/clientTenant";
 import { parseClientOrderDestination } from "../../utils/transactionalFrameBridge";
 
@@ -544,15 +544,19 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
     {
       field: "start_time",
       headerName: "Start",
-      width: 90,
-      valueGetter: (p) => p.row.local_start_time || p.row.start_time || "",
+      width: 155,
+      valueGetter: (p) => (p.row.local_start_time || p.row.start_time || "") + slotOccurrenceLabel(p.row.start_utc, p.row.timezone),
     },
     {
       field: "end_time",
       headerName: "End",
-      width: 90,
-      valueGetter: (p) => p.row.local_end_time || p.row.end_time || "",
+      width: 190,
+      valueGetter: (p) => (
+        p.row.local_end_date && p.row.local_end_date !== (p.row.local_date || p.row.date)
+          ? p.row.local_end_date + " " : ""
+      ) + (p.row.local_end_time || p.row.end_time || "") + slotOccurrenceLabel(p.row.end_utc, p.row.timezone),
     },
+    { field: "timezone", headerName: "Timezone", width: 180 },
     {
       field: "status",
       headerName: "Status",
@@ -716,15 +720,20 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
 
               {(() => {
                 const displayDate = selected.local_date || selected.date || "";
-                const displayStartTime = selected.local_start_time || selected.start_time || "";
-                const displayEndTime = selected.local_end_time || selected.end_time || "";
+                const displayStartTime = (selected.local_start_time || selected.start_time || "") +
+                  slotOccurrenceLabel(selected.start_utc, selected.timezone);
+                const displayEndTime = (
+                  selected.local_end_date && selected.local_end_date !== displayDate
+                    ? selected.local_end_date + " " : ""
+                ) + (selected.local_end_time || selected.end_time || "") +
+                  slotOccurrenceLabel(selected.end_utc, selected.timezone);
                 return (
                   <>
                     <Typography>
                       <b>Date:</b> {displayDate}
                     </Typography>
                     <Typography>
-                      <b>Start Time:</b> {displayStartTime} - {displayEndTime}
+                      <b>Start Time:</b> {displayStartTime} - {displayEndTime}{selected.timezone ? ` (${selected.timezone})` : ""}
                     </Typography>
                   </>
                 );

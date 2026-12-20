@@ -2,8 +2,8 @@ import React, { useMemo } from "react";
 import { Box, Typography, Button, Chip, Alert, Paper, Stack, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { getUserTimezone } from "../../utils/timezone";
-import { isoFromParts, formatDate, formatTime } from "../../utils/datetime";
-import { addMinutes } from "date-fns";  // <-- import addMinutes
+import { DateTime } from "luxon";
+import { slotOccurrenceLabel } from "../../utils/bookingSlots";
 
 export default function BookingReview({
   companySlug,
@@ -70,35 +70,31 @@ export default function BookingReview({
 
   const tz = useMemo(() => slot?.timezone || userTimezone, [slot, userTimezone]);
 
-  // Compute start/end ISO and total price including add-ons
-  const { startIso, endIso, startDateObj, endDateObj, totalPrice } = useMemo(() => {
-    if (!slot?.date || !slot?.start_time) return {};
+  // The selected UTC instant distinguishes the two occurrences of a repeated hour.
+  const { start, end, totalPrice } = useMemo(() => {
+    if (!slot?.date || !slot?.start_time) return { totalPrice: 0 };
 
-    const startIsoStr = isoFromParts(slot.date, slot.start_time, tz);
-
-    // total duration = base service duration + add-ons duration
-    let mins = service?.duration || 0;
-    (slot.addons || []).forEach(a => {
-      mins += (a.duration || 0);
-    });
-
-    const endIsoStr = addMinutes(new Date(startIsoStr), mins).toISOString();
-
-    const addCost = (slot.addons || []).reduce((s, a) => s + Number(a.base_price || 0), 0);
-    const total = Number(service?.base_price || 0) + addCost;
-
-    return {
-      startIso: startIsoStr,
-      endIso: endIsoStr,
-      startDateObj: new Date(startIsoStr),
-      endDateObj: new Date(endIsoStr),
-      totalPrice: total,
-    };
+    const start = slot.start_utc
+      ? DateTime.fromISO(slot.start_utc, { zone: "utc", setZone: true }).setZone(tz)
+      : DateTime.fromISO(`${slot.date}T${slot.start_time}`, { zone: tz });
+    const addons = slot.addons || [];
+    const addonMinutes = addons.reduce((sum, addon) => sum + Number(addon.duration || 0), 0);
+    const serviceEnd = slot.end_utc
+      ? DateTime.fromISO(slot.end_utc, { zone: "utc", setZone: true }).setZone(tz)
+      : start.plus({ minutes: Number(service?.duration || 0) });
+    const end = serviceEnd.plus({ minutes: addonMinutes });
+    const addCost = addons.reduce((sum, addon) => sum + Number(addon.base_price || 0), 0);
+    return { start, end, totalPrice: Number(service?.base_price || 0) + addCost };
   }, [slot, tz, service]);
 
-  const displayDate = startDateObj ? formatDate(startDateObj) : "N/A";
-  const displayStart = startDateObj ? formatTime(startDateObj) : "N/A";
-  const displayEnd = endDateObj ? formatTime(endDateObj) : null;
+  const displayDate = start?.isValid ? start.toISODate() : "N/A";
+  const displayStart = start?.isValid
+    ? start.toFormat("HH:mm") + slotOccurrenceLabel(slot.start_utc, tz)
+    : "N/A";
+  const displayEnd = end?.isValid
+    ? (end.toISODate() !== displayDate ? end.toISODate() + " " : "") +
+      end.toFormat("HH:mm") + slotOccurrenceLabel(end.toUTC().toISO(), tz)
+    : null;
 
   const addons = slot?.addons || [];
 

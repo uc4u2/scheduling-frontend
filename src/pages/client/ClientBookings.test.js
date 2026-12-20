@@ -355,3 +355,20 @@ describe("ClientBookings", () => {
     expect(screen.getByText(/we’ll update this page when it is ready\./i)).toBeInTheDocument();
   });
 });
+
+test("booking detail identifies provider timezone and following local end date", async () => {
+  localStorage.setItem("token", "token-123");
+  localStorage.setItem("role", "client");
+  const booking = {
+    id: 7, status: "booked", local_date: "2027-01-31", local_start_time: "23:30",
+    local_end_time: "00:30", local_end_date: "2027-02-01",
+    start_utc: "2027-01-31T23:30:00Z", end_utc: "2027-02-01T00:30:00Z",
+    timezone: "Europe/London", recruiter: "Provider",
+  };
+  api.get.mockResolvedValueOnce({data: {bookings: [booking]}})
+    .mockResolvedValueOnce({data: {orders: []}})
+    .mockResolvedValueOnce({data: booking});
+  render(<ClientBookings />);
+  fireEvent.click(await screen.findByRole("button", {name: /view/i}));
+  expect(await screen.findByText(/23:30 - 2027-02-01 00:30 \(Europe\/London\)/)).toBeInTheDocument();
+});

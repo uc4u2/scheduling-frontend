@@ -42,8 +42,11 @@ test.each(cases)("provider-local review and canonical handoff: %s", (name, zone,
   const reviewTime = screen.getByText("Time:", { exact: true }).parentElement.textContent;
   expect(screen.getByText(zone, { exact: true })).toBeInTheDocument();
   expect(reviewDate).toBe("Date: " + slot.date);
-  expect(reviewTime).toContain(slot.start_time);
-  expect(reviewTime).toContain(slot.end_time);
+  const occurrence = (dt) => dt.getPossibleOffsets().length > 1
+    ? ` (UTC${dt.toFormat("ZZ")})` : "";
+  const expectedEnd = (end.toISODate() === slot.date ? "" : end.toISODate() + " ")
+    + end.toFormat("HH:mm") + occurrence(end);
+  expect(reviewTime).toBe("Time: " + slot.start_time + occurrence(start) + " – " + expectedEnd);
   fireEvent.click(screen.getByRole("button", { name: "Confirm & Continue" }));
   expect(confirm.mock.calls[0][0].start_utc).toBe(instant);
   const specific = buildEmployeeProfileBookingParams({ employeeId: 7, serviceId: 12, slot });
@@ -63,4 +66,15 @@ test.each(cases)("provider-local review and canonical handoff: %s", (name, zone,
   expect(serviceLine.start_utc).toBe(instant);
   expect(serviceLine.availability_id).toBe(42);
   cleanup();
+});
+
+test("review adds selected add-on duration once to an offered elapsed interval", () => {
+  const slot = {
+    date: "2027-03-14", start_time: "01:30", end_time: "03:30",
+    start_utc: "2027-03-14T06:30:00Z", end_utc: "2027-03-14T07:30:00Z",
+    timezone: "America/Toronto", addons: [{ id: 1, name: "Extra", base_price: 5, duration: 15 }],
+  };
+  render(<BookingReview service={{ name: "Service", duration: 60, base_price: 10 }}
+    artist={{ name: "Provider" }} slot={slot} onConfirm={jest.fn()} />);
+  expect(screen.getByText("Time:", { exact: true }).parentElement).toHaveTextContent("Time: 01:30 – 03:45");
 });

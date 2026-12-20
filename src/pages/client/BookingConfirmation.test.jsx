@@ -199,3 +199,22 @@ test("cached single confirmation uses provider-local time without local fields",
   render(<BookingConfirmation slugOverride="tenant" />);
   expect(await screen.findByText("2027-01-30 - 10:00 (America/Vancouver)")).toBeInTheDocument();
 });
+
+test.each([
+  ["2027-11-07T05:30:00Z", "UTC-04:00"],
+  ["2027-11-07T06:30:00Z", "UTC-05:00"],
+])("direct cached confirmation distinguishes repeated starts %s", async (startUtc, offset) => {
+  sessionStorage.clear();
+  sessionStorage.setItem("booking_confirmation", JSON.stringify({
+    appointment_id: 3, payment_status: "unpaid",
+    service_line: { name: "Synthetic service", price: 10 }, provider_name: "Provider",
+    date: "2027-11-07", start_time: "01:30", start_utc: startUtc,
+    timezone: "America/Toronto",
+  }));
+  mockGetWebsiteShellByHost.mockResolvedValue({});
+  mockGetWebsiteShell.mockResolvedValue({});
+  mockApiGet.mockResolvedValue({data: {}});
+  render(<BookingConfirmation slugOverride="tenant" />);
+  expect(await screen.findByText(`2027-11-07 - 01:30 (${offset}) (America/Toronto)`)).toBeInTheDocument();
+  expect(screen.getByText("Confirmation #3")).toBeInTheDocument();
+});

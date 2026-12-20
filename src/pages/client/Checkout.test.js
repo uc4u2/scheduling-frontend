@@ -616,6 +616,8 @@ describe("CheckoutFormCore", () => {
       first.start_utc, "2027-11-07T06:15:00Z",
     ]);
     expect(new Set(saved.map((line) => line.id)).size).toBe(2);
+    expect(screen.getByText(/01:15 \(UTC-04:00\).*America\/Toronto/)).toBeInTheDocument();
+    expect(screen.getByText(/01:15 \(UTC-05:00\).*America\/Toronto/)).toBeInTheDocument();
   });
 
   test("service hosted checkout preserves the selected availability row in cart payload", async () => {

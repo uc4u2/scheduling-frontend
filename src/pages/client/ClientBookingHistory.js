@@ -24,7 +24,7 @@ import api from "../../utils/api";
 import PaymentHistory from "./PaymentHistory";
 
 import { getUserTimezone } from "../../utils/timezone";
-import { isoFromParts, formatDate, formatTime } from "../../utils/datetime";
+import { slotOccurrenceLabel } from "../../utils/bookingSlots";
 import { persistTenantSlug, resolveTenantSlug, tenantParams } from "../../utils/clientTenant";
 
 // Helper to set chip colors
@@ -167,7 +167,7 @@ export default function ClientBookingHistory() {
 
               return (
                 <TableRow key={b.id}>
-                  <TableCell>{displayDate} {displayTime}</TableCell>
+                  <TableCell>{displayDate} {displayTime}{slotOccurrenceLabel(b.start_utc, b.timezone)}{b.timezone ? ` (${b.timezone})` : ""}</TableCell>
                   <TableCell>{b.service || b.service_name}</TableCell>
                   <TableCell>{b.recruiter || b.recruiter_name}</TableCell>
                   <TableCell>
@@ -204,12 +204,17 @@ export default function ClientBookingHistory() {
 
               {(() => {
                 const displayDate = selected.local_date || selected.date || "";
-                const displayStartTime = selected.local_start_time || selected.start_time || "";
-                const displayEndTime = selected.local_end_time || selected.end_time || "";
+                const displayStartTime = (selected.local_start_time || selected.start_time || "") +
+                  slotOccurrenceLabel(selected.start_utc, selected.timezone);
+                const displayEndTime = (
+                  selected.local_end_date && selected.local_end_date !== displayDate
+                    ? selected.local_end_date + " " : ""
+                ) + (selected.local_end_time || selected.end_time || "") +
+                  slotOccurrenceLabel(selected.end_utc, selected.timezone);
                 return (
                   <>
                     <Typography><b>Date:</b> {displayDate}</Typography>
-                    <Typography><b>Time:</b> {displayStartTime} - {displayEndTime}</Typography>
+                    <Typography><b>Time:</b> {displayStartTime} - {displayEndTime}{selected.timezone ? ` (${selected.timezone})` : ""}</Typography>
                   </>
                 );
               })()}

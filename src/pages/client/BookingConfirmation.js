@@ -40,7 +40,8 @@ import {
 import { getUserTimezone } from "../../utils/timezone";
 import { getTenantHostMode } from "../../utils/tenant";
 
-import { isoFromParts, formatDate, formatTime } from "../../utils/datetime";
+import { DateTime } from "luxon";
+import { slotOccurrenceLabel } from "../../utils/bookingSlots";
 
 import PublicPageShell from "./PublicPageShell";
 import TenantTransactionalShell from "./TenantTransactionalShell";
@@ -48,27 +49,21 @@ import TenantTransactionalShell from "./TenantTransactionalShell";
 /* ---------- helpers ---------- */
 
 const buildDisplayDateTime = (slot, fallbackTz) => {
-  if (slot?.local_date && slot?.local_time) {
-    return {
-      date: slot.local_date,
-      time: slot.local_time,
-      tz: slot.timezone || fallbackTz,
-    };
+  const tz = slot.timezone || slot.tz || fallbackTz;
+  const date = slot.local_date || slot.date;
+  const time = slot.local_time || slot.start_time || slot.time;
+  if (slot.start_utc) {
+    const local = DateTime.fromISO(slot.start_utc, { zone: "utc", setZone: true }).setZone(tz);
+    if (local.isValid) {
+      return {
+        date: local.toISODate(),
+        time: local.toFormat("HH:mm") + slotOccurrenceLabel(slot.start_utc, tz),
+        tz,
+      };
+    }
   }
-
-  const iso = isoFromParts(
-    slot.date,
-    slot.start_time,
-    slot.timezone || fallbackTz,
-  );
-
-  const dt = new Date(iso);
-
-  return {
-    date: formatDate(dt),
-    time: formatTime(dt),
-    tz: slot.timezone || fallbackTz,
-  };
+  // Historical confirmation fields are already provider-local wall values.
+  return { date: date || "N/A", time: time || "N/A", tz };
 };
 
 const getAppointmentPayload = (raw) =>
@@ -86,16 +81,18 @@ const normalizeSingleService = (appt, tzFallback) => {
   const rawLineTotal = Number(appt?.line_total ?? appt?.total_with_tip ?? 0);
 
   return {
-    appointment_id: appt?.id,
+    appointment_id: appt?.id || appt?.appointment_id,
 
-    name: svc.name,
+    name: svc.name || appt?.service_line?.name,
 
     provider_name:
-      svc?.recruiter?.full_name || svc?.recruiter?.name || "Provider",
+      svc?.recruiter?.full_name || svc?.recruiter?.name || appt?.provider_name || "Provider",
 
     date: svc.date || appt?.date,
 
     start_time: svc.start_time || appt?.start_time,
+
+    start_utc: svc.start_utc || appt?.start_utc,
 
     timezone: svc.timezone || appt?.timezone || tzFallback,
 
@@ -1365,7 +1362,7 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
               sx={{ border: 1, borderColor: "#ddd", borderRadius: 2, mb: 2 }}
             >
               {order.services.map((s) => {
-                const dt = { date: s.date, time: s.time, tz: s.tz };
+                const dt = buildDisplayDateTime(s, userTz);
 
                 const lineStatus = String(
                   s.payment_status || s.paid_via || order.payment_status || "",
