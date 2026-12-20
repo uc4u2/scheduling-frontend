@@ -183,3 +183,19 @@ describe("BookingConfirmation card-on-file return states", () => {
     });
   });
 });
+
+
+test("cached single confirmation uses provider-local time without local fields", async () => {
+  sessionStorage.clear();
+  sessionStorage.setItem("booking_confirmation", JSON.stringify({
+    appointment: { id: 1, payment_status: "unpaid", service: {
+      name: "Synthetic service", recruiter: {name: "Provider"}, date: "2027-01-30",
+      start_time: "10:00", timezone: "America/Vancouver", base_price: 10,
+    }},
+  }));
+  mockGetWebsiteShellByHost.mockResolvedValue({});
+  mockGetWebsiteShell.mockResolvedValue({});
+  mockApiGet.mockResolvedValue({data: {}});
+  render(<BookingConfirmation slugOverride="tenant" />);
+  expect(await screen.findByText("2027-01-30 - 10:00 (America/Vancouver)")).toBeInTheDocument();
+});
