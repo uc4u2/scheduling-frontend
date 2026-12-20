@@ -592,6 +592,34 @@ describe("CheckoutFormCore", () => {
     );
   });
 
+  test("adding a repeated wall-time occurrence preserves the other cart line", async () => {
+    const first = {
+      id: "107-2027-11-07-01:15", type: "service", service_id: 107,
+      service_name: "Synthetic service", price: 50, artist_id: 16,
+      date: "2027-11-07", start_time: "01:15", end_time: "01:45",
+      start_utc: "2027-11-07T05:15:00Z", end_utc: "2027-11-07T05:45:00Z",
+      timezone: "America/Toronto", availability_id: 1, quantity: 1,
+      addon_ids: [], addons: [], hold_started_at: new Date().toISOString(),
+    };
+    mockLoadCart.mockReturnValue([first]);
+    render(
+      <CheckoutFormCore companySlug="test-studio" paymentsEnabled
+        tipEnabled={false} displayCurrency="CAD" policy={{ mode: "pay" }}
+        service={{ id: 107, name: "Synthetic service", base_price: 50 }}
+        artist={{ id: 16, full_name: "Provider" }}
+        slot={{ ...first, start_utc: "2027-11-07T06:15:00Z",
+          end_utc: "2027-11-07T06:45:00Z", availability_id: 2 }} />
+    );
+    await waitFor(() => {
+      const saved = mockSaveCart.mock.calls.at(-1)?.[0];
+      expect(saved).toHaveLength(2);
+      expect(saved.map((line) => line.start_utc)).toEqual([
+        first.start_utc, "2027-11-07T06:15:00Z",
+      ]);
+      expect(new Set(saved.map((line) => line.id)).size).toBe(2);
+    });
+  });
+
   test("service hosted checkout preserves the selected availability row in cart payload", async () => {
     mockLoadCart.mockReturnValue([
       {

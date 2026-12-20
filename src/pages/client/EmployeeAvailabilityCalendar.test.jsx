@@ -91,6 +91,39 @@ describe("EmployeeAvailabilityCalendar", () => {
     expect(await screen.findByText("TZ: America/Toronto")).toBeInTheDocument();
   });
 
+  it("hands off the selected occurrence when two slots have the same wall time", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2027-11-07T12:00:00Z"));
+    try {
+      const slots = ["2027-11-07T05:15:00Z", "2027-11-07T06:15:00Z"].map(
+        (start_utc, index) => ({
+          date: "2027-11-07", start_time: "01:15", end_time: "01:45",
+          timezone: "America/Toronto", start_utc, availability_id: index + 1,
+          end_utc: index === 0 ? "2027-11-07T05:45:00Z" : "2027-11-07T06:45:00Z",
+        })
+      );
+      api.get.mockImplementation((url) => Promise.resolve({
+        data: url.endsWith("/availability") ? { slots } : { slots: [] },
+      }));
+      const onSlotSelect = jest.fn();
+      render(
+        <EmployeeAvailabilityCalendar companySlug="test-studio" artistId="7"
+          serviceId="12" serviceName="Consultation" onSlotSelect={onSlotSelect} />
+      );
+      const options = await screen.findAllByRole("button", { name: /^01:15/ });
+      expect(options).toHaveLength(2);
+      fireEvent.click(options[1]);
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(onSlotSelect).toHaveBeenCalledWith(expect.objectContaining({
+        start_time: "01:15", start_utc: slots[1].start_utc,
+        end_utc: slots[1].end_utc, availability_id: 2,
+        timezone: "America/Toronto",
+      }));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("keeps the calendar stable while another date loads and does not auto-scroll", async () => {
     const today = new Date();
     const todayKey = ymd(today);
