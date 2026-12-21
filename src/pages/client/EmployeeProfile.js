@@ -19,6 +19,7 @@ import { APP_ORIGIN } from "../../config/origins";
 import { isNativeRuntime } from "../../utils/runtime";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import EmployeeAvailabilityCalendar from "./EmployeeAvailabilityCalendar";
+import { AppointmentSelectionActions, AppointmentSelectionSummary, useAppointmentSelection } from "./AppointmentSelectionActions";
 import { getTenantHostMode } from "../../utils/tenant";
 import { buildEmployeeProfileBookingParams } from "../../utils/employeeBookingParams";
 
@@ -48,6 +49,7 @@ const EmployeeProfile = ({ slugOverride }) => {
 
   const isEmbed = searchParams.get("embed") === "1";
   const serviceId = searchParams.get("service_id") || routeServiceId;
+  const appointmentSelection = useAppointmentSelection(effectiveSlug);
   const departmentId = searchParams.get("department_id") || "";
 
   const [profile, setProfile] = useState(null);
@@ -344,6 +346,16 @@ const EmployeeProfile = ({ slugOverride }) => {
               serviceId={serviceId}
               departmentId={departmentId}
               onSlotSelect={handleSlotSelected}
+              selectionCartKey={JSON.stringify(appointmentSelection.items)}
+              selectionSummary={<AppointmentSelectionSummary selection={appointmentSelection} />}
+              renderSelectionActions={(slot, onSaved) => <AppointmentSelectionActions
+                selection={appointmentSelection}
+                service={services.find(s => String(s.id) === String(serviceId))}
+                artist={{ ...profile, id: employeeId }}
+                slot={slot}
+                onReview={handleSlotSelected}
+                onSaved={onSaved}
+              />}
             />
           </Box>
         )}

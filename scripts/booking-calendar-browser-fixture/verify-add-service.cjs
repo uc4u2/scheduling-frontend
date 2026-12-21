@@ -13,7 +13,7 @@ const outer = "http://salon-fixture.test";
 const alias = "http://alias-fixture.test";
 const fixed = new Date("2027-01-30T12:00:00Z");
 const theme = ":root{--sched-primary:#785448;--page-btn-bg:#785448;--page-btn-color:#fff;--page-surface-bg:#fffaf5;--page-calendar-surface:#fffaf5;--page-body-color:#302322;--page-border-color:#d9cac2;--page-btn-bg-soft:#f1e4dc;--theme-card:#fffaf5;--theme-surface:#f1e4dc;--theme-fg:#302322}body{margin:0;background:#fffaf5}";
-const dimensions = [[375,812],[390,844],[481,852],[1440,900]];
+const dimensions = [[320,700],[375,812],[390,844],[481,852],[768,900],[1440,900]];
 const screenshot = (page, name) => page.screenshot({path:path.join(evidence, `${name}.png`)});
 const cart = async frame => {
   const { items, mutations } = await frame.evaluate(() => ({
@@ -65,7 +65,7 @@ async function selectIndividual(frame, touch) {
   const mobile=await frame.evaluate(()=>innerWidth<600);
   const scope=mobile?frame.locator('.MuiDrawer-root').filter({hasText:"Select a time"}):frame;
   await act(scope.getByRole("button",{name:"10:00",exact:true}).first(),touch);
-  await act(frame.getByRole("button",{name:"Continue",exact:true}),touch);
+  await act(frame.getByRole("button",{name:baseline?"Continue":"Review & Continue",exact:true}),touch);
   await frame.getByText("Review Your Booking",{exact:true}).waitFor();
   const selected = new URL(frame.url()).searchParams;
   assert.equal(selected.get("employee_id"),"7");
@@ -73,7 +73,7 @@ async function selectIndividual(frame, touch) {
   await act(frame.getByRole("button",{name:"Confirm & Continue"}),touch);
   await frame.getByRole("button",{name:"Add Another Service"}).waitFor();
 }
-async function select(frame, touch, index) {
+async function select(frame, touch, index, early = false) {
   await act(frame.getByRole("button",{name:/check availability/i}),touch);
   const mobile = await frame.evaluate(()=>innerWidth<600);
   const calendar=frame.locator(".MuiDialog-paper");
@@ -81,6 +81,11 @@ async function select(frame, touch, index) {
   await act(timeScope.locator('button[title="2 providers available at this time"]').nth(index*2),touch);
   const providerScope=mobile?frame.getByRole("dialog",{name:"Choose a provider"}):calendar;
   await act(providerScope.getByRole("button",{name:"Select",exact:true}).nth(index),touch);
+  if (!baseline) {
+    const actions = frame.getByRole("button", {name: early ? "Save & Add Another" : "Review & Continue", exact:true});
+    await act(actions,touch);
+    if (early) return;
+  }
   await frame.getByText("Review Your Booking",{exact:true}).waitFor();
   const selected = new URL(frame.url()).searchParams;
   assert.equal(selected.get("employee_id"),index?"8":"7");
@@ -104,6 +109,25 @@ async function journey(browser, mode, [width,height]) {
     await page.goto(entry);
     const direct=mode==="direct"||mode==="individual";
     let frame=direct?page.mainFrame():await openService(page,mode,0,touch);
+    if(process.env.BOOKING_EARLY === "1" && !direct) {
+      await select(frame,touch,0,true);
+      const first = (await cart(frame))[0];
+      assert.equal(first.start_utc,"2027-01-30T18:00:00.000Z");
+      assert.equal(first.hold_duration_minutes,10);
+      await screenshot(page,`early-${name}-saved`);
+      await page.clock.setFixedTime(new Date(fixed.getTime()+180000));
+      await act(frame.getByRole("button",{name:"Browse other services",exact:true}).first(),touch);
+      await page.locator('iframe[title="Service booking"],iframe[title="Salon booking"]').waitFor({state:"detached"});
+      frame=await openService(page,mode,1,touch);
+      await select(frame,touch,1);
+      const items=await cart(frame);
+      assert.equal(items.length,2);
+      assert.deepEqual(items.find(x=>x.service_id===12),first);
+      assert.equal(items.find(x=>x.service_id===13).hold_started_at,new Date(fixed.getTime()+180000).toISOString());
+      await screenshot(page,`early-${name}-checkout`);
+      console.log("PASS early basket",name);
+      return;
+    }
     if(mode==="individual") await selectIndividual(frame,touch);
     else await select(frame,touch,0);
     await act(frame.getByRole("button",{name:"Add-on(s)"}),touch);

@@ -1,0 +1,78 @@
+import { CartTypes } from "./cart";
+
+export function sameAppointment(item, candidate) {
+  if ((item.type || CartTypes.SERVICE) !== CartTypes.SERVICE ||
+      String(item.service_id) !== String(candidate.service_id) ||
+      String(item.artist_id) !== String(candidate.artist_id)) return false;
+  if (item.start_utc && candidate.start_utc) {
+    return Date.parse(item.start_utc) === Date.parse(candidate.start_utc);
+  }
+  if (item.availability_id != null && candidate.availability_id != null &&
+      String(item.availability_id) !== String(candidate.availability_id)) return false;
+  return item.date === candidate.date && item.start_time === candidate.start_time;
+}
+
+export function selectionRemaining(item, currentMinutes, now = Date.now()) {
+  const start = Date.parse(item?.hold_started_at);
+  const minutes = Number(item?.hold_duration_minutes ?? currentMinutes);
+  if (!Number.isFinite(start) || !Number.isFinite(minutes) || minutes <= 0) return null;
+  return start + minutes * 60_000 - now;
+}
+
+export function mergeAppointment(items, service, artist, slot, { minutes, now = Date.now() } = {}) {
+  if (items.some(item => [CartTypes.PRODUCT, CartTypes.PACKAGE].includes(item.type))) {
+    throw new Error("Please complete or clear your current basket before booking a service.");
+  }
+  const line = {
+    id: `${service.id}-${artist?.id}-${slot.start_utc || [slot.date, slot.start_time, slot.availability_id].join("-")}`,
+    type: CartTypes.SERVICE,
+    service_id: service.id,
+    service_name: service.name,
+    price: Number(service.base_price ?? 0),
+    duration: service.duration,
+    allow_packages: Boolean(service.allow_packages),
+    artist_name: artist?.full_name || artist?.name || "Provider",
+    artist_id: artist?.id,
+    date: slot.date,
+    start_time: slot.start_time,
+    end_time: slot.end_time,
+    start_utc: slot.start_utc || null,
+    end_utc: slot.end_utc || null,
+    availability_id: slot.availability_id ?? slot.id ?? null,
+    timezone: slot.timezone || null,
+    addon_ids: slot.addon_ids || [],
+    addons: slot.addons || [],
+    couponApplied: false,
+    coupon: null,
+    tip_mode: "percent",
+    tip_value: 0,
+    tip_amount: 0,
+    quantity: 1,
+    hold_started_at: new Date(now).toISOString(),
+    ...(Number.isFinite(minutes) && minutes > 0 ? { hold_duration_minutes: minutes } : {}),
+  };
+  const existing = items.find(item => sameAppointment(item, line));
+  const saved = existing ? {
+    ...existing,
+    ...line,
+    addon_ids: existing.addon_ids ?? line.addon_ids,
+    addons: existing.addons ?? line.addons,
+    couponApplied: existing.couponApplied ?? line.couponApplied,
+    coupon: existing.coupon ?? line.coupon,
+    tip_mode: existing.tip_mode ?? line.tip_mode,
+    tip_value: existing.tip_value ?? line.tip_value,
+    tip_amount: existing.tip_amount ?? line.tip_amount,
+    hold_started_at: existing.hold_started_at || line.hold_started_at,
+    hold_duration_minutes: existing.hold_duration_minutes,
+  } : line;
+  if (existing) return [...items.filter(item => !sameAppointment(item, line)), saved];
+  return [...items, saved];
+}
+
+export function activeServiceSelections(items, minutes, now = Date.now()) {
+  return items.filter(item => {
+    if ([CartTypes.PRODUCT, CartTypes.PACKAGE].includes(item.type)) return true;
+    const remaining = selectionRemaining(item, minutes, now);
+    return remaining == null || remaining > 0;
+  });
+}

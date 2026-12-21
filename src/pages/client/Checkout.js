@@ -1,3 +1,4 @@
+import { mergeAppointment, selectionRemaining } from "../../utils/appointmentCart";
 // src/pages/client/Checkout.js
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
@@ -514,69 +515,14 @@ export function CheckoutFormCore({
   useEffect(() => {
     if (!service || !slot) return;
     const saved = loadCart();
-    const hasProducts = saved.some((item) => (item?.type || CartTypes.SERVICE) === CartTypes.PRODUCT);
-    if (hasProducts) {
-      setErr("Please complete or clear your product purchase before booking a service.");
+    try {
+      const merged = mergeAppointment(saved, service, artist, slot);
+      saveCart(merged);
+      setCart(merged);
+    } catch (error) {
+      setErr(error.message);
       setCart(saved);
-      return;
     }
-
-    const newItem = {
-      id: `${service.id}-${artist?.id}-${slot.start_utc || [slot.date, slot.start_time, slot.availability_id].join("-")}`,
-      type: CartTypes.SERVICE,
-      service_id: service.id,
-      service_name: service.name,
-      price: Number(service.base_price ?? 0),
-      allow_packages: Boolean(service.allow_packages),
-      artist_name: artist?.full_name || artist?.name || "Provider",
-      artist_id: artist?.id,
-      date: slot.date,
-      start_time: slot.start_time,
-      end_time: slot.end_time,
-      start_utc: slot.start_utc || null,
-      end_utc: slot.end_utc || null,
-      availability_id: slot.availability_id ?? slot.id ?? null,
-      timezone: slot.timezone || null,
-      addon_ids: slot.addon_ids || [],
-      addons: slot.addons || [],
-      couponApplied: false,
-      coupon: null,
-      tip_mode: "percent",
-      tip_value: 0,
-      tip_amount: 0,
-      quantity: 1,
-      hold_started_at: new Date().toISOString(),
-    };
-
-    const matchesAppointment = (item) => {
-      if ((item.type || CartTypes.SERVICE) !== CartTypes.SERVICE ||
-          String(item.service_id) !== String(newItem.service_id) ||
-          String(item.artist_id) !== String(newItem.artist_id)) return false;
-      if (item.start_utc && newItem.start_utc) {
-        return Date.parse(item.start_utc) === Date.parse(newItem.start_utc);
-      }
-      if (item.availability_id != null && newItem.availability_id != null &&
-          String(item.availability_id) !== String(newItem.availability_id)) return false;
-      return item.date === newItem.date && item.start_time === newItem.start_time;
-    };
-    const existing = saved.find(matchesAppointment);
-    // Returning from Review to the same appointment must retain its original
-    // hold deadline and the selections made in Checkout.
-    const itemToSave = existing ? {
-      ...existing,
-      ...newItem,
-      addon_ids: existing.addon_ids ?? newItem.addon_ids,
-      addons: existing.addons ?? newItem.addons,
-      couponApplied: existing.couponApplied ?? newItem.couponApplied,
-      coupon: existing.coupon ?? newItem.coupon,
-      tip_mode: existing.tip_mode ?? newItem.tip_mode,
-      tip_value: existing.tip_value ?? newItem.tip_value,
-      tip_amount: existing.tip_amount ?? newItem.tip_amount,
-      hold_started_at: existing.hold_started_at || newItem.hold_started_at,
-    } : newItem;
-    const merged = [...saved.filter((item) => !matchesAppointment(item)), itemToSave];
-    saveCart(merged);
-    setCart(merged);
   }, [service, artist, slot]);
 
   useEffect(() => {
@@ -946,7 +892,7 @@ export function CheckoutFormCore({
   const [holdState, setHoldState] = useState({ overall: null, perItem: {} });
 
   useEffect(() => {
-    if (!holdMinutes || holdMinutes <= 0 || serviceItems.length === 0) {
+    if (serviceItems.length === 0 || (!holdMinutes && !serviceItems.some(item => item.hold_duration_minutes))) {
       setHoldState({ overall: null, perItem: {} });
       return;
     }
@@ -960,9 +906,8 @@ export function CheckoutFormCore({
       let minPositive = null;
 
       serviceItems.forEach((item) => {
-        const started = Date.parse(item?.hold_started_at);
-        if (!Number.isFinite(started)) return;
-        const remaining = started + holdMinutes * 60 * 1000 - now;
+        const remaining = selectionRemaining(item, holdMinutes, now);
+        if (remaining == null) return;
         perItem[item.id] = remaining;
         if (remaining <= 0) {
           expiredIds.push(item.id);
@@ -975,7 +920,7 @@ export function CheckoutFormCore({
         const filtered = cart.filter((item) => !expiredIds.includes(item.id));
         if (filtered.length !== cart.length) {
           persist(filtered);
-          setErr("The hold window expired. Please reselect your service time before checking out.");
+          setErr("A selection expired. Please select that appointment time again.");
           const hasRemainingServices = filtered.some((item) => !isProduct(item));
           if (!hasRemainingServices && slugLocal) {
             releasePendingCheckout({ slug: slugLocal }).catch(() => {});

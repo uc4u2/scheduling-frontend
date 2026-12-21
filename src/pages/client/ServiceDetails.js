@@ -33,6 +33,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import { useTheme, alpha } from "@mui/material/styles";
 import { useNavWithEmbed } from "../../embed";
+import { AppointmentSelectionActions, AppointmentSelectionSummary, useAppointmentSelection } from "./AppointmentSelectionActions";
 import PublicPageShell from "./PublicPageShell";
 import { useTenantTransactionalShell } from "./TenantTransactionalShell";
 import { getUserTimezone } from "../../utils/timezone";
@@ -462,8 +463,14 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
   const [isFetchingSlots, setIsFetchingSlots] = useState(false);
 
   /* inline provider picker under time */
+  const appointmentSelection = useAppointmentSelection(slug);
+  const selectionCartKey = JSON.stringify(appointmentSelection.items);
+  const [chosenProvider, setChosenProvider] = useState(null);
   const [selectedTimeKey, setSelectedTimeKey] = useState(""); // start_utc key
   const selectedSlot = daySlots.find((s) => s.key === selectedTimeKey);
+  const explicitProvider = selectedSlot?.providers?.find(p => chosenProvider?.key === selectedSlot.key && String(p.id) === String(chosenProvider.id));
+  const explicitParams = explicitProvider && buildServiceDetailsBookingParams({ slot: selectedSlot, artist: explicitProvider, serviceId, departmentId });
+  const explicitSlot = explicitParams ? Object.fromEntries(explicitParams) : null;
 
   /* month availability dots cache: { 'YYYY-MM-DD': true|false } */
   const [availableMap, setAvailableMap] = useState({});
@@ -640,7 +647,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
 
   /* helper: fetch availability for one employee + one date (canonical route, with safe fallback) */
   const fetchAvail = async (empId, dateStr, signal) => {
-    const cacheKey = `${slug}|${serviceId}|${empId}|${dateStr}`;
+    const cacheKey = `${slug}|${serviceId}|${empId}|${dateStr}|${selectionCartKey}`;
     const now = Date.now();
     const cached = availCacheRef.current.get(cacheKey);
     if (cached && cached.expiresAt > now) return cached.data;
@@ -866,7 +873,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
       cancelled = true;
       if (controller) controller.abort();
     };
-  }, [calendarOpen, debouncedDate, activeArtistId, employees, slug, serviceId, departmentId, selectedTimeKey, selectionLock]);
+  }, [calendarOpen, debouncedDate, activeArtistId, employees, slug, serviceId, departmentId, selectedTimeKey, selectionLock, selectionCartKey]);
 
   const navigateToSlot = useCallback(
     (slot, artist) => {
@@ -893,9 +900,9 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
     (artist, slotOverride = null) => {
       const slot = slotOverride || selectedSlot;
       if (!slot) return;
-      navigateToSlot(slot, artist);
+      setChosenProvider({ id: artist.id, key: slot.key });
     },
-    [navigateToSlot, selectedSlot]
+    [selectedSlot]
   );
 
   /* time click → open/close inline provider picker */
@@ -924,11 +931,12 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
         return key;
       });
       if (source === "user") {
+        setChosenProvider(null);
         setSelectionLock("user");
         setFlowStage("time-user-picked");
 
         if (slot.providers?.length === 1) {
-          navigateToSlot(slot, slot.providers[0]);
+          setChosenProvider({ id: slot.providers[0].id, key: slot.key });
           return;
         }
       } else if (source === "auto") {
@@ -936,7 +944,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
         setFlowStage("time-auto-picked");
       }
     },
-    [isMobile, navigateToSlot, scrollProvidersIntoView, selectionLock]
+    [isMobile, scrollProvidersIntoView, selectionLock]
   );
 
   const handleJumpToProviders = () => {
@@ -1123,6 +1131,20 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             ))}
           </Stack>
         )}
+        {explicitSlot && explicitProvider && <AppointmentSelectionActions
+          selection={appointmentSelection}
+          service={service}
+          artist={explicitProvider}
+          slot={explicitSlot}
+          onReview={() => navigateToSlot(selectedSlot, explicitProvider)}
+          onSaved={() => {
+            setChosenProvider(null);
+            setSelectionLock("user");
+            setProviderSheetOpen(false);
+            if (isMobile) setTimeSheetOpen(true);
+          }}
+        />}
+        <AppointmentSelectionSummary selection={appointmentSelection} />
       </Paper>
     );
   };
@@ -1922,6 +1944,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                 }}
               >
                 <TimeListContent variant="drawer" />
+                <AppointmentSelectionSummary selection={appointmentSelection} />
               </Box>
             </Box>
           </SwipeableDrawer>

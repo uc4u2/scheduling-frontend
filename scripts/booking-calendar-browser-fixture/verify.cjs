@@ -127,6 +127,7 @@ async function selectAll(frame,page,touch,mobile,options) {
   const providerButton=providers.nth(options.provider===8?1:0);
   if(options.keyboard) await keyboardActivate(page,providerButton);
   else await act(providerButton,touch);
+  await act(frame.getByRole("button",{name:"Review & Continue",exact:true}),touch);
   await frame.getByText("Review Your Booking",{exact:true}).waitFor({timeout:6500});
 }
 async function validateReview(frame,expectedProvider,date) {
@@ -158,7 +159,7 @@ async function selectIndividual(frame,touch,mobile) {
   const time=scope.getByRole("button",{name:"10:00",exact:true}).first();
   await time.waitFor();
   await act(time,touch);
-  await act(frame.getByRole("button",{name:"Continue",exact:true}),touch);
+  await act(frame.getByRole("button",{name:"Review & Continue",exact:true}),touch);
   await frame.getByText("Review Your Booking",{exact:true}).waitFor({timeout:6500});
 }
 async function journey(browser,mode,dimensions,zone) {

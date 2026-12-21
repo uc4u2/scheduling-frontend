@@ -100,6 +100,9 @@ export default function EmployeeAvailabilityCalendar({
   departmentId: departmentIdProp,
   serviceName,
   onSlotSelect, // optional callback({ date, start_time, timezone })
+  renderSelectionActions,
+  selectionSummary,
+  selectionCartKey = "",
   autoSelectFirstTime = AUTO_SELECT_FIRST_TIME,
   autoScrollToTimes = false,
 }) {
@@ -127,6 +130,7 @@ export default function EmployeeAvailabilityCalendar({
   const cacheRef = useRef(new Map());
   const inflightRef = useRef(new Map());
   const monthCacheRef = useRef(new Map());
+  const [explicitTime, setExplicitTime] = useState("");
   const [selectedTime, setSelectedTime] = useState(""); // canonical slot identity
   const [saving, setSaving] = useState(false);
   const [priceInfo, setPriceInfo] = useState(null); // optional: fetched price
@@ -209,7 +213,7 @@ export default function EmployeeAvailabilityCalendar({
   useEffect(() => {
     if (!companySlug || !artistId || !serviceId || !debouncedDate) return;
 
-    const cacheKey = `${companySlug}|${serviceId}|${artistId}|${debouncedDate}`;
+    const cacheKey = `${companySlug}|${serviceId}|${artistId}|${debouncedDate}|${selectionCartKey}`;
     const now = Date.now();
     const cached = cacheRef.current.get(cacheKey);
     if (cached && cached.expiresAt > now) {
@@ -313,7 +317,7 @@ export default function EmployeeAvailabilityCalendar({
         setLoading(false);
         setHasLoadedOnce(true);
       });
-  }, [companySlug, artistId, serviceId, departmentId, debouncedDate, userTz]);
+  }, [companySlug, artistId, serviceId, departmentId, debouncedDate, userTz, selectionCartKey]);
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -522,14 +526,11 @@ export default function EmployeeAvailabilityCalendar({
     );
   };
 
-  const confirmSelection = async () => {
-    if (!selectedDate || !selectedTime) {
-      alert("Pick a date & time first.");
-      return;
-    }
+  const selectedChoice = () => {
+    if (!selectedDate || !selectedTime) return null;
     const matchedSlot = slots.find((s) => slotSelectionKey(s) === selectedTime);
-    if (!matchedSlot) return;
-    const chosen = {
+    if (!matchedSlot || !slotIsAvailable(matchedSlot)) return null;
+    return {
       date: matchedSlot.date || selectedDate,
       start_time: matchedSlot.start_time,
       end_time: matchedSlot?.end_time || null,
@@ -544,7 +545,11 @@ export default function EmployeeAvailabilityCalendar({
         displayTimezone ||
         userTz,
     };
+  };
 
+  const confirmSelection = async () => {
+    const chosen = selectedChoice();
+    if (!chosen) return;
     if (typeof onSlotSelect === "function") {
       onSlotSelect(chosen);
       return;
@@ -624,6 +629,7 @@ export default function EmployeeAvailabilityCalendar({
             onClick={() => {
               if (isFullGroup || alreadyBooked) return;
               setSelectedTime(slotKey);
+              setExplicitTime(slotKey);
               if (isMobile) {
                 setTimeSheetOpen(false);
               }
@@ -919,8 +925,11 @@ export default function EmployeeAvailabilityCalendar({
           </Box>
         </SwipeableDrawer>
 
+        {renderSelectionActions && explicitTime === selectedTime && !loading && selectedChoice() &&
+          renderSelectionActions(selectedChoice(), () => { setExplicitTime(""); setSelectedTime(""); if (isMobile) setTimeSheetOpen(true); })}
+        {selectionSummary}
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems="center" justifyContent="center">
-          <Button
+          {!renderSelectionActions && <Button
             variant="contained"
             disabled={saving || loading || !selectedTime}
             onClick={confirmSelection}
@@ -928,7 +937,7 @@ export default function EmployeeAvailabilityCalendar({
             sx={primaryButtonSx}
           >
             {saving ? "Opening…" : "Continue"}
-          </Button>
+          </Button>}
           <Button
             onClick={() => navigate(-1)}
             variant="text"

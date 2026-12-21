@@ -1,3 +1,6 @@
+import { loadCart, setCartTenantContext } from "../../utils/cart";
+import { sameAppointment } from "../../utils/appointmentCart";
+import { AppointmentSelectionActions, AppointmentSelectionSummary, useAppointmentSelection } from "./AppointmentSelectionActions";
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavWithEmbed } from "../../embed";
@@ -33,6 +36,23 @@ import { isoFromParts, formatDate, formatTime } from "../../utils/datetime";
 import { getUserTimezone } from "../../utils/timezone";
 
 const Checkout = React.lazy(() => import("./Checkout"));
+
+function DirectAppointmentCalendar({ companySlug, service, artist, onSlotSelect, ...props }) {
+  const selection = useAppointmentSelection(companySlug);
+  return <EmployeeAvailabilityCalendar
+    {...props}
+    companySlug={companySlug}
+    serviceId={service.id}
+    artistId={artist.id}
+    onSlotSelect={onSlotSelect}
+    selectionCartKey={JSON.stringify(selection.items)}
+    selectionSummary={<AppointmentSelectionSummary selection={selection} />}
+    renderSelectionActions={(slot, onSaved) => <AppointmentSelectionActions
+      selection={selection} service={service} artist={artist} slot={slot}
+      onReview={onSlotSelect} onSaved={onSaved}
+    />}
+  />;
+}
 
 export default function BookingFlowContainer({ companySlug, preselect, initialServiceId = null }) {
   /* ─────────────────────────── state ─────────────────────────── */
@@ -72,7 +92,10 @@ export default function BookingFlowContainer({ companySlug, preselect, initialSe
 
         setService(svc);
         setArtist(emp);
+        setCartTenantContext(companySlug);
+        const existing = loadCart().find(item => sameAppointment(item, { ...preselect, artist_id: preselect.employee_id }));
         setSlot({
+          ...(existing ? { addons: existing.addons, addon_ids: existing.addon_ids } : {}),
           date: preselect.date,
           start_time: preselect.start_time,
           end_time: preselect.end_time || null,
@@ -318,10 +341,10 @@ export default function BookingFlowContainer({ companySlug, preselect, initialSe
 
       {/* ──────────────── 3. pick slot for artist ──────────────── */}
       {step === 3 && service && artist && (
-        <EmployeeAvailabilityCalendar
+        <DirectAppointmentCalendar
           companySlug={companySlug}
-          serviceId={service.id}
-          artistId={artist.id}
+          service={service}
+          artist={artist}
           renderSlot={(slotData, handleClick) => {
             const isBooked =
               ["booked", "unavailable"].includes(slotData.type) ||

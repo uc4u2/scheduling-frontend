@@ -1,3 +1,4 @@
+import { selectionRemaining } from "../../utils/appointmentCart";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams, useLocation } from "react-router-dom";
 import {
@@ -279,7 +280,7 @@ const MyBasketBase = ({ slugOverride, disableShell = false, pageStyleOverride = 
   }, [slug, disableShell]);
 
   useEffect(() => {
-    if (!holdMinutes || holdMinutes <= 0 || serviceItems.length === 0) {
+    if (serviceItems.length === 0 || (!holdMinutes && !serviceItems.some(item => item.hold_duration_minutes))) {
       setHoldState({ overall: null, perItem: {} });
       return;
     }
@@ -293,9 +294,8 @@ const MyBasketBase = ({ slugOverride, disableShell = false, pageStyleOverride = 
       let minPositive = null;
 
       serviceItems.forEach((item) => {
-        const started = Date.parse(item?.hold_started_at);
-        if (!Number.isFinite(started)) return;
-        const remaining = started + holdMinutes * 60 * 1000 - now;
+        const remaining = selectionRemaining(item, holdMinutes, now);
+        if (remaining == null) return;
         perItem[item.id] = remaining;
         if (remaining <= 0) {
           expiredIds.push(item.id);
@@ -309,7 +309,7 @@ const MyBasketBase = ({ slugOverride, disableShell = false, pageStyleOverride = 
         if (filtered.length !== items.length) {
           saveCart(filtered);
           setItems(filtered);
-          setSnack({ open: true, msg: "Service holds expired. Please reselect your appointment times." });
+          setSnack({ open: true, msg: "A selection expired. Please select that appointment time again." });
           const hasRemainingServices = filtered.some((item) => item.type !== CartTypes.PRODUCT);
           if (!hasRemainingServices && slug) {
             releasePendingCheckout({ slug }).catch(() => {});
@@ -733,12 +733,12 @@ const MyBasketBase = ({ slugOverride, disableShell = false, pageStyleOverride = 
           )}
         </Stack>
 
-        {typeof holdMinutes === "number" && holdMinutes > 0 && serviceItems.length > 0 && holdState.overall !== null && (
+        {serviceItems.length > 0 && holdState.overall !== null && (
           <Card variant="outlined" sx={{ p: 2 }}>
             <Typography variant="body2" sx={{ mt: 1.5 }}>
               {holdState.overall > 0
-                ? `We're holding your selected times for ${formatHoldCountdown(holdState.overall)}. Complete checkout before the timer runs out or the slots will be released.`
-                : "The hold window has expired. If you continue, the selected times may no longer be available."}
+                ? `Earliest selection expires in ${formatHoldCountdown(holdState.overall)}. Availability is checked again when you complete your booking.`
+                : "A selection expired. Please choose an available time again."}
             </Typography>
           </Card>
         )}

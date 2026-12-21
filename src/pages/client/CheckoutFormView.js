@@ -182,7 +182,7 @@ export function CheckoutFormView(props) {
           Checkout
         </Typography>
 
-      {typeof holdMinutes === "number" && holdMinutes > 0 && serviceItems.length > 0 && holdState.overall !== null && (
+      {serviceItems.length > 0 && holdState.overall !== null && (
         <Alert
           severity={holdState.overall > 60_000 ? "info" : "warning"}
           sx={{
@@ -194,8 +194,8 @@ export function CheckoutFormView(props) {
           }}
         >
           {holdState.overall > 0
-            ? `Selected times reserved for ${formatHoldCountdown(holdState.overall)}. Complete checkout before they're released.`
-            : "The hold window has expired. If you continue, the selected times may no longer be available."}
+            ? `Earliest selection expires in ${formatHoldCountdown(holdState.overall)}. Availability is checked again when you complete your booking.`
+            : "A selection expired. Please choose an available time again."}
         </Alert>
       )}
 
