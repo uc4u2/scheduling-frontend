@@ -120,6 +120,16 @@ describe("BookingConfirmation card-on-file return states", () => {
     expect(mockClearCheckoutRequestKey).not.toHaveBeenCalled();
   });
 
+  test("completed ordinary payment processing does not confirm the appointment", async () => {
+    mockApiGet.mockResolvedValue({ data: { id: "cs_capture_1", checkout_mode: "pay", currency: "CAD",
+      paid: false, payment_status: "unpaid", status: "complete", amount_total: 12000,
+      pending_checkout_id: "fixture-pending-reference", booking_fulfillment_status: "pending", appointments: [] } });
+    render(<BookingConfirmation slugOverride="tenant" />);
+    expect(await screen.findByText("Booking payment pending")).toBeInTheDocument();
+    expect(screen.queryByText("Order confirmed")).not.toBeInTheDocument();
+    expect(mockClearCheckoutRequestKey).not.toHaveBeenCalled();
+  });
+
   test("shows the processing message while card verification is still pending", async () => {
     mockApiGet.mockResolvedValue({
       data: {

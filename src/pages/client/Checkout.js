@@ -923,7 +923,7 @@ export function CheckoutFormCore({
           setErr("A selection expired. Please select that appointment time again.");
           const hasRemainingServices = filtered.some((item) => !isProduct(item));
           if (!hasRemainingServices && slugLocal) {
-            releasePendingCheckout({ slug: slugLocal }).catch(() => {});
+            releasePendingCheckout({ slug: slugLocal, reason: "selection_expired" }).catch(() => {});
           }
         }
       }
@@ -987,7 +987,7 @@ export function CheckoutFormCore({
     setErr("");
     persist(newCart);
     if (!hasRemainingServices && slugLocal) {
-      releasePendingCheckout({ slug: slugLocal }).catch(() => {});
+      releasePendingCheckout({ slug: slugLocal, reason: "selection_removed" }).catch(() => {});
     }
     if (newCart.length === 0) {
       onRequestAddService?.();

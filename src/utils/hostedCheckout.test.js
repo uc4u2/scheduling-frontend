@@ -83,6 +83,24 @@ describe("buildHostedCheckoutPayload", () => {
     expect(sessionStorage.getItem("checkout_pending_checkout_id")).toBe("pending-fixture");
   });
 
+  test("a selection expiry preserves the original payable operation and cancellation capability", async () => {
+    const scope = "fixture";
+    const first = getOrCreateCheckoutRequestKey({ scope, fingerprint: "basket" });
+    storeCheckoutContext({ pendingCheckoutId: "pending-fixture", sessionId: "cs_fixture", capacityCancelToken: "fixture-capability" });
+    const api = { post: jest.fn()
+      .mockResolvedValueOnce({ data: { released: false, status: "payment_capacity_active" } })
+      .mockResolvedValueOnce({ data: { released: true, payment_capacity_released: true } }) };
+    await releasePendingCheckout({ slug: scope, reason: "selection_expired", api });
+    expect(api.post).toHaveBeenCalledWith("/public/fixture/checkout/cancel", {
+      pending_checkout_id: "pending-fixture", reason: "selection_expired", capacity_cancel_token: "fixture-capability",
+    }, { noCompanyHeader: true });
+    expect(getOrCreateCheckoutRequestKey({ scope, fingerprint: "basket" })).toBe(first);
+    await releasePendingCheckout({ slug: scope, api });
+    expect(api.post.mock.calls[1][1].capacity_cancel_token).toBe("fixture-capability");
+    expect(getOrCreateCheckoutRequestKey({ scope, fingerprint: "basket" })).not.toBe(first);
+    expect(sessionStorage.getItem("checkout_capacity_cancel_token")).toBeNull();
+  });
+
   test("includes variant_id for product lines without trusting browser display fields", () => {
     const payload = buildHostedCheckoutPayload({
       cartItems: [

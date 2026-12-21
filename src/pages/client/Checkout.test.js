@@ -213,7 +213,7 @@ describe("CheckoutFormCore", () => {
     fireEvent.click(screen.getAllByRole("button")[0]);
 
     await waitFor(() => expect(onRequestAddService).toHaveBeenCalledTimes(1));
-    expect(mockReleasePendingCheckout).toHaveBeenCalledWith({ slug: "vandaorchidjewels" });
+    expect(mockReleasePendingCheckout).toHaveBeenCalledWith({ slug: "vandaorchidjewels", reason: "selection_removed" });
     expect(mockSaveCart).toHaveBeenCalledWith([]);
   });
 

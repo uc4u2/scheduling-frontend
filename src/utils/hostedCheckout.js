@@ -4,6 +4,7 @@ import { CartTypes, CartErrorCodes } from "./cart";
 
 const CHECKOUT_SESSION_KEY = "checkout_stripe_session_id";
 const PENDING_CHECKOUT_KEY = "checkout_pending_checkout_id";
+const CAPACITY_CANCEL_TOKEN_KEY = "checkout_capacity_cancel_token";
 const PRODUCT_ORDER_KEY = "checkout_product_order_id";
 const CHECKOUT_REQUEST_PREFIX = "schedulaa_checkout_request:";
 
@@ -383,13 +384,15 @@ export const buildHostedCheckoutPayload = ({
   return payload;
 };
 
-export const storeCheckoutContext = ({ sessionId, pendingCheckoutId, productOrderId }) => {
+export const storeCheckoutContext = ({ sessionId, pendingCheckoutId, productOrderId, capacityCancelToken }) => {
   try {
     if (sessionId) {
       sessionStorage.setItem(CHECKOUT_SESSION_KEY, sessionId);
     }
     if (pendingCheckoutId) {
       sessionStorage.setItem(PENDING_CHECKOUT_KEY, String(pendingCheckoutId));
+      if (capacityCancelToken) sessionStorage.setItem(CAPACITY_CANCEL_TOKEN_KEY, capacityCancelToken);
+      else sessionStorage.removeItem(CAPACITY_CANCEL_TOKEN_KEY);
     }
     if (productOrderId) {
       sessionStorage.setItem(PRODUCT_ORDER_KEY, String(productOrderId));
@@ -403,6 +406,7 @@ export const clearCheckoutContext = () => {
   try {
     sessionStorage.removeItem(CHECKOUT_SESSION_KEY);
     sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
+    sessionStorage.removeItem(CAPACITY_CANCEL_TOKEN_KEY);
     sessionStorage.removeItem(PRODUCT_ORDER_KEY);
   } catch {
     /* ignore storage errors */
@@ -451,6 +455,7 @@ export const startHostedCheckout = async ({
     sessionId,
     pendingCheckoutId,
     productOrderId,
+    capacityCancelToken: data?.capacity_cancel_token,
   });
 
   const target = resolveTargetWindow();
@@ -486,12 +491,13 @@ export const releasePendingCheckout = async ({ slug, reason = "user_cancelled", 
     return { released: false, status: "missing_slug", pendingCheckoutId };
   }
   try {
-    const payload = { pending_checkout_id: pendingCheckoutId, reason };
+    const capacityCancelToken = sessionStorage.getItem(CAPACITY_CANCEL_TOKEN_KEY);
+    const payload = { pending_checkout_id: pendingCheckoutId, reason, ...(capacityCancelToken ? { capacity_cancel_token: capacityCancelToken } : {}) };
     const { data } = await api.post(`/public/${slug}/checkout/cancel`, payload, { noCompanyHeader: true });
-    if (data?.released && data?.package_credit_released) {
+    if (data?.released && (data?.package_credit_released || data?.payment_capacity_released)) {
       clearCheckoutRequestKey({ scope: slug });
     }
-    clearCheckoutContext();
+    if (data?.status !== "payment_capacity_active" && data?.status !== "checkout_reconciliation_required") clearCheckoutContext();
     return { ...data, pendingCheckoutId };
   } catch (error) {
     const data = error?.response?.data;

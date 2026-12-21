@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import "../../src/i18n";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { ThemeProvider, createTheme } from "@mui/material/styles";

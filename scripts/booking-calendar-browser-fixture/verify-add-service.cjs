@@ -142,14 +142,21 @@ async function journey(browser, mode, [width,height]) {
       await act(timeScope.locator('button[title="2 providers available at this time"]').first(),touch);
       const providerScope=mobile?frame.getByRole("dialog",{name:"Choose a provider"}):calendar;
       await act(providerScope.getByRole("button",{name:"Select",exact:true}).first(),touch);
+      if (mobile) {
+        await frame.getByRole("dialog",{name:"Choose a time"}).waitFor({state:"hidden"});
+        await providerScope.waitFor({state:"visible"});
+      }
       await screenshot(page,`recurring-${name}-actions`);
       await act(frame.getByRole("button",{name:"Schedule Recurring Sessions"}),touch);
-      await frame.getByLabel("Choose package").selectOption("501");
+      const packageChoice=frame.getByLabel("Choose package");
+      await act(packageChoice,touch);
+      await packageChoice.selectOption("501");
       await screenshot(page,`recurring-${name}-configuration`);
       await act(frame.getByRole("button",{name:"Check Availability",exact:true}).last(),touch);
       await frame.getByText("Review requested appointments").waitFor();
       await screenshot(page,`recurring-${name}-partial`);
       const choice=frame.getByLabel("Appointment choice").nth(1);
+      await act(choice,touch);
       await choice.selectOption("0");
       await act(frame.getByRole("button",{name:"Add 2 appointments to basket"}),touch);
       const items=await cart(frame);

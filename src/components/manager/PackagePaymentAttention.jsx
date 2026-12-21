@@ -29,27 +29,38 @@ const amountLabel = (cents, currency) => cents == null || !currency
 
 export function PackagePaymentAttentionPanel({ data, onRefresh, compact = false, onReview, error = false }) {
   const items = data?.items || [];
+  const capacityItems = data?.capacity_items || [];
   const count = data?.attention_count || 0;
   if (error) return <Alert severity="warning" action={onRefresh && <Button onClick={onRefresh}>Retry</Button>}>Package payment attention could not be loaded.</Alert>;
   if (compact) {
-    return count > 0 ? (
+    return count + capacityItems.length > 0 ? (
       <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={onReview}>Review payments</Button>}>
-        {count} package {count === 1 ? "payment requires" : "payments require"} booking attention.
+        {capacityItems.length ? `${count + capacityItems.length} checkout operations require booking attention.` : `${count} package ${count === 1 ? "payment requires" : "payments require"} booking attention.`}
       </Alert>
     ) : null;
   }
-  if (!items.length) return null;
+  if (!items.length && !capacityItems.length) return null;
   const timezone = getUserTimezone();
   return (
     <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-        <Typography variant="h6">Package payment attention</Typography>
+        <Typography variant="h6">{capacityItems.length ? "Booking payment attention" : "Package payment attention"}</Typography>
         {onRefresh && <Button size="small" onClick={onRefresh}>Refresh status</Button>}
       </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         Checkout payments awaiting booking fulfillment or financial resolution, shown separately from linked payment totals.
       </Typography>
       <Stack spacing={1.5}>
+        {capacityItems.map(row => (
+          <Box key={row.checkout_reference} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
+            <Typography fontWeight={700}>{row.status === "paid_unfulfilled" ? "Payment received — Booking requires attention" : "Checkout capacity requires verification"}</Typography>
+            <Typography variant="body2">Appointment capacity remains protected while the original checkout is reconciled.</Typography>
+            <Typography variant="caption" display="block" sx={{ overflowWrap: "anywhere" }}>Checkout reference: {row.checkout_reference}</Typography>
+            {row.session_reference && <Typography variant="caption" display="block" sx={{ overflowWrap: "anywhere" }}>Session reference: {row.session_reference}</Typography>}
+            {row.payment_reference && <Typography variant="caption" display="block" sx={{ overflowWrap: "anywhere" }}>Payment reference: {row.payment_reference}</Typography>}
+            <Typography variant="body2" sx={{ mt: 1 }}>Verify the original payment with an authorized payments operator. If unresolved, open a Support Ticket using the checkout reference.</Typography>
+          </Box>
+        ))}
         {items.map((row) => (
           <Box key={row.checkout_reference} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
             <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" spacing={1}>

@@ -43,3 +43,16 @@ test("overview alert is actionable and does not alert during ordinary processing
   fireEvent.click(await screen.findByRole("button", { name: "Review payments" }));
   expect(onReview).toHaveBeenCalledTimes(1);
 });
+
+test("ordinary checkout with unresolved capacity is visible separately and clears on reconciliation", async () => {
+  attention = { items: [], attention_count: 0, capacity_items: [{
+    checkout_reference: "capacity-fixture", session_reference: "cs_fixture", status: "provider_outcome_unverified",
+  }] };
+  render(<ManagerPaymentsView />);
+  expect(await screen.findByText("Checkout capacity requires verification")).toBeInTheDocument();
+  expect(screen.getByText("Session reference: cs_fixture")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Refund$/i })).not.toBeInTheDocument();
+  attention = { items: [], attention_count: 0 };
+  fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
+  await waitFor(() => expect(screen.queryByText("Checkout capacity requires verification")).not.toBeInTheDocument());
+});

@@ -1043,7 +1043,7 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
             <Typography>Amount paid {money((stripeSession?.amount_total || 0) / 100, stripeSession?.currency)}</Typography>
           )}
           {refundObserved && (
-            <Typography>Recorded refund {money((stripeSession?.package_refunded_cents || 0) / 100, stripeSession?.currency)}</Typography>
+            <Typography>Recorded refund {money((stripeSession?.booking_refunded_cents ?? stripeSession?.package_refunded_cents ?? 0) / 100, stripeSession?.currency)}</Typography>
           )}
           {confirmed ? (
             <Alert severity="success" sx={{ mt: 2 }}>Your appointment is confirmed. You can view it in My Bookings.</Alert>

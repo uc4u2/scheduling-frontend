@@ -312,7 +312,7 @@ const MyBasketBase = ({ slugOverride, disableShell = false, pageStyleOverride = 
           setSnack({ open: true, msg: "A selection expired. Please select that appointment time again." });
           const hasRemainingServices = filtered.some((item) => item.type !== CartTypes.PRODUCT);
           if (!hasRemainingServices && slug) {
-            releasePendingCheckout({ slug }).catch(() => {});
+            releasePendingCheckout({ slug, reason: "selection_expired" }).catch(() => {});
           }
         }
       }
