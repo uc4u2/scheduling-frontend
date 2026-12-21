@@ -897,6 +897,10 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
         if (["paid_unfulfilled", "refund_observed"].includes(packageFulfillment)) {
           stripeRetryRef.current = 0;
           setStripeSessionStatus("review");
+        } else if (packageFulfillment === "checkout_closed") {
+          stripeRetryRef.current = 0;
+          setStripeSessionStatus("review");
+          if (slugOverride) clearCheckoutRequestKey({ scope: slugOverride });
         } else if (paidish) {
           stripeRetryRef.current = 0;
 
@@ -916,6 +920,11 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
           );
         } else if (stripeRetryRef.current >= MAX_STRIPE_SESSION_POLLS) {
           stripeRetryRef.current = 0;
+
+          if (packageFulfillment === "pending") {
+            setStripeSessionStatus("review");
+            return;
+          }
 
           setStripeSessionStatus("error");
 
@@ -1028,9 +1037,10 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
     );
   } else if (packageFulfillment) {
     const confirmed = packageFulfillment === "confirmed" && Boolean(stripeSession?.appointments?.length);
+    const checkoutClosed = packageFulfillment === "checkout_closed";
     const refundObserved = packageFulfillment === "refund_observed";
     const paymentReceived = packageFulfillment === "paid_unfulfilled" || refundObserved;
-    const title = confirmed ? "Booking confirmed" : refundObserved
+    const title = confirmed ? "Booking confirmed" : checkoutClosed ? "Checkout closed — booking not confirmed" : refundObserved
       ? "Refund recorded — booking not confirmed" : paymentReceived
         ? "Payment received — booking not confirmed" : "Booking payment pending";
     content = (
@@ -1049,7 +1059,8 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
             <Alert severity="success" sx={{ mt: 2 }}>Your appointment is confirmed. You can view it in My Bookings.</Alert>
           ) : (
             <Alert severity="info" sx={{ mt: 2 }}>
-              {paymentReceived ? "The selected appointment has not been booked. Contact the business with the reference below to resolve the payment and booking. Please do not pay again."
+              {checkoutClosed ? "The original checkout is closed without payment. Return to your basket to check availability and continue."
+                : paymentReceived ? "The selected appointment has not been booked. Contact the business with the reference below to resolve the payment and booking. Please do not pay again."
                 : "We are checking the payment status. Please wait for confirmation before booking again."}
             </Alert>
           )}
@@ -1059,6 +1070,8 @@ export default function BookingConfirmation({ slugOverride: slugProp }) {
           {productOrder && renderProductSummary()}
           {confirmed ? (
             <Button sx={{ mt: 2 }} variant="contained" onClick={() => go(`${basePath}/my-bookings`)}>My Bookings</Button>
+          ) : checkoutClosed ? (
+            <Button sx={{ mt: 2 }} variant="outlined" onClick={() => go(`${basePath}/basket`)}>Return to Basket</Button>
           ) : (
             <Button sx={{ mt: 2 }} variant="outlined" disabled={awaitingStripe} onClick={() => setStripeSessionFetchNonce(n => n + 1)}>Check booking status</Button>
           )}

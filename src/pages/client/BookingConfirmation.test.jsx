@@ -130,6 +130,17 @@ describe("BookingConfirmation card-on-file return states", () => {
     expect(mockClearCheckoutRequestKey).not.toHaveBeenCalled();
   });
 
+  test("verified closed checkout offers basket recovery without reporting payment success", async () => {
+    mockApiGet.mockResolvedValue({ data: { id: "cs_capture_1", checkout_mode: "pay", currency: "CAD",
+      paid: false, payment_status: "unpaid", status: "expired", booking_fulfillment_status: "checkout_closed",
+      pending_checkout_id: "fixture-pending-reference", appointments: [] } });
+    render(<BookingConfirmation slugOverride="tenant" />);
+    expect(await screen.findByText("Checkout closed — booking not confirmed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Return to Basket" })).toBeInTheDocument();
+    expect(mockClearCheckoutRequestKey).toHaveBeenCalledWith({ scope: "tenant" });
+    expect(screen.queryByText("Order confirmed")).not.toBeInTheDocument();
+  });
+
   test("shows the processing message while card verification is still pending", async () => {
     mockApiGet.mockResolvedValue({
       data: {
