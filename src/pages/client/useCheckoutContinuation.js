@@ -604,7 +604,7 @@ const setTipAmount = (id, amt) => {
 const setPackageForItem = (id, packageId) => {
     const normalizedId = packageId ? Number(packageId) : null;
     const updated = cart.map((i) => {
-      if (i.id !== id) return i;
+      if (i.id !== id || i.recurrence_token) return i;
       const next = {
         ...i,
         client_package_id: normalizedId,
@@ -626,6 +626,12 @@ useEffect(() => {
       if (pkgId > 0 && remaining > 0) remainingByPackage.set(pkgId, remaining);
     });
 
+    // Explicit recurring package choices have priority over optional automatic
+    // assignment to other basket lines, irrespective of basket ordering.
+    serviceItems.filter(item => item.recurrence_token && item.client_package_id).forEach(item => {
+      const id = Number(item.client_package_id);
+      if (remainingByPackage.has(id)) remainingByPackage.set(id, Math.max(0, remainingByPackage.get(id) - 1));
+    });
     let changed = false;
     const updated = cart.map((item) => {
       if (isProduct(item) || isPackage(item) || !item?.allow_packages) return item;
@@ -637,7 +643,7 @@ useEffect(() => {
 
       const selectedId = Number(item.client_package_id || 0);
       if (selectedId > 0) {
-        if (eligible.some((pkg) => Number(pkg.id) === selectedId)) {
+        if (!item.recurrence_token && eligible.some((pkg) => Number(pkg.id) === selectedId)) {
           remainingByPackage.set(selectedId, Number(remainingByPackage.get(selectedId)) - 1);
         }
         // A login or package refresh must never silently turn a selected
@@ -770,6 +776,7 @@ const bookServiceLines = async (
           timezone: it.timezone || null,
           addon_ids: getAddonIds(it),
           ...(it.client_package_id ? { client_package_id: it.client_package_id } : {}),
+          ...(it.recurrence_token ? { recurrence_token: it.recurrence_token } : {}),
           ...(it.couponApplied && it.coupon ? { coupon_code: it.coupon.code } : {}),
           tip_amount: tipAllowedNow ? Number((it.tip_amount || 0).toFixed(2)) : 0,
         })),
@@ -834,6 +841,7 @@ const bookServiceLines = async (
         client_name: client?.full_name || guest.name,
         client_email: client?.email || guest.email,
         ...(it.client_package_id ? { client_package_id: it.client_package_id } : {}),
+          ...(it.recurrence_token ? { recurrence_token: it.recurrence_token } : {}),
         ...(paymentIntentId ? { payment_intent_id: paymentIntentId } : {}),
         ...(setupIntentId ? { setup_intent_id: setupIntentId } : {}),
         ...(it.couponApplied && it.coupon ? { coupon_code: it.coupon.code } : {}),

@@ -1,4 +1,4 @@
-import { activeServiceSelections, mergeAppointment, sameAppointment, selectionRemaining } from "./appointmentCart";
+import { activeServiceSelections, changeAppointment, mergeAppointment, sameAppointment, selectionRemaining } from "./appointmentCart";
 const service = { id: 1, name: "Synthetic service", duration: 60, base_price: 50, allow_packages: true };
 const artist = { id: 2, name: "Synthetic provider" };
 const slot = { date: "2027-11-07", start_time: "01:30", end_time: "02:30", start_utc: "2027-11-07T05:30:00Z", availability_id: 5, timezone: "America/Toronto" };
@@ -24,4 +24,20 @@ test("legacy lines continue to use the current company duration and incompatible
   const legacy = {hold_started_at: new Date(now).toISOString()};
   expect(selectionRemaining(legacy, 3, now)).toBe(180000);
   expect(() => mergeAppointment([{type: "package", id: "package-1"}], service, artist, slot)).toThrow(/clear your current basket/);
+});
+
+test("changing a selected appointment preserves its original deadline and extras", () => {
+  const items = mergeAppointment([], service, artist, slot, { minutes: 10, now });
+  items[0].addon_ids = [9];
+  const next = { ...slot, start_utc: "2027-11-07T06:30:00Z", availability_id: 6 };
+  const changed = changeAppointment(items, items[0].id, service, artist, next);
+  expect(changed).toHaveLength(1);
+  expect(changed[0]).toMatchObject({ start_utc: next.start_utc, hold_started_at: items[0].hold_started_at, hold_duration_minutes: 10, addon_ids: [9] });
+  expect(() => changeAppointment([], items[0].id, service, artist, next)).toThrow(/unavailable for editing/);
+});
+test("recurring selection retains signed package context through Checkout and duplicate selection", () => {
+  const recurring = { ...slot, client_package_id: 7, recurrence_token: "signed-choice" };
+  const items = mergeAppointment([], service, artist, recurring, { minutes: 10, now });
+  expect(mergeAppointment(items, service, artist, slot)[0]).toMatchObject({ client_package_id: 7, recurrence_token: "signed-choice", hold_duration_minutes: 10 });
+  expect(() => mergeAppointment(items, service, artist, { ...recurring, client_package_id: 8 })).toThrow(/already in your basket/);
 });

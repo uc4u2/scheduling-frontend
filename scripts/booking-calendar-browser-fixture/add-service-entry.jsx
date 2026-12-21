@@ -9,6 +9,8 @@ import EmployeeProfile from "../../src/pages/client/EmployeeProfile";
 import EmployeeBooking from "../../src/pages/client/EmployeeBooking";
 import Checkout from "../../src/pages/client/Checkout";
 import MyBasket from "../../src/pages/client/MyBasket";
+import ClientPackages from "../../src/pages/client/ClientPackages";
+import SettingsCheckoutPro from "../../src/pages/sections/SettingsCheckoutPro";
 import { publishTransactionalMeasurement } from "../../src/utils/transactionalFrameBridge";
 function Fixture() {
   useEffect(() => {
@@ -24,6 +26,8 @@ function Fixture() {
     return () => observer.disconnect();
   }, []);
   return <Routes>
+    <Route path="/fixture/manager-settings" element={<SettingsCheckoutPro />} />
+    <Route path="/:slug/client-packages" element={<ClientPackages />} />
     {["", "/fixture"].flatMap(prefix => [
       <Route key={prefix+"/"} path={prefix || "/"} element={<ServiceListEmbedded slug="fixture" />} />,
       <Route key={prefix+"/services"} path={`${prefix}/services`} element={<ServiceList slugOverride="fixture" />} />,

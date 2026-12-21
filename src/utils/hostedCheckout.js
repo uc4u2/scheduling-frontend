@@ -188,6 +188,7 @@ export const buildHostedCheckoutPayload = ({
     const clientPackageId = coerceNumber(item?.client_package_id);
     if (clientPackageId) {
       entry.client_package_id = clientPackageId;
+      if (item.recurrence_token) entry.recurrence_token = item.recurrence_token;
     }
 
     const addonIds = collectAddonIds(item);

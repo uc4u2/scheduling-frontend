@@ -2,8 +2,11 @@
 import React, { useEffect, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import {
-  Box, Typography, Paper, Table, TableHead, TableBody, TableRow, TableCell, Chip
+  Box, Typography, Paper, Table, TableHead, TableBody, TableRow, TableCell, Chip, Button
 } from "@mui/material";
+import { useTranslation } from "react-i18next";
+import { useNavWithEmbed } from "../../embed";
+import { useRecurringPackages } from "./PackageRecurringSelection";
 import api from "../../utils/api";
 import { persistTenantSlug, resolveTenantSlug, tenantParams } from "../../utils/clientTenant";
 
@@ -14,6 +17,10 @@ export default function ClientPackages() {
   const location = useLocation();
   const { slug: routeSlug } = useParams();
   const tenantSlug = resolveTenantSlug({ routeSlug, search: location.search });
+  const { t } = useTranslation();
+  const navigate = useNavWithEmbed();
+  const recurringPackages = useRecurringPackages(tenantSlug, true);
+
 
   useEffect(() => {
     if (tenantSlug) persistTenantSlug(tenantSlug);
@@ -81,7 +88,12 @@ export default function ClientPackages() {
 
               return (
                 <TableRow key={pkg.id}>
-                  <TableCell>{packageName}</TableCell>
+                  <TableCell>{packageName}
+                    {recurringPackages.some(entry => entry.id === pkg.id) && <Button size="small" sx={{ display: "block", textTransform: "none" }}
+                      onClick={() => navigate(`/${tenantSlug}/services/${template.service_id || template.service?.id}?client_package_id=${pkg.id}`)}>
+                      {t("booking.recurring.action", "Schedule Recurring Sessions")}
+                    </Button>}
+                  </TableCell>
                   <TableCell>{serviceName}</TableCell>
                   <TableCell>{creditLabel}</TableCell>
                   <TableCell>

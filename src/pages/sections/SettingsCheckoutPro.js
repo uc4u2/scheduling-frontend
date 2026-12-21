@@ -126,6 +126,8 @@ export default function SettingsCheckoutPro() {
   const [publishableKey, setPublishableKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [bookingHoldMinutes, setBookingHoldMinutes] = useState(3);
+  const [recurringPackageEnabled, setRecurringPackageEnabled] = useState(false);
+  const [recurringPackageMax, setRecurringPackageMax] = useState(10);
   const [pricesIncludeTax, setPricesIncludeTax] = useState(false);
   const [chargeCurrencyMode, setChargeCurrencyMode] = useState("PLATFORM_FIXED");
   const [taxCountry, setTaxCountry] = useState("");
@@ -221,6 +223,8 @@ export default function SettingsCheckoutPro() {
         const envPublishable = process.env.REACT_APP_STRIPE_PUBLIC_KEY || "";
         setPublishableKey(data.stripe_publishable_key || envPublishable);
         setBookingHoldMinutes(data.booking_hold_minutes ?? 3);
+        setRecurringPackageEnabled(Boolean(data.recurring_package_enabled));
+        setRecurringPackageMax(data.recurring_package_max ?? 10);
         setPricesIncludeTax(!!data.prices_include_tax);
         setChargeCurrencyMode((data.charge_currency_mode || "PLATFORM_FIXED").toUpperCase());
         setTaxCountry((data.tax_country_code || "").toUpperCase());
@@ -402,6 +406,8 @@ export default function SettingsCheckoutPro() {
     setCompanySlug(data.slug || "");
     setCompanyCountry((data.country_code || "").toUpperCase());
     setBookingHoldMinutes(data.booking_hold_minutes ?? 3);
+    setRecurringPackageEnabled(Boolean(data.recurring_package_enabled));
+    setRecurringPackageMax(data.recurring_package_max ?? 10);
     const resolvedCurrency =
       normalizeCurrency(
         data?.currency_context?.business_selling_currency ||
@@ -473,6 +479,11 @@ export default function SettingsCheckoutPro() {
   ]);
 
   const onSave = async () => {
+    if (!Number.isInteger(Number(recurringPackageMax)) || Number(recurringPackageMax) < 2 || Number(recurringPackageMax) > 12) {
+      setMsg(t("settings.checkout.recurringPackage.invalid", "Choose a maximum of 2–12 recurring appointments."));
+      setMsgSeverity("error");
+      return;
+    }
     const currentSavedCurrency = normalizeCurrency(savedBusinessCurrency) || "USD";
     const nextResolvedCurrency = resolvedBusinessCurrency;
     if (
@@ -499,6 +510,8 @@ export default function SettingsCheckoutPro() {
         allow_card_on_file: allowCardOnFile,
         stripe_publishable_key: publishableKey.trim(),
         booking_hold_minutes: Number(bookingHoldMinutes) || 0,
+        recurring_package_enabled: recurringPackageEnabled,
+        recurring_package_max: Number(recurringPackageMax),
         prices_include_tax: pricesIncludeTax,
         charge_currency_mode: chargeCurrencyMode,
         tax_country_code: taxCountry,
@@ -806,6 +819,16 @@ export default function SettingsCheckoutPro() {
                   endAdornment: <InputAdornment position="end">min</InputAdornment>,
                 }}
               />
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <FormControlLabel control={<Switch checked={recurringPackageEnabled} onChange={e => setRecurringPackageEnabled(e.target.checked)} />}
+                label={t("settings.checkout.recurringPackage.enabled", "Enable recurring appointments for package holders")} />
+              {recurringPackageEnabled && <TextField fullWidth type="number" size="small"
+                label={t("settings.checkout.recurringPackage.maximum", "Maximum appointments per series")}
+                inputProps={{ min: 2, max: 12, step: 1 }} value={recurringPackageMax}
+                onChange={e => setRecurringPackageMax(e.target.value)}
+                helperText={t("settings.checkout.recurringPackage.helper", "Includes the first appointment. Choose 2–12.")} />}
             </Grid>
 
             <Grid item xs={12}>

@@ -468,7 +468,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
   const [chosenProvider, setChosenProvider] = useState(null);
   const [selectedTimeKey, setSelectedTimeKey] = useState(""); // start_utc key
   const selectedSlot = daySlots.find((s) => s.key === selectedTimeKey);
-  const explicitProvider = selectedSlot?.providers?.find(p => chosenProvider?.key === selectedSlot.key && String(p.id) === String(chosenProvider.id));
+  const explicitProvider = selectedSlot?.providers?.find(p => slotIsAvailable(p) && chosenProvider?.key === selectedSlot.key && String(p.id) === String(chosenProvider.id));
   const explicitParams = explicitProvider && buildServiceDetailsBookingParams({ slot: selectedSlot, artist: explicitProvider, serviceId, departmentId });
   const explicitSlot = explicitParams ? Object.fromEntries(explicitParams) : null;
 
@@ -994,7 +994,9 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
     pointerEvents: "auto",
   });
 
-  const ProviderListContent = ({ variant = "inline" }) => {
+  // Render the provider panel in its existing tree so asynchronous availability
+  // and iframe readiness updates preserve the active recurring form controls.
+  const renderProviderListContent = ({ variant = "inline" } = {}) => {
     if (!selectedSlot) {
       return (
         <Typography color="text.secondary" sx={{ p: 1 }}>
@@ -1133,6 +1135,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
         )}
         {explicitSlot && explicitProvider && <AppointmentSelectionActions
           selection={appointmentSelection}
+          preferredPackageId={searchParams.get("client_package_id")}
           service={service}
           artist={explicitProvider}
           slot={explicitSlot}
@@ -1960,7 +1963,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                 scrollMarginBottom: scrollMarginValue,
               }}
             >
-              <ProviderListContent />
+              {renderProviderListContent()}
             </Box>
           </Collapse>
 
@@ -2012,7 +2015,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                   pb: scrollMarginValue,
                 }}
               >
-                <ProviderListContent variant="drawer" />
+                {renderProviderListContent({ variant: "drawer" })}
               </Box>
             </Box>
           </SwipeableDrawer>

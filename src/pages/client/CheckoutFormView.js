@@ -15,7 +15,6 @@ export function CheckoutFormView(props) {
     borderColor,
     checkoutTextColor,
     checkoutHeadingColor,
-    holdMinutes,
     serviceItems,
     holdState,
     infoAlertSx,
@@ -466,9 +465,9 @@ export function CheckoutFormView(props) {
                               Log in to redeem package
                             </Button>
                           )}
-                          <Button size="small" onClick={() => setPackageForItem(it.id, null)}>
+                          {!it.recurrence_token && <Button size="small" onClick={() => setPackageForItem(it.id, null)}>
                             Pay normally instead
-                          </Button>
+                          </Button>}
                         </Stack>
                       </Alert>
                     )}
@@ -494,6 +493,7 @@ export function CheckoutFormView(props) {
                             </Typography>
                             <TextField
                               select
+                              disabled={Boolean(it.recurrence_token)}
                               label="Use package"
                               size="small"
                               value={it.client_package_id ?? ""}

@@ -1609,6 +1609,31 @@ describe("authenticated package redemption recovery", () => {
     }), expect.any(Object)));
   });
 
+  test("explicit recurring package choice takes priority over auto assignment to an earlier ordinary line", async () => {
+    const ordinary = { ...selected, id: "ordinary-slot", client_package_id: null, date: "2027-01-31",
+      start_utc: "2027-01-31T18:00:00Z", end_utc: "2027-01-31T19:00:00Z", availability_id: 43 };
+    const recurring = { ...selected, recurrence_token: "signed-choice" };
+    mockLoadCart.mockReturnValue([ordinary, recurring]);
+    mockApiPost.mockImplementation((path) => Promise.resolve({ data: path === "/login"
+      ? { access_token: "fixture-client-token" } : {} }));
+    mockApiGet.mockImplementation((path) => Promise.resolve({ data:
+      path === "/me" ? { id: 101, email: "fixture@example.test", full_name: "Fixture Client", company_id: 23 } :
+      path === "/me/packages" ? [{ id: 32, remaining: 1, template: { service_id: 107, name: "Studio credits" } }] : []
+    }));
+    render(<CheckoutFormCore companySlug="test-studio" paymentsEnabled
+      tipEnabled={false} displayCurrency="CAD" policy={{ mode: "pay" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Log in to redeem package" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText(/^Email/), { target: { value: "fixture@example.test" } });
+    fireEvent.change(dialog.getByLabelText(/^Password/), { target: { value: "synthetic" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Login" }));
+    await screen.findByText(/package applied/i);
+    expect(screen.getAllByText(/package applied/i)).toHaveLength(1);
+    expect(mockSaveCart.mock.calls.some(([items]) => items.some(item => item.id === ordinary.id && item.client_package_id === 32))).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getAllByRole("combobox", { name: /Use package/ }).some(item => item.getAttribute("aria-disabled") === "true")).toBe(true);
+  });
+
   test("an unavailable selected package never silently changes into another package or paid service", async () => {
     mockApiPost.mockImplementation((path) => Promise.resolve({ data: path === "/login"
       ? { access_token: "fixture-client-token" } : {} }));

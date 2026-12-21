@@ -4161,8 +4161,8 @@
       },
       "bookingHold": {
         "label": "Booking hold (minutes)",
-        "helper": "How long a selected time is reserved during checkout.",
-        "tooltip": "Used for the checkout timer; changes apply to future checkouts."
+        "helper": "How long appointment selections remain in the basket. Availability is checked again when booking.",
+        "tooltip": "Used for the booking selection countdown and checkout timer. Changes apply to future selections."
       },
       "section": {
         "taxLocalization": "Tax & Localization"

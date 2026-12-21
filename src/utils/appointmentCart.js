@@ -48,10 +48,16 @@ export function mergeAppointment(items, service, artist, slot, { minutes, now = 
     tip_value: 0,
     tip_amount: 0,
     quantity: 1,
+    ...(slot.client_package_id && slot.recurrence_token ? {
+      client_package_id: slot.client_package_id, recurrence_token: slot.recurrence_token,
+    } : {}),
     hold_started_at: new Date(now).toISOString(),
     ...(Number.isFinite(minutes) && minutes > 0 ? { hold_duration_minutes: minutes } : {}),
   };
   const existing = items.find(item => sameAppointment(item, line));
+  if (existing && slot.recurrence_token && (existing.client_package_id !== slot.client_package_id || existing.recurrence_token !== slot.recurrence_token)) {
+    throw new Error("This appointment is already in your basket. Remove it before selecting it for this series.");
+  }
   const saved = existing ? {
     ...existing,
     ...line,
@@ -75,4 +81,31 @@ export function activeServiceSelections(items, minutes, now = Date.now()) {
     const remaining = selectionRemaining(item, minutes, now);
     return remaining == null || remaining > 0;
   });
+}
+
+export function changeAppointment(items, id, service, artist, slot) {
+  const existing = items.find(item => item.id === id);
+  if (!existing || existing.recurrence_token || String(existing.service_id) !== String(service.id)) {
+    throw new Error("This selection is unavailable for editing. Choose an appointment again.");
+  }
+  const candidate = { ...slot, artist_id: artist.id, service_id: service.id };
+  if (sameAppointment(existing, candidate)) return items;
+  if (items.some(item => item.id !== id && sameAppointment(item, candidate))) {
+    throw new Error("This appointment is already in your basket.");
+  }
+  const [replacement] = mergeAppointment([], service, artist, slot);
+  return items.map(item => item.id === id ? {
+    ...replacement,
+    addon_ids: existing.addon_ids || [],
+    addons: existing.addons || [],
+    couponApplied: existing.couponApplied,
+    coupon: existing.coupon,
+    tip_mode: existing.tip_mode,
+    tip_value: existing.tip_value,
+    tip_amount: existing.tip_amount,
+    client_package_id: existing.client_package_id,
+    package_auto_opt_out: existing.package_auto_opt_out,
+    hold_started_at: existing.hold_started_at,
+    hold_duration_minutes: existing.hold_duration_minutes,
+  } : item);
 }

@@ -26,8 +26,10 @@ const cart = async frame => {
 const act = (locator, touch) => touch ? locator.tap({timeout:10000}) : locator.click({timeout:10000});
 async function setup(page) {
   await page.clock.setFixedTime(fixed);
-  await page.addInitScript(authenticated => {
-    if (authenticated) {
+  await page.addInitScript(({ authenticated, recurring }) => {
+    if (!["http://app.localhost","http://classic-fixture.test","http://salon-fixture.test","http://alias-fixture.test"].includes(location.origin)) return;
+    if (recurring) localStorage.setItem("fixture_recurring", "1");
+    if (authenticated || recurring) {
       localStorage.setItem("token", "fixture."+btoa(JSON.stringify({role:"client",sub:"client:91"}))+".fixture");
       localStorage.setItem("role", "client");
     }
@@ -35,7 +37,7 @@ async function setup(page) {
     window.addEventListener("message", event => {
       if (event.data?.type === "schedulaa:transactional-navigate") window.navigationMessages.push({ href:event.data.href, origin:event.origin, sourceMatches:[...document.querySelectorAll("iframe")].some(frame=>frame.contentWindow===event.source) });
     });
-  }, process.env.BOOKING_AUTH === "1");
+  }, { authenticated: process.env.BOOKING_AUTH === "1", recurring: process.env.BOOKING_RECURRING === "1" });
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
     if (![app,custom,outer,alias].includes(url.origin)) return route.abort();
@@ -105,10 +107,91 @@ async function journey(browser, mode, [width,height]) {
   page.on("console",message=>{if(message.type()==="error") consoleErrors.push(message.text().split("\n")[0]);});
   try {
     await setup(page);
+    if(mode==="manager" || mode==="client-packages") {
+      await page.goto(custom + (mode==="manager" ? "/fixture/manager-settings" : "/fixture/client-packages"));
+      if(mode==="manager") {
+        const toggle=page.getByRole("checkbox",{name:"Enable recurring appointments for package holders"});
+        await toggle.waitFor();
+        assert.equal(await toggle.isChecked(),false);
+        await screenshot(page,`manager-recurring-${name}-off`);
+        await act(toggle,touch);
+        const maximum=page.getByLabel("Maximum appointments per series");
+        assert.equal(await maximum.inputValue(),"10");
+        await maximum.fill("12");
+        await screenshot(page,`manager-recurring-${name}-enabled`);
+      } else {
+        await page.getByRole("button",{name:"Schedule Recurring Sessions"}).waitFor();
+        await screenshot(page,`client-packages-${name}`);
+        await act(page.getByRole("button",{name:"Schedule Recurring Sessions"}),touch);
+        await page.getByRole("button",{name:/check availability/i}).waitFor();
+        assert.equal(new URL(page.url()).searchParams.get("client_package_id"),"501");
+      }
+      assert.deepEqual(errors,[]);
+      console.log("PASS recurring entry",name);
+      return;
+    }
     const entry = mode==="direct"?custom+"/book?service_id=12":mode==="individual"?custom+"/services/12/employees/7":mode==="classic-custom"?custom+"/?page=services-classic":mode==="classic-slug"?app+"/fixture?page=services-classic":mode==="next-slug"?outer+"/fixture/services":mode==="next-alias"?alias+"/fixture/services":outer+"/services";
     await page.goto(entry);
     const direct=mode==="direct"||mode==="individual";
     let frame=direct?page.mainFrame():await openService(page,mode,0,touch);
+    if(process.env.BOOKING_RECURRING === "1" && !direct) {
+      await act(frame.getByRole("button",{name:/check availability/i}),touch);
+      const mobile = await frame.evaluate(()=>innerWidth<600);
+      const calendar=frame.locator(".MuiDialog-paper");
+      const timeScope=mobile?frame.getByRole("dialog",{name:"Choose a time"}):calendar;
+      await act(timeScope.locator('button[title="2 providers available at this time"]').first(),touch);
+      const providerScope=mobile?frame.getByRole("dialog",{name:"Choose a provider"}):calendar;
+      await act(providerScope.getByRole("button",{name:"Select",exact:true}).first(),touch);
+      await screenshot(page,`recurring-${name}-actions`);
+      await act(frame.getByRole("button",{name:"Schedule Recurring Sessions"}),touch);
+      await frame.getByLabel("Choose package").selectOption("501");
+      await screenshot(page,`recurring-${name}-configuration`);
+      await act(frame.getByRole("button",{name:"Check Availability",exact:true}).last(),touch);
+      await frame.getByText("Review requested appointments").waitFor();
+      await screenshot(page,`recurring-${name}-partial`);
+      const choice=frame.getByLabel("Appointment choice").nth(1);
+      await choice.selectOption("0");
+      await act(frame.getByRole("button",{name:"Add 2 appointments to basket"}),touch);
+      const items=await cart(frame);
+      assert.equal(items.length,2);
+      assert.ok(items.every(item=>item.client_package_id===501 && item.recurrence_token));
+      assert.equal(items[0].hold_started_at,items[1].hold_started_at);
+      await screenshot(page,`recurring-${name}-basket`);
+      await act(frame.getByRole("button",{name:"Continue to Review",exact:true}).first(),touch);
+      await frame.getByText("Review Your Booking",{exact:true}).waitFor();
+      await screenshot(page,`recurring-${name}-review`);
+      await act(frame.getByRole("button",{name:"Confirm & Continue"}),touch);
+      await frame.getByRole("button",{name:"Add Another Service"}).waitFor();
+      assert.deepEqual((await cart(frame)).map(x=>x.recurrence_token).sort(),items.map(x=>x.recurrence_token).sort());
+      await screenshot(page,`recurring-${name}-checkout`);
+      assert.deepEqual(errors,[]);
+      console.log("PASS recurring basket",name);
+      return;
+    }
+    if(process.env.BOOKING_EARLY_SAME === "1" && !direct) {
+      assert.equal((await cart(frame)).length,0);
+      await select(frame,touch,0,true);
+      const first=(await cart(frame))[0];
+      await page.clock.setFixedTime(new Date(fixed.getTime()+180000));
+      const mobile=await frame.evaluate(()=>innerWidth<600);
+      const calendar=frame.locator(".MuiDialog-paper");
+      const scope=mobile?frame.getByRole("dialog",{name:"Choose a time"}):calendar;
+      await act(scope.locator('button[title="2 providers available at this time"]').nth(2),touch);
+      const providerScope=mobile?frame.getByRole("dialog",{name:"Choose a provider"}):calendar;
+      await act(providerScope.getByRole("button",{name:"Select",exact:true}).nth(1),touch);
+      await act(frame.getByRole("button",{name:"Review & Continue",exact:true}),touch);
+      await frame.getByText("Review Your Booking",{exact:true}).waitFor();
+      await act(frame.getByRole("button",{name:"Confirm & Continue"}),touch);
+      await frame.getByRole("button",{name:"Add Another Service"}).waitFor();
+      const items=await cart(frame);
+      assert.equal(items.length,2);
+      assert.ok(items.every(item=>item.service_id===12));
+      assert.deepEqual(items.find(item=>item.artist_id===7),first);
+      assert.equal(items.find(item=>item.artist_id===8).hold_started_at,new Date(fixed.getTime()+180000).toISOString());
+      await screenshot(page,`early-same-${name}-checkout`);
+      console.log("PASS early same service",name);
+      return;
+    }
     if(process.env.BOOKING_EARLY === "1" && !direct) {
       await select(frame,touch,0,true);
       const first = (await cart(frame))[0];
@@ -125,6 +208,15 @@ async function journey(browser, mode, [width,height]) {
       assert.deepEqual(items.find(x=>x.service_id===12),first);
       assert.equal(items.find(x=>x.service_id===13).hold_started_at,new Date(fixed.getTime()+180000).toISOString());
       await screenshot(page,`early-${name}-checkout`);
+      if(process.env.BOOKING_EARLY_EXPIRE === "1") {
+        await page.clock.setFixedTime(new Date(fixed.getTime()+660000));
+        await frame.getByText("A selection expired.",{exact:false}).waitFor();
+        const remaining = await cart(frame);
+        assert.equal(remaining.length,1);
+        assert.equal(remaining[0].service_id,13);
+        assert.equal(remaining[0].hold_started_at,new Date(fixed.getTime()+180000).toISOString());
+        await screenshot(page,`early-${name}-one-expired`);
+      }
       console.log("PASS early basket",name);
       return;
     }
