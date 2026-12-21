@@ -4,6 +4,7 @@ const { createRequire } = require("node:module");
 const frontend = path.resolve(__dirname, "../..");
 const next = process.env.SCHEDULAA_TENANT_WEB_DIR || path.resolve(frontend, "../tenant-web-next");
 const output = process.env.BOOKING_BROWSER_OUTPUT;
+const addService = process.env.BOOKING_ADD_SERVICE_FIXTURE === "1";
 if (!output) throw new Error("Set BOOKING_BROWSER_OUTPUT to a temporary output directory");
 const modules = path.join(frontend, "node_modules");
 const nextModules = path.join(next, "node_modules");
@@ -30,7 +31,7 @@ function compile(entry, filename, nextEntry = false) {
       { test: /\.css$/, use: [path.join(modules,"style-loader"),path.join(modules,"css-loader")] },
     ] },
     plugins: nextEntry ? [] : [
-      new webpack.NormalModuleReplacementPlugin(/(?:\/utils\/api|^\.\/api)(?:\.js)?$/, resource => { resource.request = path.join(__dirname,"api.js"); }),
+      new webpack.NormalModuleReplacementPlugin(/(?:\/utils\/api|^\.\/api)(?:\.js)?$/, resource => { if (resource.context !== __dirname) resource.request = path.join(__dirname,addService ? "add-service-api.js" : "api.js"); }),
       new webpack.NormalModuleReplacementPlugin(/(?:^\.\/(PublicPageShell|TenantTransactionalShell)$|\/website\/SiteFrame$)/, path.join(__dirname,"shell.jsx")),
       new webpack.DefinePlugin({"process.env":JSON.stringify({NODE_ENV:"development",REACT_APP_API_URL:"http://booking-fixture.test"})}),
     ],
@@ -41,8 +42,8 @@ function compile(entry, filename, nextEntry = false) {
   }));
 }
 (async () => {
-  await compile("entry.jsx", "bundle.js");
-  await compile("next-entry.jsx", "next-bundle.js", true);
+  await compile(addService ? "add-service-entry.jsx" : "entry.jsx", "bundle.js");
+  await compile(addService ? "add-service-next-entry.jsx" : "next-entry.jsx", "next-bundle.js", true);
   const postcss = nextRequire("postcss");
   const tailwind = nextRequire("@tailwindcss/postcss");
   // Compile the actual renderer stylesheet and modal classes for the outer fixture.

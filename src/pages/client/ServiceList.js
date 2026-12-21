@@ -1,5 +1,5 @@
 // src/pages/client/ServiceList.js
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, publicSite } from "../../utils/api";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
@@ -33,6 +33,7 @@ import { getTenantHostMode } from "../../utils/tenant";
 import { addPackageToCart, CartErrorCodes } from "../../utils/cart";
 import PublicCatalogFilters, { UNCATEGORIZED_VALUE } from "../../components/public/PublicCatalogFilters";
 import { toWebsiteRadiusPx } from "../../utils/websiteRadius";
+import { normalizeTransactionalReturnPath, TRANSACTIONAL_NAVIGATE_MESSAGE } from "../../utils/transactionalFrameBridge";
 
 const isPlainObject = (val) => !!val && typeof val === "object" && !Array.isArray(val);
 
@@ -558,6 +559,7 @@ const ServiceListContent = ({ effectiveSlug, isModalView, disableModal, origin, 
   );
 
   const [bookingLoaded, setBookingLoaded] = useState(false);
+  const bookingFrameRef = useRef(null);
 
   const bookingUrl = useMemo(() => {
     if (!bookingServiceId) return "";
@@ -576,6 +578,23 @@ const ServiceListContent = ({ effectiveSlug, isModalView, disableModal, origin, 
   useEffect(() => {
     setBookingLoaded(false);
   }, [bookingUrl]);
+
+  useEffect(() => {
+    if (!bookingOpen || !bookingUrl) return;
+    const expectedOrigin = new URL(bookingUrl, window.location.href).origin;
+    const servicesPath = `${basePath}/services`;
+    const onMessage = (event) => {
+      const frameWindow = bookingFrameRef.current?.contentWindow;
+      if (!frameWindow || event.source !== frameWindow || event.origin !== expectedOrigin) return;
+      if (event.data?.type !== TRANSACTIONAL_NAVIGATE_MESSAGE ||
+          normalizeTransactionalReturnPath(event.data.href) !== servicesPath) return;
+      // The current tenant catalog is already beneath the booking iframe.
+      setBookingOpen(false);
+      setBookingServiceId(null);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [basePath, bookingOpen, bookingUrl]);
 
   if (loading && !services.length) {
     return (
@@ -978,6 +997,7 @@ const ServiceListContent = ({ effectiveSlug, isModalView, disableModal, origin, 
                 )}
                 <Box
                   component="iframe"
+                  ref={bookingFrameRef}
                   key={bookingUrl}
                   src={bookingUrl}
                   title="Service booking"

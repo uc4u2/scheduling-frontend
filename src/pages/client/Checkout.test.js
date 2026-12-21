@@ -108,6 +108,26 @@ describe("CheckoutFormCore", () => {
     mockGetOrCreateCheckoutRequestKey.mockReturnValue("11111111-1111-4111-8111-111111111111");
   });
 
+  test("returning to Checkout for the same appointment retains its hold and checkout selections", async () => {
+    const slot = { date: "2027-11-07", start_time: "01:30", end_time: "02:30",
+      start_utc: "2027-11-07T08:30:00Z", end_utc: "2027-11-07T10:30:00Z",
+      timezone: "America/Vancouver", availability_id: 42, addons: [], addon_ids: [] };
+    const original = { ...mockLoadCart()[0], ...slot, service_id: 107, artist_id: 16,
+      hold_started_at: "2027-01-30T12:00:00Z", addon_ids: [88],
+      addons: [{ id: 88, name: "Fixture add-on", base_price: 15 }],
+      couponApplied: true, coupon: { code: "FIXTURE" }, tip_mode: "amount", tip_value: 5, tip_amount: 5 };
+    const otherOccurrence = { ...original, id: "later-occurrence", start_utc: "2027-11-07T09:30:00Z", availability_id: 43 };
+    mockLoadCart.mockReturnValue([original, otherOccurrence]);
+    render(<CheckoutFormCore companySlug="fixture" paymentsEnabled={false} tipEnabled={false}
+      service={{ id: 107, name: "Fixture service", base_price: 320 }} artist={{ id: 16 }} slot={slot} />);
+    await waitFor(() => expect(mockSaveCart).toHaveBeenCalledWith([
+      otherOccurrence,
+      expect.objectContaining({ start_utc: slot.start_utc, hold_started_at: original.hold_started_at,
+        addon_ids: [88], addons: original.addons, couponApplied: true, coupon: original.coupon,
+        tip_mode: "amount", tip_value: 5, tip_amount: 5 }),
+    ]));
+  });
+
   test.each([false, true])("books a configured free service through offline checkout (batch=%s)", async (batch) => {
     const slot = { ...mockLoadCart()[0], price: 0, date: "2027-01-30",
       start_utc: "2027-01-30T18:00:00Z", end_utc: "2027-01-30T19:00:00Z",

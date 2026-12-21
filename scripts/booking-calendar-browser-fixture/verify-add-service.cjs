@@ -1,0 +1,258 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { createRequire } = require("node:module");
+const next = process.env.SCHEDULAA_TENANT_WEB_DIR || path.resolve(__dirname, "../../../tenant-web-next");
+const { chromium, webkit } = createRequire(path.join(next, "package.json"))("@playwright/test");
+const output = process.env.BOOKING_BROWSER_OUTPUT;
+const evidence = process.env.BOOKING_BROWSER_EVIDENCE || output;
+const baseline = process.env.BOOKING_EXPECT_BASELINE === "1";
+const app = "http://app.localhost";
+const custom = "http://classic-fixture.test";
+const outer = "http://salon-fixture.test";
+const alias = "http://alias-fixture.test";
+const fixed = new Date("2027-01-30T12:00:00Z");
+const theme = ":root{--sched-primary:#785448;--page-btn-bg:#785448;--page-btn-color:#fff;--page-surface-bg:#fffaf5;--page-calendar-surface:#fffaf5;--page-body-color:#302322;--page-border-color:#d9cac2;--page-btn-bg-soft:#f1e4dc;--theme-card:#fffaf5;--theme-surface:#f1e4dc;--theme-fg:#302322}body{margin:0;background:#fffaf5}";
+const dimensions = [[375,812],[390,844],[481,852],[1440,900]];
+const screenshot = (page, name) => page.screenshot({path:path.join(evidence, `${name}.png`)});
+const cart = async frame => {
+  const { items, mutations } = await frame.evaluate(() => ({
+    items: JSON.parse(sessionStorage.getItem("booking_cart") || "[]"),
+    mutations: JSON.parse(sessionStorage.getItem("fixture_mutations") || "[]"),
+  }));
+  assert.deepEqual(mutations,[],"Browsing multiple appointments must not initiate a payment or write a booking");
+  return items;
+};
+const act = (locator, touch) => touch ? locator.tap({timeout:10000}) : locator.click({timeout:10000});
+async function setup(page) {
+  await page.clock.setFixedTime(fixed);
+  await page.addInitScript(authenticated => {
+    if (authenticated) {
+      localStorage.setItem("token", "fixture."+btoa(JSON.stringify({role:"client",sub:"client:91"}))+".fixture");
+      localStorage.setItem("role", "client");
+    }
+    window.navigationMessages = [];
+    window.addEventListener("message", event => {
+      if (event.data?.type === "schedulaa:transactional-navigate") window.navigationMessages.push({ href:event.data.href, origin:event.origin, sourceMatches:[...document.querySelectorAll("iframe")].some(frame=>frame.contentWindow===event.source) });
+    });
+  }, process.env.BOOKING_AUTH === "1");
+  await page.route("**/*", async route => {
+    const url = new URL(route.request().url());
+    if (![app,custom,outer,alias].includes(url.origin)) return route.abort();
+    const filename = url.pathname.slice(1);
+    if (/^[\w.-]+\.(js|css)$/.test(filename) && fs.existsSync(path.join(output,filename))) {
+      return route.fulfill({ contentType: filename.endsWith(".css") ? "text/css" : "application/javascript", body:fs.readFileSync(path.join(output,filename)) });
+    }
+    // Only the canonical public paths are present on the synthetic custom tenant.
+    const legacyFrame = url.origin === outer && (/^\/services\/\d+(?:\/employees\/\d+)?$/.test(url.pathname) || url.pathname === "/book");
+    if (url.origin === outer && !legacyFrame && !/^\/(?:services|basket|fixture\/(?:services|basket))?$/.test(url.pathname)) return route.fulfill({status:404,body:"Unknown fixture route"});
+    if(url.origin === alias && !["/fixture/services","/fixture/basket"].includes(url.pathname)) return route.fulfill({status:404,body:"Unknown platform tenant route"});
+    const nextPage = (url.origin === outer && !legacyFrame) || url.origin === alias;
+    const body = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${nextPage?'<link rel="stylesheet" href="/next.css">':''}<style>${theme}</style><div id="root"></div><script src="/${nextPage?'next-bundle.js':'bundle.js'}"></script>`;
+    return route.fulfill({contentType:"text/html",body});
+  });
+}
+async function openService(page, mode, index, touch) {
+  if (mode.startsWith("next")) await act(page.getByRole("button",{name:index?"Book treatment":"Book haircut"}),touch);
+  else await act(page.getByRole("button",{name:"View & Book"}).nth(index),touch);
+  const locator = page.locator(`iframe[title="${mode.startsWith("next")?"Salon booking":"Service booking"}"]`);
+  await locator.waitFor();
+  const frame = await (await locator.elementHandle()).contentFrame();
+  await frame.getByRole("button",{name:/check availability/i}).waitFor();
+  return frame;
+}
+async function selectIndividual(frame, touch) {
+  const mobile=await frame.evaluate(()=>innerWidth<600);
+  const scope=mobile?frame.locator('.MuiDrawer-root').filter({hasText:"Select a time"}):frame;
+  await act(scope.getByRole("button",{name:"10:00",exact:true}).first(),touch);
+  await act(frame.getByRole("button",{name:"Continue",exact:true}),touch);
+  await frame.getByText("Review Your Booking",{exact:true}).waitFor();
+  const selected = new URL(frame.url()).searchParams;
+  assert.equal(selected.get("employee_id"),"7");
+  assert.equal(selected.get("start_utc"),"2027-01-30T18:00:00.000Z");
+  await act(frame.getByRole("button",{name:"Confirm & Continue"}),touch);
+  await frame.getByRole("button",{name:"Add Another Service"}).waitFor();
+}
+async function select(frame, touch, index) {
+  await act(frame.getByRole("button",{name:/check availability/i}),touch);
+  const mobile = await frame.evaluate(()=>innerWidth<600);
+  const calendar=frame.locator(".MuiDialog-paper");
+  const timeScope=mobile?frame.getByRole("dialog",{name:"Choose a time"}):calendar;
+  await act(timeScope.locator('button[title="2 providers available at this time"]').nth(index*2),touch);
+  const providerScope=mobile?frame.getByRole("dialog",{name:"Choose a provider"}):calendar;
+  await act(providerScope.getByRole("button",{name:"Select",exact:true}).nth(index),touch);
+  await frame.getByText("Review Your Booking",{exact:true}).waitFor();
+  const selected = new URL(frame.url()).searchParams;
+  assert.equal(selected.get("employee_id"),index?"8":"7");
+  assert.equal(selected.get("start_utc"),index?"2027-01-30T19:00:00.000Z":"2027-01-30T18:00:00.000Z");
+  await act(frame.getByRole("button",{name:"Confirm & Continue"}),touch);
+  await frame.getByRole("button",{name:"Add Another Service"}).waitFor();
+}
+async function journey(browser, mode, [width,height]) {
+  const touch = width<600;
+  const variant = [process.env.BOOKING_REPEAT === "1" && "back",process.env.BOOKING_RESELECT === "1" && "reselect",process.env.BOOKING_EXPIRE === "1" && "expired",process.env.BOOKING_AUTH === "1" && "auth",process.env.BOOKING_CLASSIC_BASKET === "1" && "basket"].filter(Boolean).join("-");
+  const name = `${browser.browserType().name()}-${mode}-${width}${variant?"-"+variant:""}`;
+  const context=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch,deviceScaleFactor:1,timezoneId:width===390?"Europe/London":"America/Toronto",locale:"en-US"});
+  const page=await context.newPage();page.setDefaultTimeout(12000);
+  const errors=[];
+  const consoleErrors=[];
+  page.on("pageerror",error=>errors.push(error.message));
+  page.on("console",message=>{if(message.type()==="error") consoleErrors.push(message.text().split("\n")[0]);});
+  try {
+    await setup(page);
+    const entry = mode==="direct"?custom+"/book?service_id=12":mode==="individual"?custom+"/services/12/employees/7":mode==="classic-custom"?custom+"/?page=services-classic":mode==="classic-slug"?app+"/fixture?page=services-classic":mode==="next-slug"?outer+"/fixture/services":mode==="next-alias"?alias+"/fixture/services":outer+"/services";
+    await page.goto(entry);
+    const direct=mode==="direct"||mode==="individual";
+    let frame=direct?page.mainFrame():await openService(page,mode,0,touch);
+    if(mode==="individual") await selectIndividual(frame,touch);
+    else await select(frame,touch,0);
+    await act(frame.getByRole("button",{name:"Add-on(s)"}),touch);
+    await act(frame.getByRole("checkbox").last(),touch);
+    await act(frame.getByRole("button",{name:"Done",exact:true}),touch);
+    if (process.env.BOOKING_AUTH === "1") await frame.locator('input[value="Synthetic Client"]').waitFor();
+    const first=(await cart(frame))[0];
+    assert.equal(first.service_id,12); assert.equal(first.start_utc,"2027-01-30T18:00:00.000Z");
+    assert.equal(first.timezone,"America/Vancouver"); assert.deepEqual(first.addon_ids,[88]);
+    await screenshot(page,`${baseline?"before":"after"}-${name}-first-checkout`);
+    if (process.env.BOOKING_REPEAT === "1") {
+      await page.clock.setFixedTime(new Date(fixed.getTime()+60000));
+      await act(frame.getByRole("button",{name:"Back",exact:true}),touch);
+      await frame.getByText("Review Your Booking",{exact:true}).waitFor();
+      await act(frame.getByRole("button",{name:"Confirm & Continue"}),touch);
+      await frame.getByRole("button",{name:"Add Another Service"}).waitFor();
+      const repeated=await cart(frame);
+      if(baseline) { assert.equal(repeated.length,1); console.log("BASELINE REPEAT",JSON.stringify({previous:first.hold_started_at,after:repeated[0].hold_started_at,previousAddons:first.addon_ids,afterAddons:repeated[0].addon_ids})); return; }
+      assert.deepEqual(repeated,[first]);
+    }
+    if (!baseline && mode.startsWith("classic")) {
+      // Defensive messages must not dismiss a legitimate booking.
+      await page.evaluate(() => {
+        const frame = document.querySelector('iframe[title="Service booking"]');
+        const href = location.pathname.startsWith("/fixture") ? "/fixture/services" : "/services";
+        for (const [source, origin, destination] of [
+          [window, location.origin, href],
+          [frame.contentWindow, "https://untrusted.invalid", href],
+          [frame.contentWindow, location.origin, "/other-tenant/services"],
+          [frame.contentWindow, location.origin, "//untrusted.invalid/services"],
+        ]) window.dispatchEvent(new MessageEvent("message", {source,origin,data:{type:"schedulaa:transactional-navigate",href:destination}}));
+      });
+      assert.equal(await page.locator('iframe[title="Service booking"]').count(),1);
+    }
+    const addButton=frame.getByRole("button",{name:"Add Another Service"});
+    if(process.env.BOOKING_RESELECT === "1" && !touch) await addButton.dblclick();
+    else await act(addButton,touch);
+    if (baseline && mode.startsWith("classic")) {
+      await page.waitForTimeout(600);
+      assert.equal(await page.locator('iframe[title="Service booking"]').count(),1);
+      assert.deepEqual(await cart(frame),[first]);
+      const messages=await page.evaluate(()=>window.navigationMessages);
+      assert.equal(messages.at(-1)?.sourceMatches,true);
+      await screenshot(page,`before-${name}-no-navigation`);
+      console.log("BASELINE REPRODUCED",JSON.stringify({name,messages,cartPreserved:true,errors}));
+      return;
+    }
+    await page.locator('iframe[title="Service booking"],iframe[title="Salon booking"]').waitFor({state:"detached"});
+    if(mode.startsWith("next")) {
+      const expected=mode==="next-custom"?"/services":"/fixture/services";
+      await page.waitForURL(url=>url.pathname===expected||url.pathname==="/services");
+      if(baseline && mode==="next-alias") {
+        await page.waitForLoadState();
+        assert.equal(new URL(page.url()).pathname,"/services");
+        await screenshot(page,`before-${name}-incorrect-tenant-path`);
+        console.log("BASELINE ALIAS REPRODUCED",JSON.stringify({name,expected,actual:new URL(page.url()).pathname}));return;
+      }
+      assert.equal(new URL(page.url()).pathname,expected);
+    }
+    await page.getByRole("dialog").waitFor({state:"hidden"});
+    await page.getByRole("button",{name:mode.startsWith("next")?"Book haircut":"View & Book"}).first().waitFor();
+    await screenshot(page,`after-${name}-catalog`);
+    await page.clock.setFixedTime(new Date(fixed.getTime()+(process.env.BOOKING_EXPIRE === "1" ? 11 : 1)*60000));
+    if(process.env.BOOKING_RESELECT === "1") {
+      frame=await openService(page,mode,0,touch);
+      await select(frame,touch,0);
+      assert.deepEqual(await cart(frame),[first]);
+      await act(frame.getByRole("button",{name:"Add Another Service"}),touch);
+      await page.locator('iframe[title="Service booking"]').waitFor({state:"detached"});
+    }
+    frame=await openService(page,mode,1,touch);
+    await select(frame,touch,1);
+    let items=await cart(frame);
+    if(process.env.BOOKING_EXPIRE === "1") {
+      await frame.getByText(/hold window expired/i).waitFor();
+      items=await cart(frame);
+      assert.equal(items.length,1);assert.equal(items[0].service_id,13);
+      console.log("PASS EXPIRED",JSON.stringify({name,remaining:items[0].service_id}));return;
+    }
+    assert.equal(items.length,2);assert.deepEqual(items.find(item=>item.service_id===12),first);
+    assert.equal(items.find(item=>item.service_id===13).start_utc,"2027-01-30T19:00:00.000Z");
+    assert.equal(items.find(item=>item.service_id===13).timezone,"America/Toronto");
+    await frame.getByText("CA$190.00",{exact:true}).first().waitFor();
+    await frame.getByText(/09:00/).first().waitFor();
+    await screenshot(page,`after-${name}-two-services`);
+    if(mode.startsWith("next")) {
+      await act(frame.getByRole("button",{name:"Add Another Service"}),touch);
+      await act(page.getByRole("link",{name:"Basket",exact:true}),touch);
+      const basket=await (await page.locator('iframe[title="Basket"]').elementHandle()).contentFrame();
+      await basket.getByText("Signature haircut & style",{exact:true}).first().waitFor();
+      await basket.getByText("Scalp treatment",{exact:true}).first().waitFor();
+      assert.deepEqual(await cart(basket),items);
+      await page.waitForFunction(() => {
+        const iframe=document.querySelector('iframe[title="Basket"]');
+        return iframe?.getAttribute("aria-busy")==="false" && getComputedStyle(iframe).opacity==="1";
+      });
+      await screenshot(page,`after-${name}-basket`);
+      await page.reload();
+      const reloaded=await (await page.locator('iframe[title="Basket"]').elementHandle()).contentFrame();
+      await reloaded.getByText("Scalp treatment",{exact:true}).first().waitFor();
+      assert.deepEqual(await cart(reloaded),items);
+      await act(reloaded.getByRole("button",{name:"Proceed to checkout"}),touch);
+      await reloaded.getByRole("button",{name:"Add Another Service"}).waitFor();
+      assert.deepEqual(await cart(reloaded),items);
+      await act(reloaded.getByRole("button",{name:"Add Another Service"}),touch);
+      await page.getByRole("button",{name:"Book haircut"}).waitFor();
+    }
+    if (process.env.BOOKING_CLASSIC_BASKET === "1") {
+      await act(frame.getByRole("button",{name:"Add Another Service"}),touch);
+      await page.locator('iframe[title="Service booking"]').waitFor({state:"detached"});
+      const basketPath=mode==="classic-slug"?app+"/fixture/basket":custom+"/basket";
+      await page.goto(basketPath);
+      const basket=page.mainFrame();
+      await basket.getByText("Signature haircut & style",{exact:true}).first().waitFor();
+      await basket.getByText("Scalp treatment",{exact:true}).first().waitFor();
+      assert.deepEqual(await cart(basket),items);
+      await act(basket.getByRole("button",{name:"Proceed to checkout"}),touch);
+      await basket.getByRole("button",{name:"Add Another Service"}).waitFor();
+      await act(basket.getByRole("button",{name:"Add Another Service"}),touch);
+      await page.getByRole("button",{name:"View & Book"}).first().waitFor();
+      assert.deepEqual(await cart(page.mainFrame()),items);
+    }
+    assert.deepEqual(errors,[]);
+    // Both messages were reproduced on the unchanged candidate during Basket
+    // checkout: existing dialog markup and a safely rejected initial frame post.
+    const unexpectedConsoleErrors = consoleErrors.filter(message =>
+      !(message.startsWith("Warning: validateDOMNesting(...):") && message.includes("<h6> h2")) &&
+      ![
+        "Unable to post message to http://app.localhost. Recipient has origin http://salon-fixture.test.",
+        "Unable to post message to http://app.localhost. Recipient has origin http://alias-fixture.test.",
+      ].includes(message));
+    assert.deepEqual(unexpectedConsoleErrors,[]);
+    console.log("PASS",JSON.stringify({name,items:items.map(({service_id,artist_id,start_utc,timezone,hold_started_at,addon_ids,price})=>({service_id,artist_id,start_utc,timezone,hold_started_at,addon_ids,price})),errors,consoleErrors:[...new Set(consoleErrors)]}));
+  } catch(error) { await screenshot(page,`failure-${name}`).catch(()=>{}); console.log("FAIL",JSON.stringify({name,error:String(error.message),errors,consoleErrors:[...new Set(consoleErrors)],url:page.url()})); throw error; }
+  finally {await context.close();}
+}
+(async()=>{
+  fs.mkdirSync(evidence,{recursive:true});
+  let failures=0;
+  for(const [name,engine] of [["chromium",chromium],["webkit",webkit]]) {
+    if(process.env.BOOKING_ENGINE && name!==process.env.BOOKING_ENGINE) continue;
+    const browser=await engine.launch({headless:true});
+    try {
+      for(const mode of (process.env.BOOKING_MODES||"classic-custom,classic-slug,next-custom,next-slug,next-alias,direct,individual").split(",")) {
+        for(const size of dimensions.filter(([width])=>!process.env.BOOKING_WIDTHS||process.env.BOOKING_WIDTHS.split(",").includes(String(width)))) {
+          try {await journey(browser,mode,size);}catch{failures++;}
+        }
+      }
+    } finally {await browser.close();}
+  }
+  if(failures)process.exitCode=1;
+})().catch(error=>{console.error(error);process.exitCode=1;});

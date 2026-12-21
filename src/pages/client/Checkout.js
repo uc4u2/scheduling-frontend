@@ -548,17 +548,33 @@ export function CheckoutFormCore({
       hold_started_at: new Date().toISOString(),
     };
 
-    const merged = [...saved.filter((item) => {
+    const matchesAppointment = (item) => {
       if ((item.type || CartTypes.SERVICE) !== CartTypes.SERVICE ||
           String(item.service_id) !== String(newItem.service_id) ||
-          String(item.artist_id) !== String(newItem.artist_id)) return true;
+          String(item.artist_id) !== String(newItem.artist_id)) return false;
       if (item.start_utc && newItem.start_utc) {
-        return Date.parse(item.start_utc) !== Date.parse(newItem.start_utc);
+        return Date.parse(item.start_utc) === Date.parse(newItem.start_utc);
       }
       if (item.availability_id != null && newItem.availability_id != null &&
-          String(item.availability_id) !== String(newItem.availability_id)) return true;
-      return item.date !== newItem.date || item.start_time !== newItem.start_time;
-    }), newItem];
+          String(item.availability_id) !== String(newItem.availability_id)) return false;
+      return item.date === newItem.date && item.start_time === newItem.start_time;
+    };
+    const existing = saved.find(matchesAppointment);
+    // Returning from Review to the same appointment must retain its original
+    // hold deadline and the selections made in Checkout.
+    const itemToSave = existing ? {
+      ...existing,
+      ...newItem,
+      addon_ids: existing.addon_ids ?? newItem.addon_ids,
+      addons: existing.addons ?? newItem.addons,
+      couponApplied: existing.couponApplied ?? newItem.couponApplied,
+      coupon: existing.coupon ?? newItem.coupon,
+      tip_mode: existing.tip_mode ?? newItem.tip_mode,
+      tip_value: existing.tip_value ?? newItem.tip_value,
+      tip_amount: existing.tip_amount ?? newItem.tip_amount,
+      hold_started_at: existing.hold_started_at || newItem.hold_started_at,
+    } : newItem;
+    const merged = [...saved.filter((item) => !matchesAppointment(item)), itemToSave];
     saveCart(merged);
     setCart(merged);
   }, [service, artist, slot]);
