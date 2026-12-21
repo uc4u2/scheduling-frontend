@@ -756,6 +756,28 @@ describe("CheckoutFormCore", () => {
     ]);
   });
 
+  test("payment capacity conflict presents the server message without clearing other appointments", async () => {
+    const first = { id: "capacity-first", type: "service", service_id: 107, service_name: "First appointment",
+      price: 50, artist_id: 16, date: "2027-01-30", start_time: "10:00", start_utc: "2027-01-30T15:00:00Z",
+      end_utc: "2027-01-30T16:00:00Z", availability_id: 1, timezone: "America/Toronto", quantity: 1,
+      hold_started_at: new Date().toISOString() };
+    const second = { ...first, id: "capacity-second", service_id: 108, service_name: "Second appointment",
+      start_time: "12:00", start_utc: "2027-01-30T17:00:00Z", end_utc: "2027-01-30T18:00:00Z", availability_id: 2 };
+    mockLoadCart.mockReturnValue([first, second]);
+    const message = "This time is temporarily unavailable. Another customer is completing their booking. Please choose another time or try again shortly.";
+    mockStartHostedCheckout.mockRejectedValueOnce({ response: { status: 409, data: { error: "appointment_capacity_unavailable", message } } });
+    render(<CheckoutFormCore companySlug="fixture" paymentsEnabled tipEnabled={false} cardOnFileEnabled={false}
+      displayCurrency="CAD" policy={{ mode: "pay" }} holdMinutes={null} />);
+    fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: "Synthetic Buyer" } });
+    fireEvent.change(screen.getByLabelText(/your email/i), { target: { value: "buyer@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: /pay & book/i }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByText("First appointment")).toBeInTheDocument();
+    expect(screen.getByText("Second appointment")).toBeInTheDocument();
+    expect(mockSaveCart).not.toHaveBeenCalledWith([]);
+    expect(mockClearCheckoutRequestKey).not.toHaveBeenCalled();
+  });
+
   test("renders card-on-file consent copy without crashing when capture mode is enabled", async () => {
     render(
       <CheckoutFormCore
