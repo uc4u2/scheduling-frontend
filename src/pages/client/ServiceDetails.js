@@ -494,7 +494,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
       if (isMobile || typeof window === "undefined") return;
       if (!target) return;
       armCloseGuard();
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      target.scrollIntoView({ behavior: "smooth", block: "nearest" });
     },
     [armCloseGuard, isMobile]
   );
@@ -527,7 +527,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
   );
 
   const slotDateLabel = useCallback(
-    (slot) => {
+    (slot, zone = slotTimezone(slot)) => {
       if (!slot?.start_utc) return prettyDate(slot?.date);
       try {
         return new Date(slot.start_utc).toLocaleDateString(undefined, {
@@ -535,7 +535,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
           month: "short",
           day: "numeric",
           year: "numeric",
-          timeZone: slotTimezone(slot),
+          timeZone: zone,
         });
       } catch {
         return prettyDate(slot?.date);
@@ -545,15 +545,14 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
   );
 
   const slotTimeLabel = useCallback(
-    (slot) => {
+    (slot, zone = slotTimezone(slot)) => {
       if (!slot?.start_utc) return "";
       try {
-        const zone = slotTimezone(slot);
         return new Date(slot.start_utc).toLocaleTimeString([], {
           hour: "numeric",
           minute: "2-digit",
           timeZone: zone,
-        }) + slotOccurrenceLabel(slot.start_utc, zone);
+        }) + slotOccurrenceLabel(slot.start_utc, zone) + ` · ${zone.replace(/_/g, " ")}`;
       } catch {
         return "";
       }
@@ -1004,7 +1003,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
       <Paper
         elevation={0}
         sx={{
-          p: 2,
+          p: variant === "inline" ? 2 : 0,
           borderRadius: 2,
           width: "100%",
           border: variant === "inline" ? `1px solid ${calendarBorder}` : "none",
@@ -1012,8 +1011,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             variant === "inline"
               ? "var(--page-secondary-bg, var(--page-card-bg, var(--page-surface-bg, #ffffff)))"
               : calendarSurface,
-          maxHeight: variant === "drawer" ? "60vh" : "none",
-          overflowY: variant === "drawer" ? "auto" : "visible",
+          overflowY: "visible",
           overflowX: "visible",
           boxSizing: "border-box",
           maxWidth: "100%",
@@ -1033,9 +1031,16 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             py: 1,
           }}
         >
-          <Typography variant="subtitle1" fontWeight={700} color={calendarText}>
-            Choose a Provider — {slotDateLabel(selectedSlot)} · {slotTimeLabel(selectedSlot)}
-          </Typography>
+          <Box minWidth={0}>
+            {variant === "inline" && (
+              <Typography variant="subtitle1" fontWeight={700} color={calendarText}>
+                Choose a provider
+              </Typography>
+            )}
+            <Typography variant="body2" fontWeight={600} color={calendarText} sx={{ overflowWrap: "anywhere" }}>
+              {service?.name} · {slotDateLabel(selectedSlot)}
+            </Typography>
+          </Box>
           <Chip
             size="small"
             label={
@@ -1064,20 +1069,21 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                 alignItems="center"
                 justifyContent="space-between"
               >
-                <Stack direction="row" spacing={1} alignItems="center" minWidth={0}>
+                <Stack direction="row" spacing={1} alignItems="center" minWidth={0} flex={1}>
                   <Avatar
                     src={p.profile_image_url || undefined}
                     alt={p.full_name || "Provider"}
-                    sx={{ width: 44, height: 44, bgcolor: calendarAccent }}
+                    sx={{ width: 44, height: 44, bgcolor: calendarAccent, flexShrink: 0 }}
                   >
                     {p.full_name?.[0] || "•"}
                   </Avatar>
                   <Box minWidth={0}>
-                    <Typography noWrap fontWeight={700} title={p.full_name}>
+                    <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
                       {p.full_name}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary" noWrap>
-                      {p.start_time_local}{slotOccurrenceLabel(p.start_utc, p.timezone)} • {service?.name}
+                    <Typography variant="caption" color="text.secondary" display="block" sx={{ overflowWrap: "anywhere" }}>
+                      {p.date !== selectedSlot.date && `${slotDateLabel(p, p.timezone)} · `}
+                      {slotTimeLabel(p, p.timezone || slotTimezone(selectedSlot))}
                     </Typography>
                     {p.mode === "group" && Number.isFinite(p.seats_left) && (
                       <Typography variant="caption" color="text.secondary" noWrap>
@@ -1108,6 +1114,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                     py: 0.75,
                     minWidth: 0,
                     width: "auto",
+                    flexShrink: 0,
                   }}
                 >
                   Select
@@ -1589,7 +1596,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             backgroundImage: "none",
             display: "flex",
             flexDirection: "column",
-            maxHeight: "100dvh",
+            maxHeight: isTabletDown ? "100dvh" : "calc(100dvh - 64px)",
           },
         }}
         BackdropProps={{
@@ -1605,6 +1612,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
         >
           Select a Time Slot
           <IconButton
+            aria-label="Close calendar"
             onClick={() => setCalendarOpen(false)}
             sx={{ position: "absolute", right: 8, top: 8, color: calendarAccent }}
           >
@@ -1624,7 +1632,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             maxHeight: "min(82dvh, 880px)",
             boxSizing: "border-box",
             position: "relative",
-            flex: "1 1 auto",
+            flex: isTabletDown ? "1 1 auto" : "0 1 auto",
             minHeight: 0,
             scrollPaddingTop: "16px",
             "&&": {
@@ -1661,20 +1669,12 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                   fontWeight={800}
                   sx={{ lineHeight: 1.2 }}
                 >
-                  Choose a time — {service?.name || "Selected service"}
+                  {service?.name || "Selected service"}
                 </Typography>
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" sx={{ mt: 0.5 }}>
-                  <Chip
-                    size="small"
-                    label={`TZ: ${Intl.DateTimeFormat().resolvedOptions().timeZone || "Local"}`}
-                    sx={{
-                      borderRadius: 999,
-                      fontWeight: 500,
-                      backgroundColor: "transparent",
-                      border: `1px solid ${calendarBorder}`,
-                      color: calendarText,
-                    }}
-                  />
+                  <Typography variant="body2" color={calendarText}>
+                    Times show the listed provider timezone.
+                  </Typography>
                   <Chip
                     size="small"
                     label={`${employees.length} provider${employees.length === 1 ? "" : "s"}`}
@@ -1872,23 +1872,6 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             {providerAnnounce}
           </Box>
 
-          {selectedSlot && (
-            <Button
-              size="small"
-              variant="text"
-              onClick={handleJumpToProviders}
-              sx={{
-                textTransform: "none",
-                fontWeight: 700,
-                mb: 2,
-                color: calendarAccent,
-                "&:focus-visible": focusRingStyles,
-              }}
-            >
-              Jump to providers
-            </Button>
-          )}
-
           {/* Keep the mobile sheets above the calendar dialog. */}
           <SwipeableDrawer
             anchor="bottom"
@@ -1903,7 +1886,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                 borderTopLeftRadius: 16,
                 borderTopRightRadius: 16,
                 maxHeight: "80dvh",
-                height: "100%",
+                height: "auto",
                 display: "flex",
                 flexDirection: "column",
                 backgroundColor: pageSurface,
@@ -1915,7 +1898,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                 p: 2,
                 display: "flex",
                 flexDirection: "column",
-                height: "100%",
+                minHeight: 0,
                 boxSizing: "border-box",
               }}
               role="dialog"
@@ -1925,13 +1908,13 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                 <Typography variant="h6" fontWeight={800}>
                   Available times
                 </Typography>
-                <IconButton onClick={handleTimeSheetClose} sx={{ color: calendarAccent }}>
+                <IconButton aria-label="Close available times" onClick={handleTimeSheetClose} sx={{ color: calendarAccent }}>
                   <CloseIcon />
                 </IconButton>
               </Stack>
               <Box
                 sx={{
-                  flex: 1,
+                  flex: "0 1 auto",
                   overflowY: "auto",
                   minHeight: 0,
                   overscrollBehavior: "contain",
@@ -1971,7 +1954,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                 borderTopLeftRadius: 16,
                 borderTopRightRadius: 16,
                 maxHeight: "85dvh",
-                height: "100%",
+                height: "auto",
                 display: "flex",
                 flexDirection: "column",
                 backgroundColor: pageSurface,
@@ -1983,7 +1966,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                 p: 2,
                 display: "flex",
                 flexDirection: "column",
-                height: "100%",
+                minHeight: 0,
                 boxSizing: "border-box",
               }}
               role="dialog"
@@ -1993,13 +1976,13 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                 <Typography variant="h6" fontWeight={800}>
                   Choose a provider
                 </Typography>
-                <IconButton onClick={handleProviderSheetClose} sx={{ color: calendarAccent }}>
+                <IconButton aria-label="Close provider selection" onClick={handleProviderSheetClose} sx={{ color: calendarAccent }}>
                   <CloseIcon />
                 </IconButton>
               </Stack>
               <Box
                 sx={{
-                  flex: 1,
+                  flex: "0 1 auto",
                   overflowY: "auto",
                   minHeight: 0,
                   overscrollBehavior: "contain",
@@ -2012,7 +1995,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
           </SwipeableDrawer>
           </Box>
         </DialogContent>
-        <DialogActions
+        {isMobile && <DialogActions
           sx={{
             backgroundColor: pageSurface,
             borderTop: `1px solid ${calendarBorder}`,
@@ -2023,17 +2006,6 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             flex: "0 0 auto",
           }}
         >
-          <Button
-            variant="outlined"
-            onClick={() => setCalendarOpen(false)}
-            fullWidth={isMobile}
-            sx={{
-              ...bookingButtonOutlinedSx,
-              width: isMobile ? "100%" : "auto",
-            }}
-          >
-            Cancel
-          </Button>
           <Button
             variant="contained"
             fullWidth={isMobile}
@@ -2057,7 +2029,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
           >
             {selectedSlot ? "Go to providers" : "Select a time"}
           </Button>
-        </DialogActions>
+        </DialogActions>}
       </Dialog>
     </Container>
   );

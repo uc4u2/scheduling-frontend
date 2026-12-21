@@ -75,7 +75,7 @@ async function touchScroll(page, scope) {
 async function closeSheet(frame,label,touch) {
   const drawer=frame.getByRole("dialog",{name:label,exact:true});
   if (await drawer.count()) {
-    await act(drawer.getByRole("button",{name:"",exact:true}).first(),touch);
+    await act(drawer.getByRole("button",{name:"Close available times",exact:true}),touch);
     await drawer.waitFor({state:"hidden"});
   }
 }
@@ -97,6 +97,7 @@ async function selectAll(frame,page,touch,mobile,options) {
   const timeScope=mobile?frame.getByRole("dialog",{name:"Choose a time"}):calendar;
   const time=timeScope.locator('button[title="2 providers available at this time"]').first();
   await time.waitFor();
+  assert.match(await time.innerText(), /10:00 AM.*America\/Vancouver/);
   assert.equal(await timeScope.locator('button[title="This slot is already booked"]:not(:disabled)').count(),0);
   if (options.screenshot) await page.screenshot({path:path.join(screenshots,`${options.screenshot}-time.png`)});
   assertOverflow(await overflow(frame));
@@ -109,6 +110,19 @@ async function selectAll(frame,page,touch,mobile,options) {
   // Wait for the selection-triggered availability refresh, which previously reopened the time sheet.
   await page.waitForTimeout(450);
   if(mobile) assert.equal(await frame.getByRole("dialog",{name:"Choose a time"}).count(),0);
+  await providerScope.getByText("10:00 AM · America/Vancouver",{exact:true}).waitFor();
+  await providerScope.getByText("1:00 PM · America/Toronto",{exact:true}).waitFor();
+  const geometry=await providers.evaluateAll(buttons=>buttons.map(button=>{
+    const row=button.parentElement;
+    const details=row.firstElementChild;
+    return {textRight:details.getBoundingClientRect().right,buttonLeft:button.getBoundingClientRect().left,
+      textOverflow:details.scrollWidth-details.clientWidth};
+  }));
+  assert(geometry.every(row=>row.textRight<=row.buttonLeft+1&&row.textOverflow<=1),JSON.stringify(geometry));
+  if(mobile && await frame.evaluate(()=>innerHeight>=600)) {
+    const height=await providerScope.evaluate(el=>el.closest('.MuiDrawer-paper').getBoundingClientRect().height);
+    assert(height<await frame.evaluate(()=>innerHeight*.75),`Short provider sheet height ${height}`);
+  }
   if (options.screenshot) await page.screenshot({path:path.join(screenshots,`${options.screenshot}-providers.png`)});
   const providerButton=providers.nth(options.provider===8?1:0);
   if(options.keyboard) await keyboardActivate(page,providerButton);
@@ -150,7 +164,7 @@ async function selectIndividual(frame,touch,mobile) {
 async function journey(browser,mode,dimensions,zone) {
   const [width,height]=dimensions;
   const touch=isTouch(dimensions);
-  const context=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch,deviceScaleFactor:1,timezoneId:zone});
+  const context=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch,deviceScaleFactor:1,timezoneId:zone,locale:"en-US"});
   const page=await context.newPage(); page.setDefaultTimeout(6500);
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
