@@ -1137,10 +1137,10 @@ const payAndBook = async (e) => {
         return;
       }
       const message = data?.message || data?.error || ex?.message || "Unable to start Stripe Checkout.";
-      if (data?.error === "checkout_session_expired") {
+      if (data?.error === "checkout_session_expired" || data?.error === "checkout_creation_failed") {
         clearCheckoutRequestKey({ scope: slug });
         setCheckoutRequestGeneration((value) => value + 1);
-        setErr("The previous checkout expired and was verified as unpaid. Select Pay again to start a new checkout.");
+        setErr(data?.error === "checkout_creation_failed" ? message : "The previous checkout expired and was verified as unpaid. Select Pay again to start a new checkout.");
       } else if (data?.error === "checkout_request_in_progress") {
         setErr("Checkout is still being created. Wait a moment, then select Pay again to recover the same checkout.");
       } else if (data?.error === "checkout_reconciliation_required") {
@@ -1254,10 +1254,10 @@ const saveCardAndBook = async (e) => {
         return;
       }
       const message = data?.message || data?.error || ex?.message || "Unable to start Stripe Checkout.";
-      if (data?.error === "checkout_session_expired") {
+      if (data?.error === "checkout_session_expired" || data?.error === "checkout_creation_failed") {
         clearCheckoutRequestKey({ scope: slug });
         setCheckoutRequestGeneration((value) => value + 1);
-        setErr("The previous checkout expired and was verified as incomplete. Select Save card again to start a new checkout.");
+        setErr(data?.error === "checkout_creation_failed" ? message : "The previous checkout expired and was verified as incomplete. Select Save card again to start a new checkout.");
       } else if (data?.error === "checkout_request_in_progress") {
         setErr("Checkout is still being created. Wait a moment, then try again to recover the same checkout.");
       } else if (data?.error === "checkout_reconciliation_required") {

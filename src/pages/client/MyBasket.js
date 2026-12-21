@@ -361,7 +361,7 @@ const MyBasketBase = ({ slugOverride, disableShell = false, pageStyleOverride = 
             ? "Checkout cancelled. Your items are still in the basket."
             : result?.status === "missing_id"
               ? "Checkout session already cleared."
-              : "We attempted to release your pending checkout. Please try again if the problem persists.";
+              : result?.message || "We attempted to release your pending checkout. Please try again if the problem persists.";
           setSnack({ open: true, msg: message });
         } catch (error) {
           setSnack({ open: true, msg: "We could not confirm the cancellation, but your items remain in the basket." });

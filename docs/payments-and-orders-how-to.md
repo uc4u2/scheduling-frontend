@@ -23,6 +23,15 @@ Manager Portal → Services & Bookings → Payments
 
 ## Paid package booking awaiting confirmation
 
+When a matching package credit is already reserved by an earlier payable
+checkout, a new payment attempt is stopped before the payment page opens.
+Finish or cancel the earlier checkout, or try again once its provider session
+has definitively expired. Cancellation releases the credit only after the
+original payment page can no longer accept payment. If cancellation or creation
+status is uncertain, keep the original checkout reference and retry the same
+checkout or contact the business for assistance. The original provider checkout
+must be reconciled before using its reserved credit for another purchase.
+
 Check the Manager Overview alert and choose **Review payments**, or open
 Payments & Refunds directly. The **Package payment attention** section shows
 the paid checkout reference, client and package references, provider payment

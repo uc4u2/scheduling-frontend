@@ -2,6 +2,8 @@ import {
   buildHostedCheckoutPayload,
   clearCheckoutRequestKey,
   getOrCreateCheckoutRequestKey,
+  releasePendingCheckout,
+  storeCheckoutContext,
 } from "./hostedCheckout";
 
 jest.mock("./api", () => ({
@@ -61,6 +63,24 @@ describe("buildHostedCheckoutPayload", () => {
 
     expect(tenantB).not.toBe(tenantA);
     expect(changedBasket).not.toBe(tenantA);
+  });
+
+  test("definitive package cancellation clears the original request key for a new checkout", async () => {
+    const first = getOrCreateCheckoutRequestKey({ scope: "fixture", fingerprint: "basket" });
+    storeCheckoutContext({ pendingCheckoutId: "pending-fixture", sessionId: "cs_fixture" });
+    const api = { post: jest.fn().mockResolvedValue({ data: { released: true, package_credit_released: true } }) };
+    expect((await releasePendingCheckout({ slug: "fixture", api })).released).toBe(true);
+    expect(getOrCreateCheckoutRequestKey({ scope: "fixture", fingerprint: "basket" })).not.toBe(first);
+  });
+
+  test("uncertain package cancellation retains the original checkout identity and message", async () => {
+    const first = getOrCreateCheckoutRequestKey({ scope: "fixture", fingerprint: "basket" });
+    storeCheckoutContext({ pendingCheckoutId: "pending-fixture", sessionId: "cs_fixture" });
+    const message = "The earlier checkout may still accept payment. Check its status before starting another payment.";
+    const api = { post: jest.fn().mockRejectedValue({ response: { data: { released: false, status: "checkout_reconciliation_required", message } } }) };
+    expect(await releasePendingCheckout({ slug: "fixture", api })).toMatchObject({ released: false, message });
+    expect(getOrCreateCheckoutRequestKey({ scope: "fixture", fingerprint: "basket" })).toBe(first);
+    expect(sessionStorage.getItem("checkout_pending_checkout_id")).toBe("pending-fixture");
   });
 
   test("includes variant_id for product lines without trusting browser display fields", () => {

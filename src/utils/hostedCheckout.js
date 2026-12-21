@@ -487,9 +487,14 @@ export const releasePendingCheckout = async ({ slug, reason = "user_cancelled", 
   try {
     const payload = { pending_checkout_id: pendingCheckoutId, reason };
     const { data } = await api.post(`/public/${slug}/checkout/cancel`, payload, { noCompanyHeader: true });
+    if (data?.released && data?.package_credit_released) {
+      clearCheckoutRequestKey({ scope: slug });
+    }
     clearCheckoutContext();
     return { ...data, pendingCheckoutId };
   } catch (error) {
-    return { released: false, status: "error", error, pendingCheckoutId };
+    const data = error?.response?.data;
+    return { released: false, status: "error", error, pendingCheckoutId,
+      message: data?.status === "checkout_reconciliation_required" ? data.message : undefined };
   }
 };
