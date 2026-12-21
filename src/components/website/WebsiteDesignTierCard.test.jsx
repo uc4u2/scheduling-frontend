@@ -116,6 +116,10 @@ test("allows changing or removing the saved promotion for this tier", async () =
   fireEvent.click(screen.getByRole("button", { name: "Change" }));
   expect(screen.getByLabelText("Have a promo code?")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  expect(mockRemove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Keep promotion" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove promotion" }));
   await waitFor(() => expect(mockRemove).toHaveBeenCalled());
   mockOffer = null;
 });

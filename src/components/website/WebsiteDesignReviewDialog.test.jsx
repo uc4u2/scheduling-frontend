@@ -5,6 +5,8 @@ import WebsiteDesignReviewDialog from "./WebsiteDesignReviewDialog";
 const mockApiGet = jest.fn();
 const mockApiPost = jest.fn();
 let mockSavedOffers = [];
+let mockOffer = null;
+const mockRemove = jest.fn();
 let mockCompanyId = 7;
 
 jest.mock("react-router-dom", () => ({ useNavigate: () => jest.fn() }), { virtual: true });
@@ -17,17 +19,17 @@ jest.mock("../../utils/api", () => ({
   },
 }));
 jest.mock("./useWebsiteDesignOffer", () => () => ({
-  offer: null,
+  offer: mockOffer,
   savedOffers: mockSavedOffers,
   package: { name: "Basic Website Setup", original_amount: 49900, currency: "usd" },
   loading: false,
   error: "",
   resolved: true,
   refresh: jest.fn(),
-  remove: jest.fn(),
+  remove: mockRemove,
 }));
 
-beforeEach(() => { mockSavedOffers = []; mockCompanyId = 7; mockApiGet.mockReset(); mockApiPost.mockReset(); });
+beforeEach(() => { mockSavedOffers = []; mockOffer = null; mockRemove.mockReset(); mockCompanyId = 7; mockApiGet.mockReset(); mockApiPost.mockReset(); });
 
 test("reviews the standard package and offers in-app promotion entry before checkout", async () => {
   mockApiGet.mockResolvedValue({ data: { name: "Anar Handmade" } });
@@ -86,4 +88,40 @@ test("discloses that purchasing another tier is a separate order", async () => {
   mockApiGet.mockResolvedValue({ data: { name: "Test business" } });
   render(<WebsiteDesignReviewDialog open onClose={jest.fn()} />);
   expect(await screen.findByText(/This is a separate order/)).toBeInTheDocument();
+});
+
+
+test("returns to the existing Offers promo input without navigating in a loop", async () => {
+  const onClose = jest.fn();
+  const onApplyPromotion = jest.fn();
+  mockApiGet.mockResolvedValue({ data: { name: "Test business" } });
+  render(<WebsiteDesignReviewDialog open onClose={onClose} onApplyPromotion={onApplyPromotion} />);
+  await screen.findByText("Test business");
+  fireEvent.click(screen.getByRole("button", { name: /Have a promo code/ }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(onApplyPromotion).toHaveBeenCalledTimes(1);
+  expect(mockApiPost).not.toHaveBeenCalled();
+});
+
+test("shows exact discounted quote and requires confirmation to remove it", async () => {
+  mockOffer = { status: "active", promotion_code: "VIBE2026", promotion_identity: "fixture", original_amount: 49900, discount_amount: 20000, final_amount: 29900, currency: "usd" };
+  mockRemove.mockResolvedValue({});
+  mockApiGet.mockResolvedValue({ data: { name: "Synthetic business" } });
+  mockApiPost.mockImplementation(() => new Promise(() => {}));
+  const { rerender } = render(<WebsiteDesignReviewDialog open onClose={jest.fn()} />);
+  await screen.findByText("Synthetic business");
+  expect(screen.getByText("VIBE2026 applied")).toBeInTheDocument();
+  expect(screen.getByText("US$499")).toBeInTheDocument();
+  expect(screen.getByText("-US$200")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Continue to secure checkout — US\$299/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Remove code" }));
+  expect(mockRemove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Keep promotion" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove code" }));
+  await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "Remove promotion" })); });
+  expect(mockRemove).toHaveBeenCalledTimes(1);
+  mockOffer = { status: "removed" };
+  rerender(<WebsiteDesignReviewDialog open onClose={jest.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Continue to secure checkout — US\$499/ }));
+  expect(mockApiPost).toHaveBeenCalledWith("/api/manager/website-design/checkout", expect.objectContaining({ expected_quote: { amount: 49900, currency: "usd", promotion_identity: null } }), expect.anything());
 });
