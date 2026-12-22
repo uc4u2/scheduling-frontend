@@ -38,7 +38,7 @@ import { useTheme } from "@mui/material/styles";
 import ThemedDateField, { ThemedTimeField } from "../../../components/ui/ThemedDateField";
 import { api } from "../../../utils/api";
 import { DateTime } from "luxon";
-import { isoFromParts } from "../../../utils/datetime";
+import { managerAppointmentTimes, managerWallTimeChoices, managerEndTimeChoices } from "./managerAppointmentTime";
 import { getUserTimezone } from "../../../utils/timezone";
 import LinearProgress from "@mui/material/LinearProgress";
 
@@ -47,31 +47,9 @@ import LinearProgress from "@mui/material/LinearProgress";
 ----------------------------------------------------------- */
 const resolveTZ = () => getUserTimezone();
 
-const fmtApptLocal = (
-  dateStr,
-  timeStr,
-  sourceTz,
-  pattern = "yyyy-LL-dd - HH:mm (ZZZZ)"
-) => {
-  if (!dateStr || !timeStr) return "-";
-  const iso = isoFromParts(dateStr, timeStr, sourceTz || "UTC");
-  return DateTime.fromISO(iso).setZone(resolveTZ()).toFormat(pattern);
-};
-
 const fmtISO = (isoLike, pattern = "yyyy-LL-dd HH:mm (ZZZZ)") => {
   if (!isoLike) return "";
   return DateTime.fromISO(isoLike).setZone(resolveTZ()).toFormat(pattern);
-};
-
-// Convert stored date/time strings -> local editable parts
-const toLocalParts = (dateStr, timeStr, sourceTz) => {
-  if (!dateStr || !timeStr) return { dateLocal: "", timeLocal: "" };
-  const iso = isoFromParts(dateStr, timeStr, sourceTz || "UTC");
-  const local = DateTime.fromISO(iso).setZone(resolveTZ());
-  return {
-    dateLocal: local.toFormat("yyyy-LL-dd"),
-    timeLocal: local.toFormat("HH:mm"),
-  };
 };
 
 const toLowerSafe = (value) => (value == null ? "" : String(value).toLowerCase());
@@ -231,6 +209,17 @@ const ManagerBookings = ({ slug, connect }) => {
   const [editLocalDate, setEditLocalDate] = useState("");
   const [editLocalStart, setEditLocalStart] = useState("");
   const [editLocalEnd, setEditLocalEnd] = useState("");
+  const [editStartOccurrence, setEditStartOccurrence] = useState("");
+  const [editEndOccurrence, setEditEndOccurrence] = useState("");
+  const originalEditTimes = selectedBooking ? managerAppointmentTimes(selectedBooking) : null;
+  const editZone = originalEditTimes?.zone || "UTC";
+  const startChoices = managerWallTimeChoices(editLocalDate, editLocalStart, editZone);
+  const dateOnlyEdit = originalEditTimes && editLocalDate !== originalEditTimes.start.toISODate()
+    && editLocalStart === originalEditTimes.start.toFormat("HH:mm")
+    && editLocalEnd === originalEditTimes.end.toFormat("HH:mm");
+  const startChoice = startChoices.length === 1 ? startChoices[0]
+    : startChoices.find((choice) => choice.toUTC().toISO() === editStartOccurrence);
+  const endChoices = managerEndTimeChoices(editLocalDate, editLocalStart, editLocalEnd, editZone, startChoice);
 
   const companySlug = slug || "";
   const bookingQuery = useMemo(() => new URLSearchParams(location.search), [location.search]);
@@ -328,10 +317,11 @@ const ManagerBookings = ({ slug, connect }) => {
       const list = Array.isArray(data) ? data : data?.bookings || [];
       const decorated = list.map((b) => {
         const paymentMeta = normalizeBookingPaymentStatus(b);
-        const sourceTz = b?.timezone || b?.recruiter?.timezone || b?.recruiterTimezone || b?.companyTimezone || "UTC";
-        const startIso = b?.date && b?.start_time ? isoFromParts(b.date, b.start_time, sourceTz) : "";
-        const endIso = b?.date && b?.end_time ? isoFromParts(b.date, b.end_time, sourceTz) : "";
-        const startMillis = startIso ? DateTime.fromISO(startIso).toMillis() : 0;
+        const appointmentTimes = managerAppointmentTimes(b);
+        const sourceTz = appointmentTimes.zone;
+        const startIso = appointmentTimes.start.toISO();
+        const endIso = appointmentTimes.end.toISO();
+        const startMillis = appointmentTimes.start.isValid ? appointmentTimes.start.toMillis() : 0;
         return {
           ...b,
           payment_status: paymentMeta.status,
@@ -345,7 +335,7 @@ const ManagerBookings = ({ slug, connect }) => {
           _startIso: startIso,
           _endIso: endIso,
           _startMs: startMillis,
-          _when: fmtApptLocal(b?.date, b?.start_time, sourceTz),
+          _when: appointmentTimes.start.isValid ? appointmentTimes.start.toFormat("yyyy-LL-dd - HH:mm (ZZZZ)") : "-",
         };
       });
       setBookings(decorated);
@@ -464,14 +454,12 @@ const handleAction = async (id, endpoint, msg) => {
   const handleEditOpen = (row) => {
     setSelectedBooking(row);
 
-    // Derive local editable fields from stored values using source timezone
-    const srcTz = row?._srcTZ || row?.timezone || row?.recruiter?.timezone || "UTC";
-    const { dateLocal, timeLocal } = toLocalParts(row?.date, row?.start_time, srcTz);
-    const { timeLocal: endLocal } = toLocalParts(row?.date, row?.end_time, srcTz);
-    setEditLocalDate(dateLocal || "");
-    setEditLocalStart(timeLocal || "");
-    setEditLocalEnd(endLocal || "");
-
+    const { start, end } = managerAppointmentTimes(row);
+    setEditLocalDate(start.toISODate() || "");
+    setEditLocalStart(start.toFormat("HH:mm"));
+    setEditLocalEnd(end.toFormat("HH:mm"));
+    setEditStartOccurrence(start.toUTC().toISO());
+    setEditEndOccurrence(end.toUTC().toISO());
     setEditDialog(true);
     fetchServicesForEmployee(row?.recruiter_id || row?.recruiter?.id);
   };
@@ -538,7 +526,7 @@ async function saveEdit(bookingId, payload) {
     setSnackbar({
       open: true,
       severity: "error",
-      message: data?.error || t("manager.bookings.snackbar.updateFailed"),
+      message: data?.message || data?.error || t("manager.bookings.snackbar.updateFailed"),
     });
     throw e;
   }
@@ -551,17 +539,32 @@ const handleEditSave = async () => {
   // show the nice animated overlay you already have
   setSaving(true);
   try {
+    const old = managerAppointmentTimes(selectedBooking);
+    const timesChanged = editLocalDate !== old.start.toISODate()
+      || editLocalStart !== old.start.toFormat("HH:mm") || editLocalEnd !== old.end.toFormat("HH:mm")
+      || (editStartOccurrence && editStartOccurrence !== old.start.toUTC().toISO())
+      || (editEndOccurrence && editEndOccurrence !== old.end.toUTC().toISO());
     const payload = {
-      // send LOCAL strings; the backend converts with manager TZ
-      date: editLocalDate,           // "YYYY-MM-DD"
-      start_time: editLocalStart,    // "HH:MM"
-      end_time: editLocalEnd,        // "HH:MM"
-      notes: selectedBooking?.manager_note || "",
-      manager_note: selectedBooking?.manager_note || "",  // <- add this so email includes the note
+      manager_note: selectedBooking?.manager_note || "",
       service_id: selectedBooking?.service_id || selectedBooking?.service?.id || null,
-      // keep your existing hint; backend may ignore it, that's fine
-      auto_adjust: true,
     };
+    if (timesChanged) {
+      const selectedStart = startChoice;
+      const selectedEnd = endChoices.length === 1 ? endChoices[0]
+        : endChoices.find((choice) => choice.toUTC().toISO() === editEndOccurrence);
+      if (!selectedStart || (!dateOnlyEdit && !selectedEnd)) {
+        setSnackbar({ open: true, severity: "error",
+          message: t("manager.bookings.dialog.edit.invalidOccurrence", "Choose a valid appointment time and the exact occurrence when clocks change.") });
+        return;
+      }
+      payload.date = editLocalDate;
+      payload.start_utc = selectedStart.toUTC().toISO();
+      if (!dateOnlyEdit) {
+        payload.start_time = editLocalStart;
+        payload.end_time = editLocalEnd;
+        payload.end_utc = selectedEnd.toUTC().toISO();
+      }
+    }
 
     await saveEdit(selectedBooking.id, payload);
   } finally {
@@ -1321,7 +1324,11 @@ const RowActions = ({ row }) => {
                 fullWidth
                 label={t("manager.bookings.dialog.edit.date")}
                 value={editLocalDate}
-                onChange={(e) => setEditLocalDate(e.target.value)}
+                onChange={(e) => {
+                  setEditLocalDate(e.target.value);
+                  setEditStartOccurrence("");
+                  setEditEndOccurrence("");
+                }}
                 sx={{ my: 1 }}
                 disabled={saving}
               />
@@ -1330,7 +1337,7 @@ const RowActions = ({ row }) => {
                   fullWidth
                   label={t("manager.bookings.dialog.edit.start")}
                   value={editLocalStart}
-                  onChange={(e) => setEditLocalStart(e.target.value)}
+                  onChange={(e) => { setEditLocalStart(e.target.value); setEditStartOccurrence(""); setEditEndOccurrence(""); }}
                   sx={{ my: 1 }}
                   disabled={saving}
                 />
@@ -1338,12 +1345,35 @@ const RowActions = ({ row }) => {
                   fullWidth
                   label={t("manager.bookings.dialog.edit.end")}
                   value={editLocalEnd}
-                  onChange={(e) => setEditLocalEnd(e.target.value)}
+                  onChange={(e) => { setEditLocalEnd(e.target.value); setEditEndOccurrence(""); }}
                   sx={{ my: 1 }}
                   disabled={saving}
                 />
               </Stack>
 
+              <Typography variant="caption" color="text.secondary">
+                {t("manager.bookings.dialog.edit.providerTimezone", "Appointment timezone")}: {editZone}
+              </Typography>
+              {startChoices.length > 1 && (
+                <TextField select fullWidth margin="dense"
+                  label={t("manager.bookings.dialog.edit.startOccurrence", "Start time occurrence")}
+                  value={startChoices.some(choice => choice.toUTC().toISO() === editStartOccurrence) ? editStartOccurrence : ""}
+                  onChange={e => setEditStartOccurrence(e.target.value)} disabled={saving}>
+                  {startChoices.map(choice => <MenuItem key={choice.toUTC().toISO()} value={choice.toUTC().toISO()}>
+                    {choice.toFormat("HH:mm ZZZZ (ZZ)")}
+                  </MenuItem>)}
+                </TextField>
+              )}
+              {!dateOnlyEdit && endChoices.length > 1 && (
+                <TextField select fullWidth margin="dense"
+                  label={t("manager.bookings.dialog.edit.endOccurrence", "End time occurrence")}
+                  value={endChoices.some(choice => choice.toUTC().toISO() === editEndOccurrence) ? editEndOccurrence : ""}
+                  onChange={e => setEditEndOccurrence(e.target.value)} disabled={saving}>
+                  {endChoices.map(choice => <MenuItem key={choice.toUTC().toISO()} value={choice.toUTC().toISO()}>
+                    {choice.toFormat("HH:mm ZZZZ (ZZ)")}
+                  </MenuItem>)}
+                </TextField>
+              )}
               <TextField
                 select
                 fullWidth

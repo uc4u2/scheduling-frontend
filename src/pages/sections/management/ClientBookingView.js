@@ -159,6 +159,10 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
         service_id   : svcId,
         date: bookingDate,
         start_time   : slot.start_time,
+        start_utc    : slot.start_utc,
+        end_utc      : slot.end_utc,
+        availability_id: slot.availability_id,
+        timezone     : slot.timezone,
         client_name  : clientName,
         client_email : clientEmail,
         client_phone : clientPhone,
@@ -234,7 +238,9 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
       setClientName(""); setClientEmail(""); setClientPhone("");
     } catch(e) {
       const status = e?.response?.status;
-      const errorText = getBookingBlockedDisplayMessage(e, "manager");
+      const errorText = e?.response?.data?.error === "appointment_capacity_unavailable"
+        ? (e.response.data.message || getBookingBlockedDisplayMessage(e, "manager"))
+        : getBookingBlockedDisplayMessage(e, "manager");
       if (status === 409) {
         setSlot(null);
         setCalendarNonce((prev) => prev + 1);
