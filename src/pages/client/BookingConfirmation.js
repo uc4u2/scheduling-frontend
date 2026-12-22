@@ -40,8 +40,7 @@ import {
 import { getUserTimezone } from "../../utils/timezone";
 import { getTenantHostMode } from "../../utils/tenant";
 
-import { DateTime } from "luxon";
-import { slotOccurrenceLabel } from "../../utils/bookingSlots";
+import { bookingLocalDateTime, slotOccurrenceLabel } from "../../utils/bookingSlots";
 
 import PublicPageShell from "./PublicPageShell";
 import TenantTransactionalShell from "./TenantTransactionalShell";
@@ -53,7 +52,7 @@ const buildDisplayDateTime = (slot, fallbackTz) => {
   const date = slot.local_date || slot.date;
   const time = slot.local_time || slot.start_time || slot.time;
   if (slot.start_utc) {
-    const local = DateTime.fromISO(slot.start_utc, { zone: "utc", setZone: true }).setZone(tz);
+    const local = bookingLocalDateTime(slot.start_utc, tz);
     if (local.isValid) {
       return {
         date: local.toISODate(),

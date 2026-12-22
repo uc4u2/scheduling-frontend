@@ -3,6 +3,7 @@
 //  Common date / time helpers (no React code here)
 // ──────────────────────────────────────────────────────────────
 import { DateTime } from "luxon";
+import { bookingLocalDateTime } from "./bookingSlots";
 
 /**
  * Build a full ISO‑8601 string (with offset) from
@@ -15,7 +16,7 @@ import { DateTime } from "luxon";
  *   → "2025-07-16T09:30:00.000+02:00"
  */
 export const isoFromParts = (date, time, tz) =>
-  DateTime.fromISO(`${date}T${time}`, { zone: tz }).toISO();
+  bookingLocalDateTime(`${date}T${time}`, tz).toISO();
 
 /**
  * Simple left‑pad utility for double‑digit parts.

@@ -290,9 +290,9 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
       </Stack> : newClientMode ? <Stack spacing={1.5}>
         <Stack direction="row" justifyContent="space-between" alignItems="center"><Typography fontWeight={600}>New client</Typography><Button disabled={locked} onClick={() => selectClient(null)}>Search existing clients</Button></Stack>
         <Grid container spacing={1.5}>
-          <Grid item xs={12} sm={4}><TextField autoFocus fullWidth size="small" label="Client Name" value={clientName} disabled={locked} onChange={e => setClientName(e.target.value)} /></Grid>
-          <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Client Email" value={clientEmail} disabled={locked} onChange={e => setClientEmail(e.target.value)} /></Grid>
-          <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Phone (optional)" value={clientPhone} disabled={locked} onChange={e => setClientPhone(e.target.value)} /></Grid>
+          <Grid item xs={12} sm={4}><TextField autoFocus fullWidth size="small" label="Client Name" InputLabelProps={{ shrink: true }} value={clientName} disabled={locked} onChange={e => setClientName(e.target.value)} /></Grid>
+          <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Client Email" InputLabelProps={{ shrink: true }} value={clientEmail} disabled={locked} onChange={e => setClientEmail(e.target.value)} /></Grid>
+          <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Phone (optional)" InputLabelProps={{ shrink: true }} value={clientPhone} disabled={locked} onChange={e => setClientPhone(e.target.value)} /></Grid>
         </Grid>
       </Stack> : <Stack spacing={1.5}>
         <TextField label="Search existing clients" placeholder="Name, email or phone" fullWidth size="small" value={query}

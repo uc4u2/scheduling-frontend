@@ -2,8 +2,7 @@ import React, { useMemo } from "react";
 import { Box, Typography, Button, Chip, Alert, Paper, Stack, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { getUserTimezone } from "../../utils/timezone";
-import { DateTime } from "luxon";
-import { slotOccurrenceLabel } from "../../utils/bookingSlots";
+import { bookingLocalDateTime, slotOccurrenceLabel } from "../../utils/bookingSlots";
 
 export default function BookingReview({
   companySlug,
@@ -75,14 +74,14 @@ export default function BookingReview({
     if (!slot?.date || !slot?.start_time) return { totalPrice: 0 };
 
     const start = slot.start_utc
-      ? DateTime.fromISO(slot.start_utc, { zone: "utc", setZone: true }).setZone(tz)
-      : DateTime.fromISO(`${slot.date}T${slot.start_time}`, { zone: tz });
+      ? bookingLocalDateTime(slot.start_utc, tz)
+      : bookingLocalDateTime(`${slot.date}T${slot.start_time}`, tz);
     const addons = slot.addons || [];
     const addonMinutes = addons.reduce((sum, addon) => sum + Number(addon.duration || 0), 0);
     const serviceEnd = slot.end_utc
-      ? DateTime.fromISO(slot.end_utc, { zone: "utc", setZone: true }).setZone(tz)
+      ? bookingLocalDateTime(slot.end_utc, tz)
       : start.plus({ minutes: Number(service?.duration || 0) });
-    const end = serviceEnd.plus({ minutes: addonMinutes });
+    const end = bookingLocalDateTime(serviceEnd.plus({ minutes: addonMinutes }).toUTC().toISO(), tz);
     const addCost = addons.reduce((sum, addon) => sum + Number(addon.base_price || 0), 0);
     return { start, end, totalPrice: Number(service?.base_price || 0) + addCost };
   }, [slot, tz, service]);

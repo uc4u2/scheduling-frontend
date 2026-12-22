@@ -1,18 +1,16 @@
 import { DateTime } from "luxon";
-import { slotOccurrenceLabel } from "./bookingSlots";
+import { bookingLocalDateTime, slotOccurrenceLabel } from "./bookingSlots";
 
 const normalizeCalendarZone = (timeZone) => timeZone || "local";
 
 const parseCalendarDateTime = (value, timeZone = "local") => {
   const zone = normalizeCalendarZone(timeZone);
-  if (DateTime.isDateTime(value)) return value.setZone(zone);
-  if (value instanceof Date) return DateTime.fromJSDate(value, { zone });
+  if (DateTime.isDateTime(value)) return bookingLocalDateTime(value.toUTC().toISO(), zone);
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? bookingLocalDateTime(value.toISOString(), zone) : DateTime.invalid("invalid date");
   if (typeof value !== "string" || !value.trim()) return DateTime.invalid("missing date");
 
   const source = value.trim();
-  const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(source);
-  const parsed = DateTime.fromISO(source, hasOffset ? { setZone: true } : { zone });
-  return hasOffset ? parsed.setZone(zone) : parsed;
+  return bookingLocalDateTime(source, zone);
 };
 
 export const calendarDateKey = (value = new Date(), timeZone = "local") => {
@@ -69,7 +67,7 @@ export const formatBookingCalendarTime = (booking, locale, timeZone = "local") =
 };
 
 export const formatCalendarDateLabel = (dateKey, locale, timeZone = "local") => {
-  const date = DateTime.fromISO(dateKey, { zone: normalizeCalendarZone(timeZone) });
+  const date = bookingLocalDateTime(dateKey, normalizeCalendarZone(timeZone));
   if (!date.isValid) return dateKey;
   return date.setLocale(locale || undefined).toLocaleString({
     weekday: "long",

@@ -47,6 +47,7 @@ import {
   buildClientBookingKey,
   clientBookedSlot,
   slotOccurrenceLabel,
+  bookingLocalDateTime,
 } from "../../utils/bookingSlots";
 
 /* ───────────────── helpers ───────────────── */
@@ -100,25 +101,9 @@ const prettyDate = (yyyyMmDd) =>
       })
     : "";
 
-/** get YYYY-MM-DD in a specific TZ from a UTC ISO */
-const dateYMDInTZ = (startUtc, tz) => {
-  return new Date(startUtc).toLocaleDateString("en-CA", {
-    timeZone: tz,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }); // "YYYY-MM-DD"
-};
-
-/** get HH:MM (24h) in a specific TZ from a UTC ISO */
-const timeHMInTZ = (startUtc, tz) => {
-  return new Date(startUtc).toLocaleTimeString("en-GB", {
-    timeZone: tz,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }); // "HH:MM"
-};
+/** Convert canonical instants using the application's IANA timezone data. */
+const dateYMDInTZ = (startUtc, tz) => bookingLocalDateTime(startUtc, tz).toISODate();
+const timeHMInTZ = (startUtc, tz) => bookingLocalDateTime(startUtc, tz).toFormat("HH:mm");
 
 const normalizeAvailabilityId = (slotLike) =>
   slotLike?.availability_id ?? slotLike?.id ?? null;
@@ -540,12 +525,11 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
     (slot, zone = slotTimezone(slot)) => {
       if (!slot?.start_utc) return prettyDate(slot?.date);
       try {
-        return new Date(slot.start_utc).toLocaleDateString(undefined, {
+        return bookingLocalDateTime(slot.start_utc, zone).toLocaleString({
           weekday: "long",
           month: "short",
           day: "numeric",
           year: "numeric",
-          timeZone: zone,
         });
       } catch {
         return prettyDate(slot?.date);
@@ -558,10 +542,9 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
     (slot, zone = slotTimezone(slot)) => {
       if (!slot?.start_utc) return "";
       try {
-        return new Date(slot.start_utc).toLocaleTimeString([], {
+        return bookingLocalDateTime(slot.start_utc, zone).toLocaleString({
           hour: "numeric",
           minute: "2-digit",
-          timeZone: zone,
         }) + slotOccurrenceLabel(slot.start_utc, zone) + ` · ${zone.replace(/_/g, " ")}`;
       } catch {
         return "";

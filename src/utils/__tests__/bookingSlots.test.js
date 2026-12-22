@@ -37,3 +37,27 @@ describe('bookingSlots helpers', () => {
     expect(slotSeatsLabel(slot)).toBe(' • 3 left');
   });
 });
+
+test("bundled Vancouver rules no longer fall back in 2027", () => {
+  const { bookingLocalDateTime, slotOccurrenceLabel } = require("../bookingSlots");
+  for (const month of ["01", "03", "07", "11"]) {
+    const utc = `2027-${month}-04T17:00:00Z`;
+    expect(bookingLocalDateTime(utc, "America/Vancouver").toFormat("yyyy-MM-dd HH:mm")).toBe(`2027-${month}-04 10:00`);
+  }
+  expect(bookingLocalDateTime("2025-01-04T18:00:00Z", "America/Vancouver").toFormat("HH:mm")).toBe("10:00");
+  expect(slotOccurrenceLabel("2027-11-07T08:30:00Z", "America/Vancouver")).toBe("");
+  expect(slotOccurrenceLabel("2027-11-07T08:30:00Z", "America/Los_Angeles")).toBe(" (UTC-07:00)");
+  expect(slotOccurrenceLabel("2027-11-07T09:30:00Z", "America/Los_Angeles")).toBe(" (UTC-08:00)");
+});
+
+test.each([
+  ["America/Toronto", [15,15,14,14]],
+  ["America/Los_Angeles", [18,18,17,17]],
+  ["America/New_York", [15,15,14,14]],
+  ["America/Edmonton", [16,16,16,16]],
+])("bundled 2026f controls for %s", (zone, hours) => {
+  const { bookingLocalDateTime } = require("../bookingSlots");
+  ["01", "03", "07", "11"].forEach((month, index) => {
+    expect(bookingLocalDateTime(`2027-${month}-04T${hours[index]}:00:00Z`,zone).toFormat("HH:mm")).toBe("10:00");
+  });
+});

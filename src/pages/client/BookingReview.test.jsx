@@ -15,7 +15,7 @@ jest.mock("../../utils/tenant", () => ({ getTenantHostMode: () => "custom" }));
 
 const cases = [
   ["Toronto", "America/Toronto", "2027-01-30T15:00:00Z"],
-  ["Vancouver", "America/Vancouver", "2027-01-30T18:00:00Z"],
+  ["Vancouver", "America/Vancouver", "2027-01-30T17:00:00Z"],
   ["Calgary", "America/Edmonton", "2027-01-30T17:00:00Z"],
   ["New York", "America/New_York", "2027-01-30T15:00:00Z"],
   ["London", "Europe/London", "2027-01-30T10:00:00Z"],
@@ -27,7 +27,7 @@ const cases = [
 ];
 
 test.each(cases)("provider-local review and canonical handoff: %s", (name, zone, instant) => {
-  const start = DateTime.fromISO(instant).setZone(zone);
+  const start = DateTime.fromISO(instant).setZone(zone === "America/Vancouver" ? "UTC-7" : zone === "America/Edmonton" ? "UTC-6" : zone);
   const end = start.plus({ minutes: 60 });
   const slot = {
     date: start.toISODate(), start_time: start.toFormat("HH:mm"),
