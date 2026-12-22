@@ -15,7 +15,7 @@ import { useParams, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../utils/api"; // ✅ named import (axios instance)
 import { getUserTimezone } from "../../utils/timezone";
 import { isoFromParts, formatDate, formatTime } from "../../utils/datetime";
-import { resolveSeatsLeft, slotIsAvailable, slotSeatsLabel, slotIsFullGroup } from "../../utils/bookingSlots";
+import { resolveSeatsLeft, slotIsAvailable, slotSeatsLabel, slotIsFullGroup, slotSelectionKey, slotOccurrenceLabel } from "../../utils/bookingSlots";
 import TenantTransactionalShell from "./TenantTransactionalShell";
 
 /* ───────────────── helpers ────────────────── */
@@ -63,7 +63,7 @@ export default function ClientRescheduleBooking({ slugOverride }) {
   const [monthView, setMonthView] = useState(new Date()); // today
   const [slots, setSlots] = useState([]); // availability for selected day
   const [selectedDate, setSelectedDate] = useState(null);
-  const [selectedTime, setSelectedTime] = useState(""); // "HH:MM"
+  const [selectedSlot, setSelectedSlot] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const wrapInTransactionalShell = (node) => (
@@ -181,7 +181,7 @@ export default function ClientRescheduleBooking({ slugOverride }) {
 
   /* ------------ handlers ------------ */
   const handleSave = async () => {
-    if (!selectedDate || !selectedTime) {
+    if (!selectedDate || !selectedSlot) {
       alert("Pick a date & time first.");
       return;
     }
@@ -191,7 +191,13 @@ export default function ClientRescheduleBooking({ slugOverride }) {
         `/public/${slug}/appointment/${bookingId}/reschedule?token=${encodeURIComponent(
           qsToken
         )}`,
-        { date: selectedDate, start_time: selectedTime },
+        {
+          date: selectedSlot.date || selectedDate,
+          start_time: selectedSlot.start_time,
+          start_utc: selectedSlot.start_utc,
+          end_utc: selectedSlot.end_utc,
+          availability_id: selectedSlot.availability_id,
+        },
         { noCompanyHeader: true }
       );
       alert("Rescheduled!");
@@ -249,7 +255,7 @@ export default function ClientRescheduleBooking({ slugOverride }) {
         onClick={() => {
           if (!isPast) {
             setSelectedDate(ymdStr);
-            setSelectedTime("");
+            setSelectedSlot(null);
           }
         }}
       >
@@ -355,15 +361,15 @@ export default function ClientRescheduleBooking({ slugOverride }) {
           const seatsLabel = slotSeatsLabel(s);
           return (
             <Button
-              key={s.start_time}
-              variant={selectedTime === s.start_time ? "contained" : "outlined"}
+              key={slotSelectionKey(s)}
+              variant={selectedSlot && slotSelectionKey(selectedSlot) === slotSelectionKey(s) ? "contained" : "outlined"}
               size="small"
               disabled={isFullGroup}
               onClick={() => {
-                if (!isFullGroup) setSelectedTime(s.start_time);
+                if (!isFullGroup) setSelectedSlot(s);
               }}
             >
-              {s.start_time}
+              {s.start_time}{slotOccurrenceLabel(s.start_utc, s.timezone || svc.timezone)}
               {s.mode === "group" && seatsLabel ? seatsLabel : ""}
             </Button>
           );
