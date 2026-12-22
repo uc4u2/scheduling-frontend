@@ -76,7 +76,7 @@ export default function PackageRecurringSelection({ selection, service, artist, 
   };
   if (!open) return <Button variant="outlined" onClick={() => setOpen(true)} disabled={!selection.ready || !(selection.minutes > 0)}
     sx={{ textTransform: "none", color: "var(--page-btn-bg, var(--sched-primary))", borderColor: "var(--page-btn-bg, var(--sched-primary))" }}>
-    {t("booking.recurring.action", "Schedule Recurring Sessions")}
+    {t("booking.recurring.repeatAppointment", "Repeat Appointment")}
   </Button>;
   return <Stack spacing={1.25} sx={{ border: "1px solid var(--page-border-color, rgba(0,0,0,.15))", p: 1.5, borderRadius: 2,
     "& .MuiButton-contained:not(.Mui-disabled)": { backgroundColor: "var(--page-btn-bg, var(--sched-primary))", color: "var(--page-btn-color, #fff)" },

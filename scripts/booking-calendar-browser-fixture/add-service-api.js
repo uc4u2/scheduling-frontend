@@ -1,5 +1,10 @@
 import { api as calendarApi, publicSite as calendarSite, API_BASE_URL, resolveApiBaseUrl } from "./api.js";
-const services = [
+const selectionCorrection = localStorage.getItem("fixture_selection_p1") === "1";
+const services = selectionCorrection ? [
+  { id: 12, name: "Meditation Ring Workshop", duration: 60, base_price: 260, allow_packages: true },
+  { id: 13, name: "Stone Setting Workshop", duration: 60, base_price: 240 },
+  { id: 14, name: "Studio Rental", duration: 60, base_price: 40 },
+] : [
   { id: 12, name: "Signature haircut & style", duration: 60, base_price: 100, allow_packages: true, description: "Fictional salon appointment." },
   { id: 13, name: "Scalp treatment", duration: 60, base_price: 75, description: "Fictional treatment." },
 ];
@@ -16,6 +21,10 @@ export const publicSite = {
 export const api = {
   ...calendarApi,
   post(path, payload) {
+    if (selectionCorrection && path.endsWith("/checkout/session")) {
+      sessionStorage.setItem("fixture_hosted_payload", JSON.stringify(payload));
+      return Promise.reject({ response: { data: { error: "Synthetic Checkout request captured" } } });
+    }
     // The real server preview is tested separately. Browser fixture supplies its
     // bounded, read-only response contract without initiating any transaction.
     if (path.endsWith("/recurring-preview") && recurring()) {

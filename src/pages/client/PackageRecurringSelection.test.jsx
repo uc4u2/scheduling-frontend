@@ -34,7 +34,7 @@ beforeEach(() => {
 
 test("disabled business does not request eligibility or offer recurring booking", () => {
   renderSelection({ info: { recurring_package_enabled: false } });
-  expect(screen.queryByText("Schedule Recurring Sessions")).toBeNull();
+  expect(screen.queryByText("Repeat Appointment")).toBeNull();
   expect(api.get).not.toHaveBeenCalled();
 });
 
@@ -44,7 +44,7 @@ test("requires package choice, respects limits and explicitly resolves unavailab
     { index: 1, status: "unavailable", requested_date: "2027-02-06", requested_time: "10:00", options: [] },
   ] } });
   const selection = renderSelection();
-  fireEvent.click(await screen.findByRole("button", { name: "Schedule Recurring Sessions" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Repeat Appointment" }));
   const preview = screen.getByRole("button", { name: "Check Availability" });
   expect(preview).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Choose package"), { target: { value: "8" } });

@@ -953,11 +953,12 @@ const ServiceListContent = ({ effectiveSlug, isModalView, disableModal, origin, 
               maxWidth: bookingFullScreen ? "100%" : 1200,
               mx: 0,
               borderRadius: bookingFullScreen ? 0 : 2,
-              minHeight: bookingFullScreen ? "100vh" : undefined,
+              height: bookingFullScreen ? "100dvh" : undefined,
+              minHeight: bookingFullScreen ? 0 : undefined,
             },
           }}
         >
-          <DialogTitle sx={{ py: 1.5 }}>
+          <DialogTitle sx={{ py: 1.5, flexShrink: 0 }}>
             <Stack direction="row" alignItems="center" justifyContent="space-between">
               <Typography variant="h6" fontWeight={700} noWrap>
                 {bookingService?.name || "View & Book"}
@@ -976,9 +977,9 @@ const ServiceListContent = ({ effectiveSlug, isModalView, disableModal, origin, 
               </Stack>
             </Stack>
           </DialogTitle>
-          <DialogContent dividers sx={{ p: 0 }}>
+          <DialogContent dividers sx={{ p: 0, ...(bookingFullScreen && { display: "flex", minHeight: 0, overflow: "hidden" }) }}>
             {bookingUrl ? (
-              <Box sx={{ position: "relative" }}>
+              <Box sx={{ position: "relative", ...(bookingFullScreen && { flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }) }}>
                 {!bookingLoaded && (
                   <Box
                     sx={{
@@ -1007,7 +1008,8 @@ const ServiceListContent = ({ effectiveSlug, isModalView, disableModal, origin, 
                     display: "block",
                     border: 0,
                     width: "100%",
-                    height: bookingFullScreen ? "100vh" : { xs: "75vh", md: "70vh" },
+                    height: bookingFullScreen ? "100%" : { xs: "75vh", md: "70vh" },
+                    ...(bookingFullScreen && { flex: "1 1 0", minHeight: 0 }),
                     opacity: bookingLoaded ? 1 : 0,
                   }}
                 />

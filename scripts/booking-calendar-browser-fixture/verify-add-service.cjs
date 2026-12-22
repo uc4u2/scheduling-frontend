@@ -13,7 +13,7 @@ const outer = "http://salon-fixture.test";
 const alias = "http://alias-fixture.test";
 const fixed = new Date("2027-01-30T12:00:00Z");
 const theme = ":root{--sched-primary:#785448;--page-btn-bg:#785448;--page-btn-color:#fff;--page-surface-bg:#fffaf5;--page-calendar-surface:#fffaf5;--page-body-color:#302322;--page-border-color:#d9cac2;--page-btn-bg-soft:#f1e4dc;--theme-card:#fffaf5;--theme-surface:#f1e4dc;--theme-fg:#302322}body{margin:0;background:#fffaf5}";
-const dimensions = [[320,700],[375,812],[390,844],[481,852],[768,900],[1440,900]];
+const dimensions = [[320,700],[375,812],[390,844],[430,932],[481,852],[768,900],[1440,900]];
 const screenshot = (page, name) => page.screenshot({path:path.join(evidence, `${name}.png`)});
 const cart = async frame => {
   const { items, mutations } = await frame.evaluate(() => ({
@@ -26,9 +26,10 @@ const cart = async frame => {
 const act = (locator, touch) => touch ? locator.tap({timeout:10000}) : locator.click({timeout:10000});
 async function setup(page) {
   await page.clock.setFixedTime(fixed);
-  await page.addInitScript(({ authenticated, recurring }) => {
+  await page.addInitScript(({ authenticated, recurring, selectionCorrection }) => {
     if (!["http://app.localhost","http://classic-fixture.test","http://salon-fixture.test","http://alias-fixture.test"].includes(location.origin)) return;
     if (recurring) localStorage.setItem("fixture_recurring", "1");
+    if (selectionCorrection) localStorage.setItem("fixture_selection_p1", "1");
     if (authenticated || recurring) {
       localStorage.setItem("token", "fixture."+btoa(JSON.stringify({role:"client",sub:"client:91"}))+".fixture");
       localStorage.setItem("role", "client");
@@ -37,7 +38,7 @@ async function setup(page) {
     window.addEventListener("message", event => {
       if (event.data?.type === "schedulaa:transactional-navigate") window.navigationMessages.push({ href:event.data.href, origin:event.origin, sourceMatches:[...document.querySelectorAll("iframe")].some(frame=>frame.contentWindow===event.source) });
     });
-  }, { authenticated: process.env.BOOKING_AUTH === "1", recurring: process.env.BOOKING_RECURRING === "1" });
+  }, { authenticated: process.env.BOOKING_AUTH === "1", recurring: process.env.BOOKING_RECURRING === "1", selectionCorrection: process.env.BOOKING_SELECTION_P1 === "1" });
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
     if (![app,custom,outer,alias].includes(url.origin)) return route.abort();
@@ -55,7 +56,7 @@ async function setup(page) {
   });
 }
 async function openService(page, mode, index, touch) {
-  if (mode.startsWith("next")) await act(page.getByRole("button",{name:index?"Book treatment":"Book haircut"}),touch);
+  if (mode.startsWith("next")) await act(page.getByRole("button",{name:["Book haircut","Book treatment","Book studio"][index]}),touch);
   else await act(page.getByRole("button",{name:"View & Book"}).nth(index),touch);
   const locator = page.locator(`iframe[title="${mode.startsWith("next")?"Salon booking":"Service booking"}"]`);
   await locator.waitFor();
@@ -63,11 +64,17 @@ async function openService(page, mode, index, touch) {
   await frame.getByRole("button",{name:/check availability/i}).waitFor();
   return frame;
 }
+async function savedCatalogueCart(page, mode) {
+  await page.locator('iframe[title="Service booking"],iframe[title="Salon booking"]').waitFor({state:"detached"});
+  await page.getByRole("button",{name:mode.startsWith("next")?"Book haircut":"View & Book"}).first().waitFor();
+  await page.waitForLoadState("domcontentloaded");
+  return cart(page.mainFrame());
+}
 async function selectIndividual(frame, touch) {
   const mobile=await frame.evaluate(()=>innerWidth<600);
   const scope=mobile?frame.locator('.MuiDrawer-root').filter({hasText:"Select a time"}):frame;
   await act(scope.getByRole("button",{name:"10:00",exact:true}).first(),touch);
-  await act(frame.getByRole("button",{name:baseline?"Continue":"Review & Continue",exact:true}),touch);
+  await act(frame.getByRole("button",{name:"Continue",exact:true}),touch);
   await frame.getByText("Review Your Booking",{exact:true}).waitFor();
   const selected = new URL(frame.url()).searchParams;
   assert.equal(selected.get("employee_id"),"7");
@@ -84,7 +91,7 @@ async function select(frame, touch, index, early = false) {
   const providerScope=mobile?frame.getByRole("dialog",{name:"Choose a provider"}):calendar;
   await act(providerScope.getByRole("button",{name:"Select",exact:true}).nth(index),touch);
   if (!baseline) {
-    const actions = frame.getByRole("button", {name: early ? "Save & Add Another" : "Review & Continue", exact:true});
+    const actions = frame.getByRole("button", {name: early ? "+ Add Another Service" : "Continue", exact:true});
     await act(actions,touch);
     if (early) return;
   }
@@ -133,7 +140,98 @@ async function journey(browser, mode, [width,height]) {
     const entry = mode==="direct"?custom+"/book?service_id=12":mode==="individual"?custom+"/services/12/employees/7":mode==="classic-custom"?custom+"/?page=services-classic":mode==="classic-slug"?app+"/fixture?page=services-classic":mode==="next-slug"?outer+"/fixture/services":mode==="next-alias"?alias+"/fixture/services":outer+"/services";
     await page.goto(entry);
     const direct=mode==="direct"||mode==="individual";
-    let frame=direct?page.mainFrame():await openService(page,mode,0,touch);
+    let frame=direct?page.mainFrame():await openService(page,mode,process.env.BOOKING_SELECTION_P1 === "1" && process.env.BOOKING_P1_SERVICES === "single" ? 2 : 0,touch);
+    if (process.env.BOOKING_SELECTION_P1 === "1" && !direct) {
+      const services = process.env.BOOKING_P1_SERVICES === "three" ? [0,1,2] : process.env.BOOKING_P1_SERVICES === "single" ? [2] : [0,2];
+      const saved=[];
+      for (let index=0; index<services.length; index++) {
+        if (index) frame=await openService(page,mode,services[index],touch);
+        await act(frame.getByRole("button",{name:/check availability/i}),touch);
+        const mobile=await frame.evaluate(()=>innerWidth<600);
+        const calendar=frame.locator(".MuiDialog-paper");
+        const timeScope=mobile?frame.getByRole("dialog",{name:"Choose a time"}):calendar;
+        await timeScope.locator('button[title="2 providers available at this time"]').first().waitFor();
+        assert.equal(await frame.getByRole("button",{name:"Continue",exact:true}).count(),0);
+        await screenshot(page,`p1-${name}-${index}-calendar`);
+        if (index) {
+          if (mobile) {
+            await act(timeScope.getByRole("button",{name:"Close available times"}),touch);
+            await timeScope.waitFor({state:"hidden"});
+          }
+          await frame.getByRole("button",{name:"Review Basket",exact:true}).waitFor();
+          await screenshot(page,`p1-${name}-${index}-basket-without-current`);
+          if(mobile) await act(frame.getByRole("button",{name:"Select a time",exact:true}),touch);
+        }
+        await act(timeScope.locator('button[title="2 providers available at this time"]').nth(index*4),touch);
+        const providerScope=mobile?frame.getByRole("dialog",{name:"Choose a provider"}):calendar;
+        await act(providerScope.getByRole("button",{name:"Select",exact:true}).nth(mode.startsWith("next") && index%2 ? 1 : 0),touch);
+        if(mobile) await timeScope.waitFor({state:"hidden"});
+        const forward=frame.getByRole("button",{name:"Continue",exact:true});
+        await forward.waitFor();
+        if (mobile) await page.waitForTimeout(400); // Capture the settled slide animation.
+        assert.equal(await forward.count(),1);
+        assert.equal(await frame.getByRole("button",{name:"Continue to Review",exact:true}).count(),0);
+        assert.equal(await frame.getByRole("button",{name:"Review Basket",exact:true}).count(),0);
+        if(index) {
+          const summary=(mobile?frame.getByRole("dialog",{name:"Selected appointment"}):calendar).locator("details > summary").last();
+          assert.equal(await summary.locator("..").getAttribute("open"),null);
+          if (mobile) assert.ok(await summary.evaluate(element => {
+            const rect=element.getBoundingClientRect();
+            return rect.top >= 0 && rect.bottom <= innerHeight + 1;
+          }),"Collapsed basket must fit in the selected-appointment drawer");
+          if (mobile) {
+            const rect=await summary.boundingBox();
+            assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= height + 1,"Collapsed basket must also fit in the outer viewport");
+          }
+          await screenshot(page,`p1-${name}-${index}-collapsed`);
+          await act(summary,touch);
+          await screenshot(page,`p1-${name}-${index}-expanded`);
+          await act(summary,touch);
+        } else await screenshot(page,`p1-${name}-selected`);
+        if(index<services.length-1) {
+          await act(frame.getByRole("button",{name:"+ Add Another Service",exact:true}),touch);
+          const items=await savedCatalogueCart(page,mode);
+          assert.equal(items.length,index+1);
+          for(const prior of saved) assert.deepEqual(items.find(item=>item.id===prior.id),prior);
+          saved.push(items.at(-1));
+          await page.clock.setFixedTime(new Date(fixed.getTime()+(index+1)*60000));
+          await screenshot(page,`p1-${name}-${index}-catalog`);
+        } else {
+          await act(forward,touch);
+          await frame.getByText("Review Your Booking",{exact:true}).waitFor();
+          const expectedId=12+services[index];
+          assert.equal(new URL(frame.url()).searchParams.get("service_id"),String(expectedId));
+          await screenshot(page,`p1-${name}-review`);
+          await act(frame.getByRole("button",{name:"Confirm & Continue"}),touch);
+          await frame.getByRole("button",{name:"Add Another Service",exact:true}).waitFor();
+          const items=await cart(frame);
+          assert.equal(items.length,services.length);
+          for(const prior of saved) assert.deepEqual(items.find(item=>item.id===prior.id),prior);
+          assert.deepEqual(items.map(item=>Number(item.service_id)).sort((a,b)=>a-b),services.map(item=>item+12).sort((a,b)=>a-b));
+          const expectedTotal=services.reduce((sum,i)=>sum+[260,240,40][i],0);
+          assert.equal(items.reduce((sum,item)=>sum+Number(item.price),0),expectedTotal);
+          await frame.getByText(`CA$${expectedTotal.toFixed(2)}`,{exact:true}).first().waitFor();
+          await screenshot(page,`p1-${name}-checkout-${expectedTotal}`);
+          if (process.env.BOOKING_P1_CAPTURE === "1") {
+            const guestName=frame.locator('input[name="name"]');
+            if (await guestName.isVisible()) {
+              await guestName.fill("Synthetic Client");
+              await frame.getByLabel("Your email").fill("fixture@example.test");
+            }
+            await act(frame.getByRole("button",{name:"Pay & Book",exact:true}),touch);
+            await frame.waitForFunction(()=>Boolean(sessionStorage.getItem("fixture_hosted_payload")));
+            const payload=await frame.evaluate(()=>JSON.parse(sessionStorage.getItem("fixture_hosted_payload")));
+            assert.equal(payload.items.length,items.length);
+            assert.ok(payload.items.every(line=>items.some(item=>line.service_id===Number(item.service_id) && line.artist_id===Number(item.artist_id) && line.start_utc===item.start_utc && line.timezone===item.timezone)));
+            assert.equal(payload.items.reduce((sum,line)=>sum+line.line_price,0),expectedTotal);
+            fs.writeFileSync(path.join(evidence,`payload-${name}-${expectedTotal}.json`),JSON.stringify({items:payload.items,currency:payload.currency,policy:payload.policy},null,2));
+          }
+          console.log("PASS P1",JSON.stringify({name,total:expectedTotal,items:items.map(({service_id,artist_id,start_utc,timezone,hold_started_at,price})=>({service_id,artist_id,start_utc,timezone,hold_started_at,price}))}));
+        }
+      }
+      assert.deepEqual(errors,[]);
+      return;
+    }
     if(process.env.BOOKING_RECURRING === "1" && !direct) {
       await act(frame.getByRole("button",{name:/check availability/i}),touch);
       const mobile = await frame.evaluate(()=>innerWidth<600);
@@ -144,10 +242,10 @@ async function journey(browser, mode, [width,height]) {
       await act(providerScope.getByRole("button",{name:"Select",exact:true}).first(),touch);
       if (mobile) {
         await frame.getByRole("dialog",{name:"Choose a time"}).waitFor({state:"hidden"});
-        await providerScope.waitFor({state:"visible"});
+        await frame.getByRole("dialog",{name:"Selected appointment"}).waitFor({state:"visible"});
       }
       await screenshot(page,`recurring-${name}-actions`);
-      await act(frame.getByRole("button",{name:"Schedule Recurring Sessions"}),touch);
+      await act(frame.getByRole("button",{name:"Repeat Appointment"}),touch);
       const packageChoice=frame.getByLabel("Choose package");
       await act(packageChoice,touch);
       await packageChoice.selectOption("501");
@@ -164,10 +262,10 @@ async function journey(browser, mode, [width,height]) {
       assert.ok(items.every(item=>item.client_package_id===501 && item.recurrence_token));
       assert.equal(items[0].hold_started_at,items[1].hold_started_at);
       await screenshot(page,`recurring-${name}-basket`);
-      await act(frame.getByRole("button",{name:"Continue to Review",exact:true}).first(),touch);
-      await frame.getByText("Review Your Booking",{exact:true}).waitFor();
+      await act(frame.getByRole("button",{name:"Review Basket",exact:true}).first(),touch);
+      await frame.getByText("Your Basket",{exact:true}).waitFor();
       await screenshot(page,`recurring-${name}-review`);
-      await act(frame.getByRole("button",{name:"Confirm & Continue"}),touch);
+      await act(frame.getByRole("button",{name:"Proceed to checkout"}),touch);
       await frame.getByRole("button",{name:"Add Another Service"}).waitFor();
       assert.deepEqual((await cart(frame)).map(x=>x.recurrence_token).sort(),items.map(x=>x.recurrence_token).sort());
       await screenshot(page,`recurring-${name}-checkout`);
@@ -178,18 +276,10 @@ async function journey(browser, mode, [width,height]) {
     if(process.env.BOOKING_EARLY_SAME === "1" && !direct) {
       assert.equal((await cart(frame)).length,0);
       await select(frame,touch,0,true);
-      const first=(await cart(frame))[0];
+      const first=(await savedCatalogueCart(page,mode))[0];
       await page.clock.setFixedTime(new Date(fixed.getTime()+180000));
-      const mobile=await frame.evaluate(()=>innerWidth<600);
-      const calendar=frame.locator(".MuiDialog-paper");
-      const scope=mobile?frame.getByRole("dialog",{name:"Choose a time"}):calendar;
-      await act(scope.locator('button[title="2 providers available at this time"]').nth(2),touch);
-      const providerScope=mobile?frame.getByRole("dialog",{name:"Choose a provider"}):calendar;
-      await act(providerScope.getByRole("button",{name:"Select",exact:true}).nth(1),touch);
-      await act(frame.getByRole("button",{name:"Review & Continue",exact:true}),touch);
-      await frame.getByText("Review Your Booking",{exact:true}).waitFor();
-      await act(frame.getByRole("button",{name:"Confirm & Continue"}),touch);
-      await frame.getByRole("button",{name:"Add Another Service"}).waitFor();
+      frame=await openService(page,mode,0,touch);
+      await select(frame,touch,1);
       const items=await cart(frame);
       assert.equal(items.length,2);
       assert.ok(items.every(item=>item.service_id===12));
@@ -201,12 +291,11 @@ async function journey(browser, mode, [width,height]) {
     }
     if(process.env.BOOKING_EARLY === "1" && !direct) {
       await select(frame,touch,0,true);
-      const first = (await cart(frame))[0];
+      const first = (await savedCatalogueCart(page,mode))[0];
       assert.equal(first.start_utc,"2027-01-30T18:00:00.000Z");
       assert.equal(first.hold_duration_minutes,10);
       await screenshot(page,`early-${name}-saved`);
       await page.clock.setFixedTime(new Date(fixed.getTime()+180000));
-      await act(frame.getByRole("button",{name:"Browse other services",exact:true}).first(),touch);
       await page.locator('iframe[title="Service booking"],iframe[title="Salon booking"]').waitFor({state:"detached"});
       frame=await openService(page,mode,1,touch);
       await select(frame,touch,1);

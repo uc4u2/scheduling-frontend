@@ -343,11 +343,12 @@ const EmployeeProfile = ({ slugOverride }) => {
             <EmployeeAvailabilityCalendar
               companySlug={effectiveSlug}
               artistId={employeeId}
+              providerTimezone={profile?.timezone}
               serviceId={serviceId}
               departmentId={departmentId}
               onSlotSelect={handleSlotSelected}
               selectionCartKey={JSON.stringify(appointmentSelection.items)}
-              selectionSummary={<AppointmentSelectionSummary selection={appointmentSelection} />}
+              renderSelectionSummary={hasCurrentSelection => <AppointmentSelectionSummary selection={appointmentSelection} hasCurrentSelection={hasCurrentSelection} />}
               renderSelectionActions={(slot, onSaved) => <AppointmentSelectionActions
                 selection={appointmentSelection}
                 service={services.find(s => String(s.id) === String(serviceId))}

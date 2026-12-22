@@ -99,9 +99,10 @@ export default function EmployeeAvailabilityCalendar({
   serviceId: serviceIdProp,
   departmentId: departmentIdProp,
   serviceName,
+  providerTimezone,
   onSlotSelect, // optional callback({ date, start_time, timezone })
   renderSelectionActions,
-  selectionSummary,
+  renderSelectionSummary,
   selectionCartKey = "",
   autoSelectFirstTime = AUTO_SELECT_FIRST_TIME,
   autoScrollToTimes = false,
@@ -137,7 +138,10 @@ export default function EmployeeAvailabilityCalendar({
   const [timeSheetOpen, setTimeSheetOpen] = useState(false);
   const [timeAnnounce, setTimeAnnounce] = useState("");
   const [clientBookedSet, setClientBookedSet] = useState(new Set());
+  const dayLoading = loading || selectedDate !== debouncedDate;
   const timesRef = useRef(null);
+  const openedTimeDateRef = useRef(null);
+  const actionsRef = useRef(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const accentColor = "var(--page-calendar-accent, var(--page-btn-bg, var(--sched-primary)))";
@@ -199,6 +203,7 @@ export default function EmployeeAvailabilityCalendar({
   });
   const displayTimezone =
     slots.find((s) => s?.timezone)?.timezone ||
+    providerTimezone ||
     priceInfo?.timezone ||
     userTz ||
     "UTC";
@@ -212,6 +217,7 @@ export default function EmployeeAvailabilityCalendar({
 
   useEffect(() => {
     if (!companySlug || !artistId || !serviceId || !debouncedDate) return;
+    let active = true;
 
     const cacheKey = `${companySlug}|${serviceId}|${artistId}|${debouncedDate}|${selectionCartKey}`;
     const now = Date.now();
@@ -228,22 +234,26 @@ export default function EmployeeAvailabilityCalendar({
 
     const inflight = inflightRef.current.get(cacheKey);
     if (inflight) {
+      setLoading(true);
       inflight
         .then((data) => {
+          if (!active) return;
           setSlots(data || []);
           setSelectedTime((prev) =>
             (data || []).some((s) => slotSelectionKey(s) === prev) ? prev : ""
           );
         })
         .catch(() => {
+          if (!active) return;
           setErr("Unable to load availability.");
           setSlots([]);
         })
         .finally(() => {
+          if (!active) return;
           setLoading(false);
           setHasLoadedOnce(true);
         });
-      return;
+      return () => { active = false; };
     }
 
     const run = (async () => {
@@ -279,7 +289,7 @@ export default function EmployeeAvailabilityCalendar({
               noCompanyHeader: true,
               noAuth: true,
             });
-            setPriceInfo({ name: svc.data?.name, base_price: svc.data?.base_price });
+            if (active) setPriceInfo({ name: svc.data?.name, base_price: svc.data?.base_price });
           } catch {
             // ignore
           }
@@ -294,6 +304,7 @@ export default function EmployeeAvailabilityCalendar({
     inflightRef.current.set(cacheKey, run);
     run
       .then((data) => {
+        if (!active) return;
         if (data === null) {
           setErr("Unable to load availability.");
           setSlots([]);
@@ -314,9 +325,11 @@ export default function EmployeeAvailabilityCalendar({
       })
       .finally(() => {
         inflightRef.current.delete(cacheKey);
+        if (!active) return;
         setLoading(false);
         setHasLoadedOnce(true);
       });
+    return () => { active = false; };
   }, [companySlug, artistId, serviceId, departmentId, debouncedDate, userTz, selectionCartKey]);
 
   useEffect(() => {
@@ -353,17 +366,17 @@ export default function EmployeeAvailabilityCalendar({
         : "No slots for this day"
     );
 
-    if (!slots.length) {
-      setTimeSheetOpen(false);
-      return;
-    }
+    if (loading || selectedDate !== debouncedDate || !slots.length) return;
 
     if (autoSelectFirstTime && !selectedTime) {
       setSelectedTime(slotSelectionKey(slots[0]));
     }
 
     if (isMobile) {
-      setTimeSheetOpen(true);
+      if (openedTimeDateRef.current !== selectedDate) {
+        openedTimeDateRef.current = selectedDate;
+        setTimeSheetOpen(true);
+      }
       return;
     }
 
@@ -376,7 +389,7 @@ export default function EmployeeAvailabilityCalendar({
         firstBtn?.focus({ preventScroll: true });
       });
     }
-  }, [slots, selectedDate, isMobile, selectedTime, autoSelectFirstTime, autoScrollToTimes]);
+  }, [slots, selectedDate, debouncedDate, loading, isMobile, selectedTime, autoSelectFirstTime, autoScrollToTimes]);
 
   /* ------------ handlers ------------ */
   const goPrevMonth = () =>
@@ -388,7 +401,9 @@ export default function EmployeeAvailabilityCalendar({
     (ymdValue) => {
       setSelectedDate(ymdValue);
       setSelectedTime("");
+      setExplicitTime("");
       if (isMobile) {
+        openedTimeDateRef.current = ymdValue;
         setTimeSheetOpen(true);
       }
     },
@@ -594,7 +609,10 @@ export default function EmployeeAvailabilityCalendar({
 
   /* ------------ header / context ------------ */
 
-  const handleTimeSheetClose = () => setTimeSheetOpen(false);
+  const handleTimeSheetClose = () => {
+    openedTimeDateRef.current = selectedDate;
+    setTimeSheetOpen(false);
+  };
 
   const renderTimeButtons = (variant = "inline") => (
     <Box
@@ -631,7 +649,7 @@ export default function EmployeeAvailabilityCalendar({
               setSelectedTime(slotKey);
               setExplicitTime(slotKey);
               if (isMobile) {
-                setTimeSheetOpen(false);
+                handleTimeSheetClose();
               }
             }}
             disabled={isFullGroup || alreadyBooked}
@@ -666,6 +684,7 @@ export default function EmployeeAvailabilityCalendar({
 
   const disp = { date: formatYmdForDisplay(slots[0]?.date || selectedDate) };
   const svcName = serviceName || priceInfo?.name || "Selected Service";
+  const currentChoice = !dayLoading && explicitTime === selectedTime ? selectedChoice() : null;
 
   /* ------------ JSX ------------ */
   return (
@@ -730,7 +749,7 @@ export default function EmployeeAvailabilityCalendar({
                   }}
                 />
               )}
-              {loading ? (
+              {dayLoading ? (
                 <Chip
                   size="small"
                   label="Checking selected day…"
@@ -829,7 +848,7 @@ export default function EmployeeAvailabilityCalendar({
         {disp.date !== "—" ? `Available times for ${disp.date}` : "Select a date above"}
       </Typography>
 
-      {loading ? (
+      {dayLoading ? (
         <Box
           role="status"
           aria-live="polite"
@@ -846,7 +865,7 @@ export default function EmployeeAvailabilityCalendar({
         </Alert>
       )}
 
-      <Box ref={timesRef} sx={{ display: loading ? "none" : "flex", justifyContent: "center" }}>
+      <Box ref={timesRef} sx={{ display: dayLoading ? "none" : "flex", justifyContent: "center" }}>
         <Box sx={{ maxWidth: 680 }}>{renderTimeButtons()}</Box>
       </Box>
 
@@ -873,12 +892,18 @@ export default function EmployeeAvailabilityCalendar({
           onClose={handleTimeSheetClose}
           disableSwipeToOpen={false}
           keepMounted
+          SlideProps={{
+            onExited: () => {
+              if (actionsRef.current) actionsRef.current.scrollIntoView({ block: "nearest" });
+            },
+          }}
           PaperProps={{
             sx: {
               borderTopLeftRadius: 16,
               borderTopRightRadius: 16,
               maxHeight: "80dvh",
-              height: "100%",
+              height: "auto",
+              minWidth: 0,
               backgroundColor: surfaceColor,
               display: "flex",
               flexDirection: "column",
@@ -890,7 +915,7 @@ export default function EmployeeAvailabilityCalendar({
               p: 2,
               display: "flex",
               flexDirection: "column",
-              height: "100%",
+              minHeight: 0,
               boxSizing: "border-box",
             }}
           >
@@ -901,10 +926,11 @@ export default function EmployeeAvailabilityCalendar({
               mb={1.5}
               flexShrink={0}
             >
-              <Typography variant="h6" fontWeight={800}>
+              <Typography variant="h6" fontWeight={800} sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
                 Select a time
               </Typography>
               <IconButton
+                aria-label="Close available times"
                 onClick={handleTimeSheetClose}
                 sx={{ color: accentColor, "&:focus-visible": focusRing }}
               >
@@ -920,18 +946,20 @@ export default function EmployeeAvailabilityCalendar({
                 pb: sheetSafePadding,
               }}
             >
-              {renderTimeButtons("drawer")}
+              {dayLoading ? <Typography>Checking this day…</Typography> :
+                slots.length ? renderTimeButtons("drawer") : <Typography>No free slots for this day.</Typography>}
             </Box>
           </Box>
         </SwipeableDrawer>
 
-        {renderSelectionActions && explicitTime === selectedTime && !loading && selectedChoice() &&
-          renderSelectionActions(selectedChoice(), () => { setExplicitTime(""); setSelectedTime(""); if (isMobile) setTimeSheetOpen(true); })}
-        {selectionSummary}
+        {renderSelectionActions && currentChoice && <Box ref={actionsRef}>
+          {renderSelectionActions(currentChoice, () => { setExplicitTime(""); setSelectedTime(""); setTimeSheetOpen(false); })}
+        </Box>}
+        {renderSelectionSummary?.(Boolean(currentChoice))}
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems="center" justifyContent="center">
           {!renderSelectionActions && <Button
             variant="contained"
-            disabled={saving || loading || !selectedTime}
+            disabled={saving || dayLoading || !selectedTime}
             onClick={confirmSelection}
             fullWidth={isMobile}
             sx={primaryButtonSx}

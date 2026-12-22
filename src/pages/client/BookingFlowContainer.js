@@ -44,9 +44,10 @@ function DirectAppointmentCalendar({ companySlug, service, artist, onSlotSelect,
     companySlug={companySlug}
     serviceId={service.id}
     artistId={artist.id}
+    providerTimezone={artist.timezone}
     onSlotSelect={onSlotSelect}
     selectionCartKey={JSON.stringify(selection.items)}
-    selectionSummary={<AppointmentSelectionSummary selection={selection} />}
+    renderSelectionSummary={hasCurrentSelection => <AppointmentSelectionSummary selection={selection} hasCurrentSelection={hasCurrentSelection} />}
     renderSelectionActions={(slot, onSaved) => <AppointmentSelectionActions
       selection={selection} service={service} artist={artist} slot={slot}
       onReview={onSlotSelect} onSaved={onSaved}

@@ -468,7 +468,10 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
   const [chosenProvider, setChosenProvider] = useState(null);
   const [selectedTimeKey, setSelectedTimeKey] = useState(""); // start_utc key
   const selectedSlot = daySlots.find((s) => s.key === selectedTimeKey);
-  const explicitProvider = selectedSlot?.providers?.find(p => slotIsAvailable(p) && chosenProvider?.key === selectedSlot.key && String(p.id) === String(chosenProvider.id));
+  const hasCurrentSelection = selectionLock === "user" && selectedDate === debouncedDate && Boolean(selectedSlot);
+  const explicitProvider = hasCurrentSelection
+    ? selectedSlot?.providers?.find(p => slotIsAvailable(p) && chosenProvider?.key === selectedSlot.key && String(p.id) === String(chosenProvider.id))
+    : null;
   const explicitParams = explicitProvider && buildServiceDetailsBookingParams({ slot: selectedSlot, artist: explicitProvider, serviceId, departmentId });
   const explicitSlot = explicitParams ? Object.fromEntries(explicitParams) : null;
 
@@ -601,16 +604,22 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
       setLoading(false);
       return;
     }
+    let active = true;
+    setLoading(true);
+    setError("");
+    setCalendarOpen(false);
     Promise.all([
       publicSite.getService(slug, serviceId, departmentId),
       publicSite.getServiceEmployees(slug, serviceId, departmentId),
     ])
       .then(([svc, emps]) => {
+        if (!active) return;
         setService(svc || null);
         setEmployees(emps || []);
       })
-      .catch(() => setError("Failed to load service information."))
-      .finally(() => setLoading(false));
+      .catch(() => { if (active) setError("Failed to load service information."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [slug, serviceId, departmentId]);
 
   useEffect(() => {
@@ -631,6 +640,8 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
     setSelectedDate(today);
     setDebouncedDate(today);
     setSelectedTimeKey("");
+    setChosenProvider(null);
+    setSelectionLock(null);
     setProviderSheetOpen(false);
     setTimeSheetOpen(false);
   }, [calendarOpen]);
@@ -901,36 +912,25 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
       const slot = slotOverride || selectedSlot;
       if (!slot) return;
       setChosenProvider({ id: artist.id, key: slot.key });
+      setSelectionLock("user");
     },
     [selectedSlot]
   );
 
   /* time click → open/close inline provider picker */
   const selectTimeSlot = useCallback(
-    (slot, { force = false, source = "user" } = {}) => {
+    (slot, { source = "user" } = {}) => {
       if (!slot) return;
       if (source === "auto" && selectionLock === "user") return;
       const key = slot.key;
-      setSelectedTimeKey((prev) => {
-        const same = prev === key;
-        if (!force && same) {
-          if (isMobile && source === "user") {
-            setTimeSheetOpen(false);
-            setProviderSheetOpen(true);
-          } else if (!isMobile) {
-            scrollProvidersIntoView();
-          }
-          return prev;
-        }
-        if (isMobile && source === "user") {
+      setSelectedTimeKey(key);
+      if (source === "user") {
+        if (isMobile) {
           setTimeSheetOpen(false);
           setProviderSheetOpen(true);
-        } else if (!isMobile) {
+        } else {
           scrollProvidersIntoView();
         }
-        return key;
-      });
-      if (source === "user") {
         setChosenProvider(null);
         setSelectionLock("user");
         setFlowStage("time-user-picked");
@@ -946,15 +946,6 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
     },
     [isMobile, scrollProvidersIntoView, selectionLock]
   );
-
-  const handleJumpToProviders = () => {
-    if (!selectedSlot) return;
-    if (isMobile) {
-      setProviderSheetOpen(true);
-      return;
-    }
-    scrollProvidersIntoView();
-  };
 
   const timeDrawerOpen = Boolean(isMobile && timeSheetOpen && calendarOpen);
   const providerDrawerOpen = Boolean(isMobile && providerSheetOpen && selectedSlot);
@@ -1027,7 +1018,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
           maxWidth: "100%",
         }}
       >
-        <Stack
+        {!explicitProvider && <Stack
           direction={{ xs: "column", sm: "row" }}
           justifyContent="space-between"
           alignItems={{ xs: "flex-start", sm: "center" }}
@@ -1065,9 +1056,9 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
               color: calendarText,
             }}
           />
-        </Stack>
+        </Stack>}
 
-        {providerCount === 0 ? (
+        {!explicitProvider && (providerCount === 0 ? (
           <Alert severity="info">No providers available at this time. Please choose another slot.</Alert>
         ) : (
           <Stack spacing={1.25}>
@@ -1132,7 +1123,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
               </Stack>
             ))}
           </Stack>
-        )}
+        ))}
         {explicitSlot && explicitProvider && <AppointmentSelectionActions
           selection={appointmentSelection}
           preferredPackageId={searchParams.get("client_package_id")}
@@ -1142,12 +1133,16 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
           onReview={() => navigateToSlot(selectedSlot, explicitProvider)}
           onSaved={() => {
             setChosenProvider(null);
-            setSelectionLock("user");
+            setSelectedTimeKey("");
+            setSelectionLock(null);
             setProviderSheetOpen(false);
-            if (isMobile) setTimeSheetOpen(true);
           }}
         />}
-        <AppointmentSelectionSummary selection={appointmentSelection} />
+        {explicitProvider && providerCount > 1 && <Button
+          onClick={() => setChosenProvider(null)}
+          sx={{ color: calendarAccent, textTransform: "none", mt: 0.5 }}
+        >Change provider</Button>}
+        {variant === "drawer" && <AppointmentSelectionSummary selection={appointmentSelection} hasCurrentSelection={hasCurrentSelection} />}
       </Paper>
     );
   };
@@ -1159,6 +1154,9 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
           Select a date to view available times.
         </Typography>
       );
+    }
+    if (selectedDate !== debouncedDate || isFetchingSlots) {
+      return <Typography color="text.secondary" sx={{ p: 1 }}>Checking this day…</Typography>;
     }
 
     if (daySlots.length === 0) {
@@ -1270,6 +1268,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
       autoOpenedTimeDateRef.current = null;
       setSelectedDate((prev) => (prev === newDate ? prev : newDate));
       setSelectedTimeKey("");
+      setChosenProvider(null);
       setSelectionLock(null);
       setProviderSheetOpen(false);
       setTimeSheetOpen(false);
@@ -1378,7 +1377,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
     if (!selectedTimeKey || !daySlots.some((s) => s.key === selectedTimeKey)) {
       const first = daySlots[0];
       if (first) {
-        selectTimeSlot(first, { force: true, source: "auto" });
+        selectTimeSlot(first, { source: "auto" });
       }
     }
   }, [calendarOpen, daySlots, selectedTimeKey, selectionLock, selectTimeSlot, flowStage]);
@@ -1425,7 +1424,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
       );
       firstChip?.focus({ preventScroll: true });
       if (AUTO_SELECT_FIRST_TIME && !selectedTimeKey && daySlots[0]) {
-        selectTimeSlot(daySlots[0], { force: true });
+        selectTimeSlot(daySlots[0], { source: "auto" });
       }
     }, 220) : null;
 
@@ -1714,6 +1713,8 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
               </Box>
             </Stack>
 
+          {!providerDrawerOpen && <AppointmentSelectionSummary selection={appointmentSelection} hasCurrentSelection={hasCurrentSelection} />}
+
           <Paper
             sx={{
               p: 2,
@@ -1901,7 +1902,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
           <SwipeableDrawer
             anchor="bottom"
             open={timeDrawerOpen}
-            onOpen={() => setTimeSheetOpen(true)}
+            onOpen={() => { setProviderSheetOpen(false); setTimeSheetOpen(true); }}
             onClose={handleTimeSheetClose}
             disableSwipeToOpen={false}
             keepMounted
@@ -1930,7 +1931,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
               aria-label="Choose a time"
             >
               <Stack direction="row" alignItems="center" justifyContent="space-between" mb={1.5} flexShrink={0}>
-                <Typography variant="h6" fontWeight={800}>
+                <Typography variant="h6" fontWeight={800} sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
                   Available times
                 </Typography>
                 <IconButton aria-label="Close available times" onClick={handleTimeSheetClose} sx={{ color: calendarAccent }}>
@@ -1947,13 +1948,12 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                 }}
               >
                 <TimeListContent variant="drawer" />
-                <AppointmentSelectionSummary selection={appointmentSelection} />
               </Box>
             </Box>
           </SwipeableDrawer>
 
           {/* Inline provider picker */}
-          <Collapse in={!!selectedSlot && !isMobile} unmountOnExit>
+          <Collapse in={!!selectedSlot && (!isMobile || (!providerDrawerOpen && Boolean(explicitProvider)))} unmountOnExit>
             <Box
               ref={providersRef}
               tabIndex={-1}
@@ -1970,7 +1970,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
           <SwipeableDrawer
             anchor="bottom"
             open={providerDrawerOpen}
-            onOpen={() => setProviderSheetOpen(true)}
+            onOpen={() => { setTimeSheetOpen(false); setProviderSheetOpen(true); }}
             onClose={handleProviderSheetClose}
             disableSwipeToOpen={false}
             keepMounted
@@ -1996,11 +1996,11 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                 boxSizing: "border-box",
               }}
               role="dialog"
-              aria-label="Choose a provider"
+              aria-label={explicitProvider ? "Selected appointment" : "Choose a provider"}
             >
               <Stack direction="row" alignItems="center" justifyContent="space-between" mb={1.5} flexShrink={0}>
-                <Typography variant="h6" fontWeight={800}>
-                  Choose a provider
+                <Typography variant="h6" fontWeight={800} sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                  {explicitProvider ? "Selected appointment" : "Choose a provider"}
                 </Typography>
                 <IconButton aria-label="Close provider selection" onClick={handleProviderSheetClose} sx={{ color: calendarAccent }}>
                   <CloseIcon />
@@ -2015,13 +2015,13 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                   pb: scrollMarginValue,
                 }}
               >
-                {renderProviderListContent({ variant: "drawer" })}
+                {providerDrawerOpen && renderProviderListContent({ variant: "drawer" })}
               </Box>
             </Box>
           </SwipeableDrawer>
           </Box>
         </DialogContent>
-        {isMobile && <DialogActions
+        <DialogActions
           sx={{
             backgroundColor: pageSurface,
             borderTop: `1px solid ${calendarBorder}`,
@@ -2032,30 +2032,15 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             flex: "0 0 auto",
           }}
         >
-          <Button
-            variant="contained"
-            fullWidth={isMobile}
-            onClick={() => {
-              if (selectedSlot) {
-                handleJumpToProviders();
-              } else if (isMobile) {
-                setTimeSheetOpen(true);
-              } else {
-                const target = timesRef.current;
-                if (target) {
-                  scrollSectionIntoView(target);
-                }
-              }
-            }}
-            color="primary"
-            sx={{
-              ...bookingButtonSx,
-              width: isMobile ? "100%" : "auto",
-            }}
+          {isMobile && !explicitProvider && <Button
+            variant="outlined"
+            onClick={() => { setProviderSheetOpen(false); setTimeSheetOpen(true); }}
+            sx={{ color: calendarAccent, borderColor: calendarAccent, textTransform: "none" }}
           >
-            {selectedSlot ? "Go to providers" : "Select a time"}
-          </Button>
-        </DialogActions>}
+            Select a time
+          </Button>}
+          <Button onClick={() => setCalendarOpen(false)} sx={{ color: calendarAccent, textTransform: "none" }}>Back</Button>
+        </DialogActions>
       </Dialog>
     </Container>
   );
