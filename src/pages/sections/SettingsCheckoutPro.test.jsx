@@ -84,6 +84,32 @@ describe("SettingsCheckoutPro", () => {
     mockApiPost.mockResolvedValue({ data: {} });
   });
 
+  test("provides recurring appointment setup guidance without changing or saving the toggle", async () => {
+    mockCheckoutSettings({
+      companyProfile: companyProfileDefaults({ recurring_package_enabled: false }),
+      paymentsPolicy: { mode: "off" },
+    });
+
+    renderSettings();
+    const toggle = await screen.findByRole("checkbox", { name: "settings.checkout.recurringPackage.enabled" });
+    const help = screen.getByRole("button", { name: "settings.checkout.recurringPackage.helpLabel" });
+    expect(toggle).not.toBeChecked();
+
+    fireEvent.click(help);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("settings.checkout.recurringPackage.tooltipPurpose");
+    expect(tooltip).toHaveTextContent("settings.checkout.recurringPackage.tooltipSetup");
+    expect(tooltip).toHaveTextContent("settings.checkout.recurringPackage.tooltipRecommendation");
+    fireEvent.click(help);
+    expect(toggle).not.toBeChecked();
+    expect(mockApiPost).not.toHaveBeenCalled();
+
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText("settings.checkout.recurringPackage.maximum")).toBeInTheDocument();
+    expect(toggle).toBeChecked();
+    expect(mockApiPost).not.toHaveBeenCalled();
+  });
+
   test("shows resolved localized business currency and keeps the selling-currency field read-only", async () => {
     mockCheckoutSettings({
       companyProfile: companyProfileDefaults({

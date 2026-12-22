@@ -28,6 +28,8 @@ import {
   IconButton,
   InputAdornment,
   Tooltip,
+  ClickAwayListener,
+  useMediaQuery,
 } from "@mui/material";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
@@ -64,6 +66,7 @@ const CURRENCY_OPTIONS = getCurrencyOptions();
 
 export default function SettingsCheckoutPro() {
   const { t } = useTranslation();
+  const touchDevice = useMediaQuery("(hover: none), (pointer: coarse)");
   const mobileComplianceMode = isMobileComplianceMode();
   const token = useMemo(() => localStorage.getItem("token") || "", []);
   const cardOnFileTaxTooltip = (
@@ -115,6 +118,22 @@ export default function SettingsCheckoutPro() {
       </Typography>
     </Box>
   );
+  const recurringPackageTooltip = (
+    <Box sx={{ maxWidth: 360, whiteSpace: "normal" }}>
+      <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+        {t("settings.checkout.recurringPackage.tooltipTitle")}
+      </Typography>
+      <Typography variant="body2" sx={{ mb: 0.75 }}>
+        {t("settings.checkout.recurringPackage.tooltipPurpose")}
+      </Typography>
+      <Typography variant="body2" sx={{ mb: 0.75 }}>
+        {t("settings.checkout.recurringPackage.tooltipSetup")}
+      </Typography>
+      <Typography variant="body2">
+        {t("settings.checkout.recurringPackage.tooltipRecommendation")}
+      </Typography>
+    </Box>
+  );
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -128,6 +147,7 @@ export default function SettingsCheckoutPro() {
   const [bookingHoldMinutes, setBookingHoldMinutes] = useState(3);
   const [recurringPackageEnabled, setRecurringPackageEnabled] = useState(false);
   const [recurringPackageMax, setRecurringPackageMax] = useState(10);
+  const [recurringPackageHelpOpen, setRecurringPackageHelpOpen] = useState(false);
   const [pricesIncludeTax, setPricesIncludeTax] = useState(false);
   const [chargeCurrencyMode, setChargeCurrencyMode] = useState("PLATFORM_FIXED");
   const [taxCountry, setTaxCountry] = useState("");
@@ -822,8 +842,35 @@ export default function SettingsCheckoutPro() {
             </Grid>
 
             <Grid item xs={12} md={6}>
-              <FormControlLabel control={<Switch checked={recurringPackageEnabled} onChange={e => setRecurringPackageEnabled(e.target.checked)} />}
-                label={t("settings.checkout.recurringPackage.enabled", "Enable recurring appointments for package holders")} />
+              <Stack direction="row" spacing={0.5} alignItems="center">
+                <FormControlLabel
+                  sx={{ mr: 0, minWidth: 0 }}
+                  control={<Switch checked={recurringPackageEnabled} onChange={e => setRecurringPackageEnabled(e.target.checked)} />}
+                  label={t("settings.checkout.recurringPackage.enabled", "Enable recurring appointments for package holders")}
+                />
+                <ClickAwayListener onClickAway={() => setRecurringPackageHelpOpen(false)}>
+                  <Box sx={{ display: "inline-flex", flexShrink: 0 }}>
+                    <Tooltip
+                      title={recurringPackageTooltip}
+                      describeChild
+                      open={recurringPackageHelpOpen}
+                      onOpen={() => setRecurringPackageHelpOpen(true)}
+                      onClose={() => setRecurringPackageHelpOpen(false)}
+                      disableHoverListener={touchDevice}
+                      disableTouchListener
+                      slotProps={{ tooltip: { sx: { maxWidth: "min(360px, calc(100vw - 24px))" } } }}
+                    >
+                      <IconButton
+                        size="small"
+                        aria-label={t("settings.checkout.recurringPackage.helpLabel")}
+                        onClick={() => setRecurringPackageHelpOpen(open => touchDevice ? !open : true)}
+                      >
+                        <InfoOutlined fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </Box>
+                </ClickAwayListener>
+              </Stack>
               {recurringPackageEnabled && <TextField fullWidth type="number" size="small"
                 label={t("settings.checkout.recurringPackage.maximum", "Maximum appointments per series")}
                 inputProps={{ min: 2, max: 12, step: 1 }} value={recurringPackageMax}

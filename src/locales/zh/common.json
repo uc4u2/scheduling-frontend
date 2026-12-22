@@ -4020,6 +4020,17 @@
         "label": "Stripe 发布密钥",
         "placeholder": "例如 pk_live_xxxxxxxxxxxxxxxxxxxxx"
       },
+      "recurringPackage": {
+        "enabled": "允许套餐持有者进行重复预约",
+        "maximum": "每组重复预约的最大次数",
+        "helper": "包含第一次预约。请选择 2–12 次。",
+        "invalid": "请选择 2–12 次作为重复预约的上限。",
+        "helpLabel": "套餐重复预约帮助",
+        "tooltipTitle": "套餐重复预约",
+        "tooltipPurpose": "已登录且持有符合条件的套餐的客户可以使用重复预约功能一次选择多次到访。每次确认的预约消耗一次套餐额度。",
+        "tooltipSetup": "创建服务套餐，启用此设置，设定 2–12 次预约上限（包含第一次），然后点击保存 Stripe 设置。",
+        "tooltipRecommendation": "每周预约建议从 4–6 次开始。日程稳定时，可提高较大套餐的上限。剩余额度、预约时间范围和可用时段仍然适用。"
+      },
       "section": {
         "taxLocalization": "税务与本地化"
       },
