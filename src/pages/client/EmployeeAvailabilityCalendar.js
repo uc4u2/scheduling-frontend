@@ -101,6 +101,7 @@ export default function EmployeeAvailabilityCalendar({
   serviceName,
   providerTimezone,
   onSlotSelect, // optional callback({ date, start_time, timezone })
+  managerDraftItems = null, // local manager draft, never the customer basket
   renderSelectionActions,
   renderSelectionSummary,
   selectionCartKey = "",
@@ -263,7 +264,9 @@ export default function EmployeeAvailabilityCalendar({
         setSlots([]);
 
         // Fetch day availability for this artist/service/date
-        const cartJSON = buildCartPayload({ date: debouncedDate, artistId });
+        const cartJSON = managerDraftItems
+          ? JSON.stringify(managerDraftItems.filter(item => item.date === debouncedDate && String(item.artist_id) === String(artistId)))
+          : buildCartPayload({ date: debouncedDate, artistId });
         const { data } = await api.get(`/public/${companySlug}/availability`, {
           params: {
             artist_id: artistId,
@@ -333,6 +336,7 @@ export default function EmployeeAvailabilityCalendar({
   }, [companySlug, artistId, serviceId, departmentId, debouncedDate, userTz, selectionCartKey]);
 
   useEffect(() => {
+    if (managerDraftItems) return;
     const token = localStorage.getItem("token");
     if (!token) {
       setClientBookedSet(new Set());
@@ -541,9 +545,7 @@ export default function EmployeeAvailabilityCalendar({
     );
   };
 
-  const selectedChoice = () => {
-    if (!selectedDate || !selectedTime) return null;
-    const matchedSlot = slots.find((s) => slotSelectionKey(s) === selectedTime);
+  const choiceFromSlot = (matchedSlot) => {
     if (!matchedSlot || !slotIsAvailable(matchedSlot)) return null;
     return {
       date: matchedSlot.date || selectedDate,
@@ -561,6 +563,9 @@ export default function EmployeeAvailabilityCalendar({
         userTz,
     };
   };
+
+  const selectedChoice = () => selectedDate && selectedTime
+    ? choiceFromSlot(slots.find(s => slotSelectionKey(s) === selectedTime)) : null;
 
   const confirmSelection = async () => {
     const chosen = selectedChoice();
@@ -648,8 +653,12 @@ export default function EmployeeAvailabilityCalendar({
               if (isFullGroup || alreadyBooked) return;
               setSelectedTime(slotKey);
               setExplicitTime(slotKey);
-              if (isMobile) {
+              if (isMobile || managerDraftItems) {
                 handleTimeSheetClose();
+              }
+              if (managerDraftItems && typeof onSlotSelect === "function") {
+                const choice = choiceFromSlot(s);
+                if (choice) onSlotSelect(choice);
               }
             }}
             disabled={isFullGroup || alreadyBooked}
@@ -887,10 +896,10 @@ export default function EmployeeAvailabilityCalendar({
 
         <SwipeableDrawer
           anchor="bottom"
-          open={timeSheetOpen}
-          onOpen={() => setTimeSheetOpen(true)}
+          open={timeSheetOpen && (!managerDraftItems || isMobile)}
+          onOpen={() => { if (!managerDraftItems || isMobile) setTimeSheetOpen(true); }}
           onClose={handleTimeSheetClose}
-          disableSwipeToOpen={false}
+          disableSwipeToOpen={Boolean(managerDraftItems && !isMobile)}
           keepMounted
           SlideProps={{
             onExited: () => {
@@ -957,7 +966,7 @@ export default function EmployeeAvailabilityCalendar({
         </Box>}
         {renderSelectionSummary?.(Boolean(currentChoice))}
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems="center" justifyContent="center">
-          {!renderSelectionActions && <Button
+          {!managerDraftItems && !renderSelectionActions && <Button
             variant="contained"
             disabled={saving || dayLoading || !selectedTime}
             onClick={confirmSelection}
@@ -966,14 +975,14 @@ export default function EmployeeAvailabilityCalendar({
           >
             {saving ? "Opening…" : "Continue"}
           </Button>}
-          <Button
+          {!managerDraftItems && <Button
             onClick={() => navigate(-1)}
             variant="text"
             fullWidth={isMobile}
             sx={linkButtonSx}
           >
             Back
-          </Button>
+          </Button>}
         </Stack>
       </Paper>
     </Box>

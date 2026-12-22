@@ -215,3 +215,24 @@ describe("EmployeeAvailabilityCalendar", () => {
   });
 
 });
+
+it("manager draft mode commits only an explicit time click and ignores the public cart", async () => {
+  const todayKey = ymd(new Date());
+  sessionStorage.setItem("booking_cart", JSON.stringify([{ date: todayKey, artist_id: 7, service_id: 12, start_time: "09:00" }]));
+  const slot = { date: todayKey, start_time: "09:00", end_time: "10:00",
+    start_utc: `${todayKey}T17:00:00Z`, end_utc: `${todayKey}T18:00:00Z`,
+    timezone: "America/Vancouver", availability_id: 42, type: "available" };
+  api.get.mockReset();
+  api.get.mockImplementation(url => Promise.resolve({ data: url.endsWith("/availability") ? { slots: [slot] } : { slots: [] } }));
+  const selected = jest.fn();
+  render(<EmployeeAvailabilityCalendar companySlug="test-studio" artistId="7" serviceId="12"
+    autoSelectFirstTime={false} managerDraftItems={[]} onSlotSelect={selected} />);
+  const button = await screen.findByRole("button", { name: /^09:00/ });
+  expect(selected).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+  const request = api.get.mock.calls.find(([url]) => url.endsWith("/availability"));
+  expect(request[1].params.cart).toBe("[]");
+  fireEvent.click(button);
+  expect(selected).toHaveBeenCalledTimes(1);
+  expect(selected).toHaveBeenCalledWith(expect.objectContaining({ start_utc: slot.start_utc, availability_id: 42 }));
+});

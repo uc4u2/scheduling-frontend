@@ -132,6 +132,9 @@ export default function SettingsCheckoutPro() {
       <Typography variant="body2">
         {t("settings.checkout.recurringPackage.tooltipRecommendation")}
       </Typography>
+      <Typography variant="body2" sx={{ mt: 0.75 }}>
+        {t("settings.checkout.recurringPackage.managerIndependent")}
+      </Typography>
     </Box>
   );
 

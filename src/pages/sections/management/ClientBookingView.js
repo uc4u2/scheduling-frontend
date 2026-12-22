@@ -1,408 +1,431 @@
 /* eslint-disable react-hooks/exhaustive-deps */
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Box, Typography, Grid,
-  FormControl, InputLabel, Select, MenuItem,
-  TextField, Button, CircularProgress, Checkbox,
-  FormControlLabel, Alert, Stack, Link
+  Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Checkbox, Chip,
+  CircularProgress, FormControl, FormControlLabel, Grid, InputLabel, Link, MenuItem,
+  Paper, Select, Stack, TextField, Typography, useMediaQuery
 } from "@mui/material";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useTheme, alpha, lighten } from "@mui/material/styles";
-import api from "../../../utils/api";
+import api, { settingsApi } from "../../../utils/api";
 import { getBookingBlockedDisplayMessage } from "../../../utils/bookingErrors";
 import EmployeeAvailabilityCalendar from "../../client/EmployeeAvailabilityCalendar";
-import { settingsApi } from "../../../utils/api";
+import ManagerRecurringPanel from "./ManagerRecurringPanel";
+import { slotOccurrenceLabel } from "../../../utils/bookingSlots";
+
+const sameSlot = (a, b) => String(a.service_id) === String(b.service_id)
+  && String(a.artist_id) === String(b.artist_id) && a.start_utc === b.start_utc;
+const selectionPayload = ({ service_id, artist_id, date, start_time, start_utc, end_utc, availability_id, timezone, client_package_id, manager_recurrence_token }) =>
+  ({ service_id, artist_id, date, start_time, start_utc, end_utc, availability_id, timezone, client_package_id: client_package_id || undefined, manager_recurrence_token });
+const requestId = () => window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const customerName = client => client.full_name || [client.first_name, client.last_name].filter(Boolean).join(" ");
+const money = (value, currency) => currency && value != null
+  ? new Intl.NumberFormat(undefined, { style: "currency", currency }).format(Number(value)) : "—";
 
 export default function ClientBookingView({ token: propToken = null, slug: propSlug = "" }) {
-
-  /* ───────── helpers & theme vars ───────── */
-  const theme  = useTheme();
-  const token  = propToken || localStorage.getItem("token") || "";
-  const auth   = token ? { headers:{ Authorization:`Bearer ${token}` } } : {};
-
+  const theme = useTheme();
+  const desktop = useMediaQuery(theme.breakpoints.up("md"));
+  const token = propToken || localStorage.getItem("token") || "";
+  const auth = useMemo(() => token ? { headers: { Authorization: `Bearer ${token}` } } : {}, [token]);
   const cssVars = useMemo(() => ({
-    "--grid-border"    : alpha(theme.palette.divider, 0.6),
-    "--row-sep"        : alpha(theme.palette.divider, 0.3),
-    "--grid-bg"        : theme.palette.background.paper,
-    "--grid-axis-bg"   : theme.palette.grey[50],
+    "--grid-border": alpha(theme.palette.divider, 0.6),
+    "--row-sep": alpha(theme.palette.divider, 0.3),
+    "--grid-bg": theme.palette.background.paper,
+    "--grid-axis-bg": theme.palette.grey[50],
     "--grid-axis-color": theme.palette.text.secondary,
-    "--slot-ok-start"  : theme.palette.secondary.main,
-    "--slot-ok-end"    : lighten(theme.palette.secondary.main, 0.2),
-    "--slot-bad-start" : theme.palette.error.light,
-    "--slot-bad-end"   : theme.palette.error.dark,
-    "--row-h"          : "36px",
+    "--slot-ok-start": theme.palette.secondary.main,
+    "--slot-ok-end": lighten(theme.palette.secondary.main, 0.2),
+    "--slot-bad-start": theme.palette.error.light,
+    "--slot-bad-end": theme.palette.error.dark,
+    "--row-h": "36px",
   }), [theme]);
 
-  /* ───────── state ───────── */
-  const [services,  setServices]   = useState([]);
-  const [recruiters,setRecruiters] = useState([]);
-  const [links,     setLinks]      = useState([]);
+  const [services, setServices] = useState([]);
+  const [recruiters, setRecruiters] = useState([]);
+  const [links, setLinks] = useState([]);
   const [includeArchived, setIncludeArchived] = useState(false);
-
+  const [department, setDepartment] = useState("");
   const [svcId, setSvcId] = useState("");
   const [empId, setEmpId] = useState("");
-  const [slot,  setSlot]  = useState(null);
-
-  const [clientName,  setClientName]  = useState("");
+  const [draft, setDraft] = useState([]);
+  const [activeId, setActiveId] = useState(null);
+  const [repeat, setRepeat] = useState(false);
+  const [calendarNonce, setCalendarNonce] = useState(0);
+  const nextId = useRef(1);
+  const [client, setClient] = useState(null);
+  const [query, setQuery] = useState("");
+  const [matches, setMatches] = useState([]);
+  const [searchError, setSearchError] = useState("");
+  const [clientName, setClientName] = useState("");
   const [clientEmail, setClientEmail] = useState("");
   const [clientPhone, setClientPhone] = useState("");
-  const [requirePay,  setRequirePay]  = useState(true);
+  const [requirePay, setRequirePay] = useState(true);
   const [createHostedLink, setCreateHostedLink] = useState(true);
+  const [payLater, setPayLater] = useState(false);
   const [managerCompanySlug, setManagerCompanySlug] = useState(propSlug || "");
-
+  const [quote, setQuote] = useState(null);
+  const [quoteError, setQuoteError] = useState("");
+  const [quoteBusy, setQuoteBusy] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [msg,     setMsg]     = useState({type:"", text:""});
-  const [paymentLinkState, setPaymentLinkState] = useState({
-    url: "",
-    invoiceId: null,
-    appointmentId: null,
-  });
-  const [calendarNonce, setCalendarNonce] = useState(0);
-
-  /* ───────── reference data ───────── */
-  useEffect(() => {
-    (async () => {
-      try {
-        const recruiterParams = includeArchived ? { include_archived: 1 } : { active: true };
-        const [svcRes, recRes, linkRes] = await Promise.all([
-          api.get(`/booking/services`, auth),
-          api.get(`/manager/recruiters`, { ...auth, params: recruiterParams }),
-          api.get(`/booking/employee-services`, auth)
-        ]);
-        setServices(svcRes.data || []);
-        setRecruiters(recRes.data.recruiters || recRes.data || []);
-        setLinks(linkRes.data || []);
-      } catch {
-        setMsg({type:"error", text:"Unable to load reference data"});
-      }
-    })();
-  }, [includeArchived]);
+  const [uncertain, setUncertain] = useState(false);
+  const operation = useRef(null);
+  const [msg, setMsg] = useState({ type: "", text: "" });
+  const [paymentLinkState, setPaymentLinkState] = useState({ url: "", invoiceId: null, appointmentId: null });
+  const locked = loading || uncertain;
 
   useEffect(() => {
-    if (propSlug) {
-      setManagerCompanySlug(propSlug);
-      return;
-    }
+    let active = true;
+    Promise.all([
+      api.get("/booking/services", auth),
+      api.get("/manager/recruiters", { ...auth, params: includeArchived ? { include_archived: 1 } : { active: true } }),
+      api.get("/booking/employee-services", auth),
+    ]).then(([svcRes, recRes, linkRes]) => {
+      if (!active) return;
+      setServices(svcRes.data || []);
+      setRecruiters(recRes.data.recruiters || recRes.data || []);
+      setLinks(linkRes.data || []);
+    }).catch(() => active && setMsg({ type: "error", text: "Unable to load reference data" }));
+    return () => { active = false; };
+  }, [includeArchived, token]);
+
+  useEffect(() => {
+    let active = true;
+    if (propSlug) { setManagerCompanySlug(propSlug); return undefined; }
     (async () => {
       try {
-        const data = await settingsApi.get(auth);
-        const nextSlug = (data?.slug || "").trim();
-        if (nextSlug) {
-          setManagerCompanySlug(nextSlug);
-          return;
-        }
-      } catch {
-        // fallback below
-      }
-
-      try {
-        const { data } = await api.get("/admin/company-profile", auth);
-        const nextSlug = (data?.slug || "").trim();
-        if (nextSlug) {
-          setManagerCompanySlug(nextSlug);
-        } else {
-          setMsg({ type: "error", text: "Company slug is missing. Set it in company profile before booking." });
-        }
-      } catch {
-        setMsg({ type: "error", text: "Unable to load company slug for booking availability." });
-      }
+        const settings = await settingsApi.get(auth);
+        const slug = settings?.slug || (await api.get("/admin/company-profile", auth)).data?.slug;
+        if (active) setManagerCompanySlug(slug || "");
+      } catch { if (active) setMsg({ type: "error", text: "Unable to load company slug for booking availability." }); }
     })();
+    return () => { active = false; };
   }, [propSlug, token]);
 
+  // Never carry a client or a draft across tenant changes.
   useEffect(() => {
-    if (!empId) return;
-    const exists = recruiters.some((r) => String(r.id) === String(empId));
-    if (!exists) {
-      setEmpId("");
-      setSlot(null);
+    setDraft([]); setActiveId(null); setRepeat(false); setClient(null);
+    setClientName(""); setClientEmail(""); setClientPhone(""); setQuery("");
+    setSvcId(""); setEmpId(""); setQuote(null); setPayLater(false); setUncertain(false);
+    operation.current = null;
+  }, [managerCompanySlug, token]);
+
+  useEffect(() => {
+    let current = true;
+    setMatches([]); setSearchError("");
+    if (client || query.trim().length < 2) return undefined;
+    const timer = setTimeout(() => api.get("/booking/clients", {
+      ...auth, params: { q: query.trim(), limit: 20 }
+    }).then(({ data }) => { if (current) setMatches(Array.isArray(data) ? data : []); })
+      .catch(() => current && setSearchError("Unable to search clients.")), 250);
+    return () => { current = false; clearTimeout(timer); };
+  }, [query, client, token]);
+
+  const items = useMemo(() => draft.map(selectionPayload), [draft]);
+  const previewPayload = useMemo(() => ({ client_id: client?.id, items }), [client?.id, items]);
+  useEffect(() => {
+    let current = true;
+    setQuote(null); setQuoteError("");
+    if (!items.length) { setQuoteBusy(false); return undefined; }
+    setQuoteBusy(true);
+    const timer = setTimeout(() => api.post("/api/manager/booking-draft/preview", previewPayload, auth)
+      .then(({ data }) => { if (current) setQuote(data); })
+      .catch(e => { if (current) {
+        const data = e?.response?.data;
+        setQuoteError(`${Number.isInteger(data?.item_index) ? `Appointment ${data.item_index + 1}: ` : ""}${data?.message || data?.error || "Unable to validate the selected appointments."}`);
+      } })
+      .finally(() => { if (current) setQuoteBusy(false); }), 160);
+    return () => { current = false; clearTimeout(timer); };
+  }, [previewPayload, token]);
+
+  const employees = recruiters.filter(r => (!department || String(r.department_id) === department)
+    && links.some(l => String(l.service?.id) === String(svcId) && String(l.recruiter?.id) === String(r.id)));
+  const departments = [...new Map(recruiters.filter(r => r.department_id && (r.department_name || r.department?.name))
+    .map(r => [String(r.department_id), r.department_name || r.department?.name])).entries()];
+  const activeItem = draft.find(item => item.id === activeId);
+  const otherSelections = draft.filter(item => item.id !== activeId).map(selectionPayload);
+  const hasPackage = draft.some(item => item.client_package_id);
+  const grouped = draft.length > 1 || hasPackage;
+  const allCovered = draft.length > 0 && draft.every(item => item.client_package_id);
+  const groupReady = quote && !quoteBusy && !quoteError && !(quote.errors || []).length && quote.pay_later_allowed && (allCovered || payLater);
+  const clientReady = !!client || !!(clientName.trim() && clientEmail.trim());
+
+  function selectClient(value) {
+    if (locked) return;
+    if (draft.length && (client || clientName || clientEmail) && !window.confirm("Changing the client clears the selected appointments. Continue?")) return;
+    if (draft.length && (client || clientName || clientEmail)) clearDraft();
+    setClient(value);
+    setClientName(value ? customerName(value) : "");
+    setClientEmail(value?.email || ""); setClientPhone(value?.phone || "");
+    setQuery(""); setMatches([]);
+  }
+
+  function clearDraft() {
+    setDraft([]); setActiveId(null); setRepeat(false); setSvcId(""); setEmpId("");
+    setPayLater(false); setUncertain(false); operation.current = null;
+  }
+
+  function chooseService(value) {
+    setSvcId(value); setEmpId(""); setRepeat(false);
+  }
+
+  function chooseSlot(slot) {
+    if (locked) return;
+    const service = services.find(value => String(value.id) === String(svcId));
+    const employee = recruiters.find(value => String(value.id) === String(empId));
+    if (!slot?.start_utc || !service || !employee) return;
+    const item = {
+      ...slot, id: activeId ?? nextId.current++, service_id: service.id, artist_id: employee.id,
+      service_name: service.name, provider_name: employee.full_name || customerName(employee),
+      client_package_id: activeItem?.service_id === service.id ? activeItem.client_package_id : null,
+    };
+    if (draft.some(old => old.id !== item.id && sameSlot(old, item))) {
+      setMsg({ type: "warning", text: "That appointment is already selected." }); return;
     }
-  }, [recruiters, empId]);
+    setDraft(old => old.some(value => value.id === item.id) ? old.map(value => value.id === item.id ? item : value) : [...old, item]);
+    setActiveId(item.id); setRepeat(false); setMsg({ type: "", text: "" });
+  }
 
-  /* ───────── derived lists ───────── */
-  const employees = useMemo(() => {
-    if (!svcId) return [];
-    const ids = links.filter(l => l.service.id === svcId).map(l => l.recruiter.id);
-    return recruiters.filter(r => ids.includes(r.id));
-  }, [svcId, links, recruiters]);
+  function addAnother() {
+    setActiveId(null); setSvcId(""); setEmpId(""); setRepeat(false);
+    setCalendarNonce(n => n + 1);
+  }
 
-  const selectedService = useMemo(
-    () => services.find((s) => String(s.id) === String(svcId)) || null,
-    [services, svcId]
-  );
+  function edit(item) {
+    setActiveId(item.id); setSvcId(item.service_id); setEmpId(item.artist_id);
+    setDepartment(""); setRepeat(false); setCalendarNonce(n => n + 1);
+  }
 
-  const selectedServicePrice = useMemo(() => {
-    const raw = selectedService?.base_price ?? selectedService?.price ?? 0;
-    const value = Number(raw);
-    return Number.isFinite(value) ? value : 0;
-  }, [selectedService]);
+  function remove(item) {
+    setDraft(old => old.filter(value => value.id !== item.id));
+    if (activeId === item.id) addAnother();
+  }
 
-  useEffect(() => { setEmpId(""); setSlot(null); }, [svcId]);
-  useEffect(() => { setSlot(null); }, [empId]);
+  function addSeries(selected) {
+    const rest = draft.filter(item => item.id !== activeId);
+    if (rest.length + selected.length > 64 || selected.some(item => rest.some(other => sameSlot(item, other)))) {
+      setMsg({ type: "warning", text: "The series contains a duplicate or too many appointments." }); return;
+    }
+    const series = selected.map(item => ({ ...item, id: nextId.current++ }));
+    setDraft([...rest, ...series]); addAnother();
+  }
 
-  /* ───────── booking submit ───────── */
-  const handleSubmit = async () => {
-    if (!clientName || !clientEmail)
-      return setMsg({type:"error", text:"Name & email required"});
-    if (!(svcId && empId && slot))
-      return setMsg({type:"error", text:"Select service, employee, date & slot"});
-
-    setLoading(true); setMsg({type:"",text:""});
-
-    const companySlug = managerCompanySlug || propSlug || "";
-    const bookingDate = slot?.date || "";
-
+  async function handleSubmit() {
+    if (!clientReady || !draft.length || loading) return;
+    setLoading(true); setMsg({ type: "", text: "" }); setPaymentLinkState({ url: "", invoiceId: null, appointmentId: null });
+    const identity = client ? { client_id: client.id } : { client_name: clientName, client_email: clientEmail, client_phone: clientPhone };
     try {
-      setPaymentLinkState({ url: "", invoiceId: null, appointmentId: null });
-
-      const bookingRes = await api.post(`/api/manager/book-client`, {
-        company_slug : companySlug,
-        artist_id    : empId,
-        service_id   : svcId,
-        date: bookingDate,
-        start_time   : slot.start_time,
-        start_utc    : slot.start_utc,
-        end_utc      : slot.end_utc,
-        availability_id: slot.availability_id,
-        timezone     : slot.timezone,
-        client_name  : clientName,
-        client_email : clientEmail,
-        client_phone : clientPhone,
-        require_payment: requirePay
-      }, auth);
-
-      const appointmentId = bookingRes?.data?.appointment_id || null;
-      let hostedLink = "";
-      let hostedInvoiceId = null;
-      let successType = "success";
-      let successText = requirePay
-        ? "Payment required flow started."
-        : "Booking created!";
-
-      if (requirePay && bookingRes?.data?.payment_url) {
-        hostedLink = bookingRes.data.payment_url;
-        successText = "Payment request sent. A secure payment link is also ready to copy.";
-      }
-
-      if (!requirePay && createHostedLink && appointmentId) {
-        const amountCents = Math.round(Math.max(0, selectedServicePrice) * 100);
-        if (amountCents > 0) {
-          try {
-            const paymentRes = await api.post("/api/manager/manual-payments", {
-              appointment_id: appointmentId,
-              amount_cents: amountCents,
-              currency: "CAD",
-              client_email: clientEmail,
-              client_name: clientName,
-              description: `Booking #${appointmentId} • ${selectedService?.name || "Service"}`,
-              payment_purpose: "booking_payment",
-              payment_revision: 1,
-              idempotency_key: `booking:${appointmentId}:booking_payment:1`,
-            }, auth);
-            hostedLink =
-              paymentRes?.data?.checkout_url ||
-              paymentRes?.data?.invoice?.hosted_invoice_url ||
-              "";
-            hostedInvoiceId =
-              paymentRes?.data?.invoice?.id ||
-              paymentRes?.data?.id ||
-              null;
-            if (hostedLink) {
-              successText = "Booking created and hosted payment link is ready.";
-            }
-          } catch (paymentErr) {
-            successType = "warning";
-            successText =
-              paymentErr?.response?.data?.error ||
-              "Booking created, but payment link creation failed.";
-          }
-        } else {
-          successType = "warning";
-          successText = "Booking created, but this service has no price to invoice.";
-        }
-      }
-
-      setMsg({
-        type: successType,
-        text: successText
-      });
-
-      if (appointmentId) {
-        setPaymentLinkState({
-          url: hostedLink,
-          invoiceId: hostedInvoiceId,
-          appointmentId,
-        });
-      }
-
-      // quick reset
-      setEmpId(""); setSlot(null);
-      setClientName(""); setClientEmail(""); setClientPhone("");
-    } catch(e) {
-      const status = e?.response?.status;
-      const errorText = e?.response?.data?.error === "appointment_capacity_unavailable"
-        ? (e.response.data.message || getBookingBlockedDisplayMessage(e, "manager"))
-        : getBookingBlockedDisplayMessage(e, "manager");
-      if (status === 409) {
-        setSlot(null);
-        setCalendarNonce((prev) => prev + 1);
-        setMsg({
-          type: "warning",
-          text: errorText === "Slot already booked"
-            ? "That time was just taken. Choose another available slot."
-            : errorText,
-        });
+      if (grouped) {
+        if (!uncertain && !groupReady) return;
+        const payload = { ...identity, items, payment_mode: "pay_later" };
+        const signature = JSON.stringify(payload);
+        if (operation.current?.signature !== signature) operation.current = { signature, key: requestId() };
+        const { data } = await api.post("/api/manager/booking-draft/create", { ...payload, request_key: operation.current.key }, auth);
+        const attention = data.confirmation_failures || data.confirmation_status === "pending";
+        setMsg({ type: attention ? "warning" : "success",
+          text: `${data.appointment_ids.length} appointment${data.appointment_ids.length === 1 ? "" : "s"} created.${attention ? " Confirmation delivery status requires attention." : ""}` });
+        clearDraft();
       } else {
-        setMsg({type:"error", text:errorText});
+        const item = draft[0];
+        const { data } = await api.post("/api/manager/book-client", {
+          company_slug: managerCompanySlug, ...identity, ...selectionPayload(item),
+          client_name: clientName, client_email: clientEmail, client_phone: clientPhone, require_payment: requirePay
+        }, auth);
+        const appointmentId = data?.appointment_id || null;
+        let url = data?.payment_url || "", invoiceId = null;
+        let type = "success", text = requirePay ? "Payment request sent. A secure payment link is also ready to copy." : "Booking created!";
+        if (!requirePay && createHostedLink && appointmentId) {
+          const basePrice = services.find(s => s.id === item.service_id)?.base_price ?? 0;
+          const amountCents = Math.round(Number(quote?.items?.[0]?.price ?? basePrice) * 100);
+          if (amountCents > 0) {
+            try {
+              const payment = await api.post("/api/manager/manual-payments", {
+                appointment_id: appointmentId, amount_cents: amountCents, currency: quote?.currency,
+                ...(client ? { client_id: client.id } : { client_email: clientEmail, client_name: clientName }),
+                description: `Booking #${appointmentId} • ${item.service_name}`, payment_purpose: "booking_payment",
+                payment_revision: 1, idempotency_key: `booking:${appointmentId}:booking_payment:1`
+              }, auth);
+              url = payment.data?.checkout_url || payment.data?.invoice?.hosted_invoice_url || "";
+              invoiceId = payment.data?.invoice?.id || payment.data?.id || null;
+              if (url) text = "Booking created and hosted payment link is ready.";
+            } catch (e) {
+              type = "warning"; text = e.response?.data?.error || "Booking created, but payment link creation failed.";
+            }
+          } else { type = "warning"; text = "Booking created, but this service has no price to invoice."; }
+        }
+        setPaymentLinkState({ url, invoiceId, appointmentId });
+        setMsg({ type, text }); clearDraft();
       }
+    } catch (e) {
+      const status = e.response?.status, data = e.response?.data;
+      const unknown = grouped && (!status || status >= 500);
+      setUncertain(unknown);
+      setMsg({ type: "error", text: unknown
+        ? "Booking outcome is uncertain. Retry the same request before changing the draft."
+        : `${Number.isInteger(data?.item_index) ? `Appointment ${data.item_index + 1}: ` : ""}${data?.message || getBookingBlockedDisplayMessage(e, "manager")}` });
+      if (!unknown) setCalendarNonce(n => n + 1);
     } finally { setLoading(false); }
-  };
+  }
 
-  /* ───────── UI ───────── */
-  return (
-    <Box sx={{ ...cssVars }}>
-      <Typography variant="h4" gutterBottom fontWeight={700}>
-        Book a Service for Client
-      </Typography>
-
-      {msg.text && <Alert severity={msg.type} sx={{mb:2}}>{msg.text}</Alert>}
-
-      {/* Service */}
-      <FormControl fullWidth sx={{ mb:2 }}>
-        <InputLabel>Service</InputLabel>
-        <Select value={svcId} label="Service" onChange={e=>setSvcId(e.target.value)}>
-          {services.map(s=>(
-            <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>
-          ))}
-        </Select>
-      </FormControl>
-
-      {/* Employee */}
-      <FormControl fullWidth sx={{ mb:2 }} disabled={!svcId}>
-        <InputLabel>Employee</InputLabel>
-        <Select value={empId} label="Employee" onChange={e=>setEmpId(e.target.value)}>
-          {employees.map(r=>(
-            <MenuItem key={r.id} value={r.id}>
-              {r.full_name || `${r.first_name} ${r.last_name}`}
-            </MenuItem>
-          ))}
-        </Select>
-      </FormControl>
-      {token && (
-        <FormControlLabel
-          control={
-            <Checkbox
-              checked={includeArchived}
-              onChange={(e) => setIncludeArchived(e.target.checked)}
-            />
-          }
-          label="Show archived employees"
-          sx={{ mb: 2 }}
-        />
-      )}
-
-      {/* Availability */}
-      {svcId && empId && managerCompanySlug && (
-        <Box sx={{ mb:3 }}>
-          <EmployeeAvailabilityCalendar
-            key={`${managerCompanySlug}:${svcId}:${empId}:${calendarNonce}`}
-            companySlug={managerCompanySlug || propSlug || ""}
-            artistId={empId}
-            serviceId={svcId}
-            autoSelectFirstTime={false}
-            autoScrollToTimes={false}
-            onSlotSelect={(selectedSlot) => {
-              setSlot(selectedSlot);
-              setMsg({ type: "", text: "" });
-            }}
-          />
+  return <Box sx={cssVars}>
+    <Typography variant="h4" fontWeight={700} gutterBottom>Book a Service for Client</Typography>
+    {msg.text && <Alert severity={msg.type} sx={{ mb: 2 }}>{msg.text}</Alert>}
+    <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
+      <Typography variant="h6" gutterBottom>Client</Typography>
+      {client ? <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" gap={1}>
+        <Box><Typography fontWeight={600}>{customerName(client)}</Typography>
+          <Typography variant="body2">{client.email}</Typography>
+          {client.phone && <Typography variant="body2">{client.phone}</Typography>}
+          {quote?.items?.some(item => item.packages?.length) && <Typography variant="caption" color="text.secondary">Eligible packages available for selected appointments</Typography>}
         </Box>
-      )}
+        <Button onClick={() => selectClient(null)} disabled={locked}>Change client</Button>
+      </Stack> : <Stack spacing={1.5}>
+        <TextField label="Search existing clients" placeholder="Name, email or phone" fullWidth size="small" value={query}
+          onChange={e => setQuery(e.target.value)} disabled={locked} />
+        {searchError && <Alert severity="warning">{searchError}</Alert>}
+        {matches.length > 0 && <Stack spacing={0.5} sx={{ maxHeight: 220, overflowY: "auto" }}>
+          {matches.map(value => <Button key={value.id} variant="outlined" disabled={locked} sx={{ justifyContent: "flex-start", textAlign: "left", textTransform: "none" }}
+            onClick={() => selectClient(value)}>{customerName(value)} · {value.email}{value.phone ? ` · ${value.phone}` : ""}</Button>)}
+        </Stack>}
+        <Typography variant="body2" color="text.secondary">Or enter a new client</Typography>
+        <Grid container spacing={1.5}>
+          <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Client Name" value={clientName} disabled={locked} onChange={e => setClientName(e.target.value)} /></Grid>
+          <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Client Email" value={clientEmail} disabled={locked} onChange={e => setClientEmail(e.target.value)} /></Grid>
+          <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Phone (optional)" value={clientPhone} disabled={locked} onChange={e => setClientPhone(e.target.value)} /></Grid>
+        </Grid>
+      </Stack>}
+    </Paper>
 
-      {svcId && empId && !managerCompanySlug && (
-        <Alert severity="info" sx={{ mb: 3 }}>
-          Loading booking availability…
-        </Alert>
-      )}
-
-      {/* Client details */}
-      <Grid container spacing={2} sx={{ mb:2 }}>
-        <Grid item xs={12} sm={6}>
-          <TextField fullWidth label="Client Name" value={clientName}
-                     onChange={e=>setClientName(e.target.value)}/>
-        </Grid>
-        <Grid item xs={12} sm={6}>
-          <TextField fullWidth label="Client Email" value={clientEmail}
-                     onChange={e=>setClientEmail(e.target.value)}/>
-        </Grid>
-        <Grid item xs={12}>
-          <TextField fullWidth label="Phone (optional)" value={clientPhone}
-                     onChange={e=>setClientPhone(e.target.value)}/>
-        </Grid>
+    <Grid container spacing={2}>
+      <Grid item xs={12} md={7}>
+        <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
+          <Stack spacing={1.5}>
+            <Typography variant="h6">{activeItem ? "Current appointment" : "Select appointment"}</Typography>
+            {activeItem && <Alert severity="info">Selecting a different time updates this appointment.</Alert>}
+            <Grid container spacing={1.5}>
+              <Grid item xs={12} sm={6}>
+                <FormControl fullWidth size="small" disabled={locked}><InputLabel>Service</InputLabel>
+                  <Select value={svcId} label="Service" onChange={e => chooseService(e.target.value)}>
+                    {services.map(s => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
+                  </Select>
+                </FormControl>
+              </Grid>
+              {departments.length > 1 && <Grid item xs={12} sm={6}>
+                <FormControl fullWidth size="small" disabled={locked}><InputLabel>Department</InputLabel>
+                  <Select value={department} label="Department" onChange={e => { setDepartment(e.target.value); setEmpId(""); }}>
+                    <MenuItem value="">All departments</MenuItem>{departments.map(([id, name]) => <MenuItem key={id} value={id}>{name}</MenuItem>)}
+                  </Select>
+                </FormControl>
+              </Grid>}
+              <Grid item xs={12} sm={6}>
+                <FormControl fullWidth size="small" disabled={!svcId || locked}><InputLabel>Employee</InputLabel>
+                  <Select value={empId} label="Employee" onChange={e => { setEmpId(e.target.value); setRepeat(false); }}>
+                    {employees.map(r => <MenuItem key={r.id} value={r.id}>{r.full_name || customerName(r)}</MenuItem>)}
+                  </Select>
+                </FormControl>
+              </Grid>
+            </Grid>
+            {token && <FormControlLabel control={<Checkbox size="small" checked={includeArchived} disabled={locked}
+              onChange={e => { setIncludeArchived(e.target.checked); setEmpId(""); }} />} label="Show archived employees" />}
+            {svcId && empId && managerCompanySlug && !locked && <EmployeeAvailabilityCalendar
+              key={`${managerCompanySlug}:${svcId}:${empId}:${calendarNonce}`}
+              companySlug={managerCompanySlug} artistId={empId} serviceId={svcId}
+              autoSelectFirstTime={false} autoScrollToTimes={false} onSlotSelect={chooseSlot}
+              managerDraftItems={otherSelections} selectionCartKey={JSON.stringify(otherSelections)} />}
+            {activeItem && <Stack direction={{xs:"column", sm:"row"}} spacing={1}>
+              <Button variant="outlined" onClick={addAnother} disabled={locked}>+ Add Another Service</Button>
+              <Button variant="outlined" onClick={() => setRepeat(true)} disabled={locked}>Repeat Appointment</Button>
+            </Stack>}
+          </Stack>
+        </Paper>
+        {repeat && activeItem && <Box sx={{ mt: 2 }}><ManagerRecurringPanel key={`${activeId}:${activeItem.start_utc}:${activeItem.client_package_id}`}
+          first={activeItem} others={draft.filter(item => item.id !== activeId).map(selectionPayload)}
+          clientId={client?.id} auth={auth} onAdd={addSeries} onClose={() => setRepeat(false)} /></Box>}
       </Grid>
 
-      <FormControlLabel
-        control={<Checkbox checked={requirePay}
-                           onChange={e=>setRequirePay(e.target.checked)}/>}
-        label="Require payment before confirming booking"
-        sx={{ mb:3 }}
-      />
-
-      {!requirePay && (
-        <FormControlLabel
-          control={
-            <Checkbox
-              checked={createHostedLink}
-              onChange={e => setCreateHostedLink(e.target.checked)}
-            />
-          }
-          label={`Create hosted payment link after booking${selectedServicePrice > 0 ? ` (${selectedServicePrice.toFixed(2)} CAD)` : ""}`}
-          sx={{ mb:3, display: "block" }}
-        />
-      )}
-
-      <Button variant="contained" disabled={loading}
-              startIcon={loading && <CircularProgress size={20}/>}
-              onClick={handleSubmit}>
-        {loading ? "Booking…" : "Create Booking"}
-      </Button>
-
-      {paymentLinkState.url && (
-        <Alert severity="success" sx={{ mt:2 }}>
-          <Stack spacing={1}>
-            <Typography variant="body2" fontWeight={700}>
-              Payment link ready
-            </Typography>
-            <Typography variant="body2">
-              Appointment #{paymentLinkState.appointmentId}
-              {paymentLinkState.invoiceId ? ` • Invoice #${paymentLinkState.invoiceId}` : ""}
-            </Typography>
-            <Link href={paymentLinkState.url} target="_blank" rel="noreferrer">
-              {paymentLinkState.url}
-            </Link>
-            <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-              <Button
-                size="small"
-                variant="outlined"
-                onClick={() => window.open(paymentLinkState.url, "_blank", "noopener,noreferrer")}
-              >
-                Open link
+      <Grid item xs={12} md={5}>
+        <Stack spacing={2}>
+          <Accordion defaultExpanded={desktop} disableGutters variant="outlined" sx={{ "&:before": { display: "none" } }}>
+            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" width="100%" pr={1}>
+                <Typography fontWeight={700}>Selected appointments</Typography>
+                <Chip size="small" label={draft.length} />
+              </Stack>
+            </AccordionSummary>
+            <AccordionDetails>
+              <Stack spacing={1.5} sx={{ maxHeight: { md: "55vh" }, overflowY: { md: "auto" }, p: 0.25 }}>
+                {!draft.length && <Typography variant="body2" color="text.secondary">Select an available time to begin.</Typography>}
+                {draft.map((item, index) => {
+                  const line = quote?.items?.[index];
+                  const packages = line?.packages || [];
+                  const error = quote?.errors?.find(entry => entry.item_index === index)?.error || line?.error;
+                  return <Paper variant="outlined" key={item.id} sx={{ p: 1.5, borderColor: activeId === item.id ? "primary.main" : "divider" }}>
+                    <Stack spacing={0.6}>
+                      <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
+                        <Typography fontWeight={600}>{item.service_name}</Typography>
+                        {activeId === item.id && <Chip size="small" label="Current" />}
+                      </Stack>
+                      <Typography variant="body2">{item.provider_name}</Typography>
+                      <Typography variant="body2">{line?.date || item.date} · {line?.start_time || item.start_time}{slotOccurrenceLabel(item.start_utc, item.timezone)} – {line?.end_time || item.end_time}</Typography>
+                      <Typography variant="caption" color="text.secondary">{item.timezone}{line?.duration ? ` · ${line.duration} min` : ""}</Typography>
+                      <Typography variant="body2">{line ? money(line.price, quote.currency) : "Checking price…"} {item.client_package_id ? " · Package covered" : ""}</Typography>
+                      {(packages.length > 0 || item.client_package_id) && <TextField select size="small" label="Package" fullWidth
+                        value={item.client_package_id || ""} disabled={locked || quoteBusy} onChange={e => {
+                          setDraft(old => old.map(value => value.id === item.id ? { ...value, client_package_id: e.target.value || null } : value));
+                        }}>
+                        <MenuItem value="">Collect separately</MenuItem>
+                        {item.client_package_id && !packages.some(pkg => String(pkg.id) === String(item.client_package_id)) &&
+                          <MenuItem value={item.client_package_id} disabled>Package unavailable</MenuItem>}
+                        {packages.map(pkg => <MenuItem key={pkg.id} value={pkg.id}>{pkg.name} · {pkg.available_credits} available</MenuItem>)}
+                      </TextField>}
+                      {item.client_package_id && packages.find(pkg => String(pkg.id) === String(item.client_package_id)) &&
+                        <Typography variant="caption">1 credit · {packages.find(pkg => String(pkg.id) === String(item.client_package_id)).remaining_after_booking} remaining after draft</Typography>}
+                      {error && <Alert severity="warning">{error}</Alert>}
+                      <Stack direction="row" spacing={1}>
+                        <Button size="small" onClick={() => edit(item)} disabled={locked}>Change</Button>
+                        <Button size="small" onClick={() => remove(item)} disabled={locked} color="error">Remove</Button>
+                      </Stack>
+                    </Stack>
+                  </Paper>;
+                })}
+              </Stack>
+            </AccordionDetails>
+          </Accordion>
+          <Paper variant="outlined" sx={{ p: 2 }}>
+            <Stack spacing={1}>
+              <Typography variant="h6">Booking summary</Typography>
+              <Typography variant="body2">{draft.length} appointment{draft.length === 1 ? "" : "s"}</Typography>
+              {quote && <>
+                <Stack direction="row" justifyContent="space-between"><Typography>Services</Typography><Typography>{money(quote.total, quote.currency)}</Typography></Stack>
+                {quote.package_credits > 0 && <Stack direction="row" justifyContent="space-between"><Typography>Package coverage ({quote.package_credits} credits)</Typography><Typography>{money(quote.covered, quote.currency)}</Typography></Stack>}
+                <Stack direction="row" justifyContent="space-between"><Typography fontWeight={600}>Service amount to collect</Typography><Typography fontWeight={700}>{money(quote.payable_later, quote.currency)}</Typography></Stack>
+                <Typography variant="caption" color="text.secondary">Service amount before any applicable adjustments or taxes.</Typography>
+              </>}
+              {quoteError && draft.length > 0 && <Alert severity="warning">{quoteError}</Alert>}
+              <Typography variant="subtitle2">Payment</Typography>
+              {grouped ? <>
+                {allCovered ? <Alert severity="info">Selected packages cover these appointments.</Alert> :
+                  <FormControlLabel control={<Checkbox checked={payLater} disabled={locked || (quote && !quote.pay_later_allowed)} onChange={e => setPayLater(e.target.checked)} />} label="Collect separately / Pay later" />}
+                {quote && !quote.pay_later_allowed && <Alert severity="warning">This business uses online payment or card on file. Use the existing single appointment payment workflow or eligible packages.</Alert>}
+                <Typography variant="caption">Multiple appointments use pay-later or package coverage. Online payment links remain available for individual bookings.</Typography>
+              </> : <>
+                <FormControlLabel control={<Checkbox checked={requirePay} disabled={locked} onChange={e => setRequirePay(e.target.checked)} />} label="Require payment before confirming booking" />
+                {!requirePay && <FormControlLabel control={<Checkbox checked={createHostedLink} disabled={locked} onChange={e => setCreateHostedLink(e.target.checked)} />} label="Create hosted payment link after booking" />}
+              </>}
+              <Button variant="contained" fullWidth onClick={handleSubmit} disabled={loading || !clientReady || !draft.length || (grouped && !groupReady && !uncertain)}
+                startIcon={loading && <CircularProgress size={18} />}>
+                {loading ? "Creating…" : uncertain ? "Retry booking" : draft.length > 1 ? `Create ${draft.length} Appointments` : "Create Appointment"}
               </Button>
-              <Button
-                size="small"
-                variant="outlined"
-                onClick={() => navigator.clipboard.writeText(paymentLinkState.url)}
-              >
-                Copy link
-              </Button>
-            </Box>
-          </Stack>
-        </Alert>
-      )}
-
-      {slot && (
-        <Alert severity="info" sx={{ mt:2, width:"fit-content" }}>
-          Selected {slot.date} {slot.start_time}‑{slot.end_time}
-        </Alert>
-      )}
-    </Box>
-  );
+              {quoteBusy && <Typography variant="caption" color="text.secondary">Checking selections…</Typography>}
+            </Stack>
+          </Paper>
+        </Stack>
+      </Grid>
+    </Grid>
+    {paymentLinkState.url && <Alert severity="success" sx={{ mt: 2 }}><Stack spacing={1}>
+      <Typography variant="body2" fontWeight={700}>Payment link ready</Typography>
+      <Typography variant="body2">Appointment #{paymentLinkState.appointmentId}{paymentLinkState.invoiceId ? ` · Invoice #${paymentLinkState.invoiceId}` : ""}</Typography>
+      <Link href={paymentLinkState.url} target="_blank" rel="noopener noreferrer">Open payment link</Link>
+      <Button size="small" onClick={() => navigator.clipboard.writeText(paymentLinkState.url)}>Copy link</Button>
+    </Stack></Alert>}
+  </Box>;
 }

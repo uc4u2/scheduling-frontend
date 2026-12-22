@@ -4173,7 +4173,8 @@
         "tooltipTitle": "Recurring package appointments",
         "tooltipPurpose": "Signed-in clients with an eligible package can use Repeat Appointment to select several visits together. Each confirmed appointment uses one package credit.",
         "tooltipSetup": "Create a service package, enable this setting, set a limit of 2–12 visits (including the first), and click Save Stripe Settings.",
-        "tooltipRecommendation": "Start with 4–6 visits for weekly bookings. Increase the limit for larger packages when schedules are predictable. Remaining credits, booking windows and availability still apply."
+        "tooltipRecommendation": "Start with 4–6 visits for weekly bookings. Increase the limit for larger packages when schedules are predictable. Remaining credits, booking windows and availability still apply.",
+        "managerIndependent": "Authorized managers can schedule recurring appointments for clients even when online recurring booking is disabled."
       },
       "section": {
         "taxLocalization": "Tax & Localization"
