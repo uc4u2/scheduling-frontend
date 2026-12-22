@@ -53,6 +53,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
   const [calendarNonce, setCalendarNonce] = useState(0);
   const nextId = useRef(1);
   const [client, setClient] = useState(null);
+  const [newClientMode, setNewClientMode] = useState(false);
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState([]);
   const [searchError, setSearchError] = useState("");
@@ -103,7 +104,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
 
   // Never carry a client or a draft across tenant changes.
   useEffect(() => {
-    setDraft([]); setActiveId(null); setRepeat(false); setClient(null);
+    setDraft([]); setActiveId(null); setRepeat(false); setClient(null); setNewClientMode(false);
     setClientName(""); setClientEmail(""); setClientPhone(""); setQuery("");
     setSvcId(""); setEmpId(""); setQuote(null); setPayLater(false); setUncertain(false);
     operation.current = null;
@@ -112,13 +113,13 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
   useEffect(() => {
     let current = true;
     setMatches([]); setSearchError("");
-    if (client || query.trim().length < 2) return undefined;
+    if (client || newClientMode || query.trim().length < 2) return undefined;
     const timer = setTimeout(() => api.get("/booking/clients", {
       ...auth, params: { q: query.trim(), limit: 20 }
     }).then(({ data }) => { if (current) setMatches(Array.isArray(data) ? data : []); })
       .catch(() => current && setSearchError("Unable to search clients.")), 250);
     return () => { current = false; clearTimeout(timer); };
-  }, [query, client, token]);
+  }, [query, client, token, newClientMode]);
 
   const items = useMemo(() => draft.map(selectionPayload), [draft]);
   const previewPayload = useMemo(() => ({ client_id: client?.id, items }), [client?.id, items]);
@@ -147,13 +148,21 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
   const grouped = draft.length > 1 || hasPackage;
   const allCovered = draft.length > 0 && draft.every(item => item.client_package_id);
   const groupReady = quote && !quoteBusy && !quoteError && !(quote.errors || []).length && quote.pay_later_allowed && (allCovered || payLater);
-  const clientReady = !!client || !!(clientName.trim() && clientEmail.trim());
+  const clientReady = !!client || !!(newClientMode && clientName.trim() && clientEmail.trim());
+  const selectedPackages = [...new Map((quote?.items || []).flatMap((line, index) =>
+    (line.packages || []).filter(pkg => String(pkg.id) === String(draft[index]?.client_package_id)).map(pkg => [pkg.id, pkg]))).values()];
+  const chronological = draft.length >= 10 ? [...draft].sort((a, b) => Date.parse(a.start_utc) - Date.parse(b.start_utc)) : [];
+  const longSummary = chronological.length ? {
+    service: new Set(draft.map(item => item.service_id)).size === 1 ? draft[0].service_name : "Multiple services",
+    provider: new Set(draft.map(item => item.artist_id)).size === 1 ? draft[0].provider_name : "Multiple employees",
+    first: chronological[0].date, last: chronological[chronological.length - 1].date,
+  } : null;
 
   function selectClient(value) {
     if (locked) return;
     if (draft.length && (client || clientName || clientEmail) && !window.confirm("Changing the client clears the selected appointments. Continue?")) return;
     if (draft.length && (client || clientName || clientEmail)) clearDraft();
-    setClient(value);
+    setClient(value); setNewClientMode(false);
     setClientName(value ? customerName(value) : "");
     setClientEmail(value?.email || ""); setClientPhone(value?.phone || "");
     setQuery(""); setMatches([]);
@@ -278,6 +287,13 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
           {quote?.items?.some(item => item.packages?.length) && <Typography variant="caption" color="text.secondary">Eligible packages available for selected appointments</Typography>}
         </Box>
         <Button onClick={() => selectClient(null)} disabled={locked}>Change client</Button>
+      </Stack> : newClientMode ? <Stack spacing={1.5}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center"><Typography fontWeight={600}>New client</Typography><Button disabled={locked} onClick={() => selectClient(null)}>Search existing clients</Button></Stack>
+        <Grid container spacing={1.5}>
+          <Grid item xs={12} sm={4}><TextField autoFocus fullWidth size="small" label="Client Name" value={clientName} disabled={locked} onChange={e => setClientName(e.target.value)} /></Grid>
+          <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Client Email" value={clientEmail} disabled={locked} onChange={e => setClientEmail(e.target.value)} /></Grid>
+          <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Phone (optional)" value={clientPhone} disabled={locked} onChange={e => setClientPhone(e.target.value)} /></Grid>
+        </Grid>
       </Stack> : <Stack spacing={1.5}>
         <TextField label="Search existing clients" placeholder="Name, email or phone" fullWidth size="small" value={query}
           onChange={e => setQuery(e.target.value)} disabled={locked} />
@@ -286,12 +302,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
           {matches.map(value => <Button key={value.id} variant="outlined" disabled={locked} sx={{ justifyContent: "flex-start", textAlign: "left", textTransform: "none" }}
             onClick={() => selectClient(value)}>{customerName(value)} · {value.email}{value.phone ? ` · ${value.phone}` : ""}</Button>)}
         </Stack>}
-        <Typography variant="body2" color="text.secondary">Or enter a new client</Typography>
-        <Grid container spacing={1.5}>
-          <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Client Name" value={clientName} disabled={locked} onChange={e => setClientName(e.target.value)} /></Grid>
-          <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Client Email" value={clientEmail} disabled={locked} onChange={e => setClientEmail(e.target.value)} /></Grid>
-          <Grid item xs={12} sm={4}><TextField fullWidth size="small" label="Phone (optional)" value={clientPhone} disabled={locked} onChange={e => setClientPhone(e.target.value)} /></Grid>
-        </Grid>
+        <Button variant="outlined" disabled={locked} onClick={() => { setQuery(""); setMatches([]); setNewClientMode(true); }}>+ Add New Client</Button>
       </Stack>}
     </Paper>
 
@@ -346,13 +357,18 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
         <Stack spacing={2}>
           <Accordion defaultExpanded={desktop} disableGutters variant="outlined" sx={{ "&:before": { display: "none" } }}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" width="100%" pr={1}>
-                <Typography fontWeight={700}>Selected appointments</Typography>
-                <Chip size="small" label={draft.length} />
+              <Stack width="100%" pr={1} spacing={0.5}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Typography fontWeight={700}>Selected appointments</Typography>
+                  <Chip size="small" label={draft.length} />
+                </Stack>
+                {longSummary && <Typography variant="body2" color="text.secondary">
+                  {longSummary.service} · {longSummary.provider}<br />{longSummary.first} – {longSummary.last}
+                </Typography>}
               </Stack>
             </AccordionSummary>
             <AccordionDetails>
-              <Stack spacing={1.5} sx={{ maxHeight: { md: "55vh" }, overflowY: { md: "auto" }, p: 0.25 }}>
+              <Stack spacing={1.5} sx={{ maxHeight: { xs: longSummary ? "48vh" : "none", md: "55vh" }, overflowY: "auto", p: 0.25 }}>
                 {!draft.length && <Typography variant="body2" color="text.secondary">Select an available time to begin.</Typography>}
                 {draft.map((item, index) => {
                   const line = quote?.items?.[index];
@@ -397,6 +413,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
               {quote && <>
                 <Stack direction="row" justifyContent="space-between"><Typography>Services</Typography><Typography>{money(quote.total, quote.currency)}</Typography></Stack>
                 {quote.package_credits > 0 && <Stack direction="row" justifyContent="space-between"><Typography>Package coverage ({quote.package_credits} credits)</Typography><Typography>{money(quote.covered, quote.currency)}</Typography></Stack>}
+                {selectedPackages.map(pkg => <Typography key={pkg.id} variant="caption" color="text.secondary">{pkg.name} · {pkg.remaining_after_booking} credits remaining after booking</Typography>)}
                 <Stack direction="row" justifyContent="space-between"><Typography fontWeight={600}>Service amount to collect</Typography><Typography fontWeight={700}>{money(quote.payable_later, quote.currency)}</Typography></Stack>
                 <Typography variant="caption" color="text.secondary">Service amount before any applicable adjustments or taxes.</Typography>
               </>}

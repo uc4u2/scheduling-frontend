@@ -37,6 +37,8 @@ it.each([true, false])("submits the selected repeated-hour occurrence with requi
   fireEvent.mouseDown(selects[1]);
   fireEvent.click(await screen.findByRole("option", { name: "Fixture provider" }));
   fireEvent.click(screen.getByRole("button", { name: "Select second occurrence" }));
+  expect(screen.queryByLabelText("Client Name")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "+ Add New Client" }));
   fireEvent.change(screen.getByLabelText("Client Name"), { target: { value: "Synthetic Client" } });
   fireEvent.change(screen.getByLabelText("Client Email"), { target: { value: "client@example.test" } });
   if (!requirePayment) fireEvent.click(screen.getByLabelText("Require payment before confirming booking"));

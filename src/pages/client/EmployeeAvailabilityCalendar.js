@@ -145,8 +145,8 @@ export default function EmployeeAvailabilityCalendar({
   const actionsRef = useRef(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const accentColor = "var(--page-calendar-accent, var(--page-btn-bg, var(--sched-primary)))";
-  const accentContrast = "var(--page-calendar-accent-contrast, var(--page-btn-color, #ffffff))";
+  const accentColor = managerDraftItems ? theme.palette.primary.main : "var(--page-calendar-accent, var(--page-btn-bg, var(--sched-primary)))";
+  const accentContrast = managerDraftItems ? theme.palette.primary.contrastText : "var(--page-calendar-accent-contrast, var(--page-btn-color, #ffffff))";
   const borderColor = "var(--page-border-color, rgba(15,23,42,0.12))";
   const focusColor = "var(--page-focus-ring, var(--page-btn-bg, var(--sched-primary)))";
   const softBg = "var(--page-btn-bg-soft, rgba(15,23,42,0.12))";
