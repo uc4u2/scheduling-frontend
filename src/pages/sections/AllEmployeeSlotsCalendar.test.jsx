@@ -1,6 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
+import "../../i18n";
 
 import api from "../../utils/api";
 import AllEmployeeSlotsCalendar from "./AllEmployeeSlotsCalendar";
@@ -100,10 +101,26 @@ describe("AllEmployeeSlotsCalendar presentation", () => {
         });
       }
       if (url === "/api/manager/bookings") return Promise.resolve({ data: [] });
-      if (url === "/recruiter/profile") return Promise.resolve({ data: { recruiter: { is_manager: true } } });
-      if (url === "/api/employee/permissions") return Promise.resolve({ data: { can_close_slots: true, can_edit_availability: true } });
+      if (url === "/api/employee/permissions") return Promise.resolve({ data: { is_manager: true, can_manage_team_availability: true, can_close_slots: true, can_edit_availability: true } });
       return Promise.resolve({ data: {} });
     });
+  });
+
+  it("a personal grant never enables team close or edit actions", async () => {
+    const implementation = api.get.getMockImplementation();
+    api.get.mockImplementation((url) => url === "/api/employee/permissions"
+      ? Promise.resolve({ data: { can_close_slots: true, can_edit_availability: true, can_manage_team_availability: false } })
+      : implementation(url));
+    render(
+      <ThemeProvider theme={createTheme()}>
+        <AllEmployeeSlotsCalendar token="employee-token" timezone="America/Toronto" />
+      </ThemeProvider>
+    );
+    await screen.findByTestId("team-calendar");
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/employee/permissions", expect.any(Object)));
+    expect(screen.queryByRole("button", { name: "Close day" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Edit availability/ })).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   afterEach(() => {
@@ -193,11 +210,10 @@ describe("AllEmployeeSlotsCalendar presentation", () => {
         }] } });
       }
       if (url === "/api/manager/bookings") return Promise.resolve({ data: [] });
-      if (url === "/recruiter/profile") return Promise.resolve({ data: { recruiter: { is_manager: true } } });
-      if (url === "/api/employee/permissions") return Promise.resolve({ data: { can_close_slots: true, can_edit_availability: true } });
+      if (url === "/api/employee/permissions") return Promise.resolve({ data: { is_manager: true, can_manage_team_availability: true, can_close_slots: true, can_edit_availability: true } });
       return Promise.resolve({ data: {} });
     });
-    api.post.mockResolvedValue({ data: { deleted: 1, skipped_booked: 0 } });
+    api.post.mockResolvedValue({ data: { deleted: 1, skipped_booked: 2, skipped_manager_created: 3 } });
 
     render(
       <ThemeProvider theme={createTheme()}>
@@ -224,6 +240,7 @@ describe("AllEmployeeSlotsCalendar presentation", () => {
       expect.any(Object)
     ));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Close entire day" })).not.toBeInTheDocument());
+    expect(await screen.findByText(/Manager-created slots protected: 3/)).toHaveTextContent("Slots with existing appointments skipped: 2");
     expect(api.delete).not.toHaveBeenCalled();
 
     api.post.mockRejectedValueOnce({ response: { data: { error: "Protection check failed" } } });

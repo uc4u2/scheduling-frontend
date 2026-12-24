@@ -178,6 +178,7 @@ import MobileManagerHome from "./components/manager/MobileManagerHome";
 import useManagerDashboardPreferences from "./components/manager/useManagerDashboardPreferences";
 import BusinessFinanceShell from "./pages/finance/BusinessFinanceShell";
 import OwnershipTransferDialog from "./components/manager/OwnershipTransferDialog";
+import EmployeeBookingPermissions from "./components/manager/EmployeeBookingPermissions";
 import WebsiteDesignOfferPopup from "./components/manager/WebsiteDesignOfferPopup";
 import { countAvailableWebsiteDesignAssignments } from "./components/website/websiteDesignOfferState";
 
@@ -823,6 +824,7 @@ const AvailableShiftsPanel = ({ token, openFullScreenOnMount = false, onCloseFul
    BookingCheckoutPanel — calendar + quick actions
 ─────────────────────────────────────────────────────────── */
 export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
+  const { t } = useTranslation();
   const theme = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -875,7 +877,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
   const canManageShifts = Boolean(currentUserInfo?.can_manage_shifts);
   const canCollectPaymentsSelf = Boolean(currentUserInfo?.can_collect_payments_self);
   const isSelfOnly = canCollectPaymentsSelf && !isManager && !canManageShifts;
-  const canManageAvailability = isManager || canManageShifts;
+  const canManageAvailability = currentUserInfo?.effective_permissions?.can_manage_team_availability ?? (isManager || canManageShifts);
   const pillButtonSx = (active) => ({
     textTransform: "none",
     fontWeight: active ? 700 : 600,
@@ -1213,13 +1215,14 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
         responseGuard !== availabilityMutationRef.current ||
         availabilityContextRef.current !== submittedContext.contextKey
       ) return;
-      const deleted = Number(data?.deleted || 0);
+      const deleted = Number(data?.deleted ?? data?.removed ?? 0);
       const skippedBooked = Number(data?.skipped_booked || 0);
+      const skippedManagerCreated = Number(data?.skipped_manager_created || 0);
       setAvailabilityDialog(null);
       setSnackbar({
         open: true,
-        message: `${deleted} free slot${deleted === 1 ? "" : "s"} removed; ${skippedBooked} booked slot${skippedBooked === 1 ? "" : "s"} preserved.`,
-        severity: "success",
+        message: `${deleted} free slot${deleted === 1 ? "" : "s"} removed; ${skippedBooked} booked slot${skippedBooked === 1 ? "" : "s"} preserved.${skippedManagerCreated ? ` ${skippedManagerCreated} manager-created slot${skippedManagerCreated === 1 ? " was" : "s were"} protected.` : ""}`,
+        severity: deleted ? "success" : "info",
       });
       await Promise.all([loadBookings(), loadAvailabilitySummary()]);
     } catch (err) {
@@ -2237,15 +2240,19 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
                                   {slot.service_name ? ` • ${slot.service_name}` : ""}
                                 </Typography>
                               </Box>
-                              <Tooltip title="Edit or delete this free slot">
-                                <IconButton
-                                  size="small"
-                                  aria-label={`Manage ${String(slot.start_time || "").slice(0, 5)} availability`}
-                                  onClick={(event) => openSlotMenu(event, slot)}
-                                >
-                                  <MoreVert fontSize="small" />
-                                </IconButton>
-                              </Tooltip>
+                              {slot.protected || (slot.created_by_manager && !isManager) ? (
+                                <Typography variant="caption">{t("availabilityFeedback.locked")}</Typography>
+                              ) : (
+                                <Tooltip title="Edit or delete this free slot">
+                                  <IconButton
+                                    size="small"
+                                    aria-label={`Manage ${String(slot.start_time || "").slice(0, 5)} availability`}
+                                    onClick={(event) => openSlotMenu(event, slot)}
+                                  >
+                                    <MoreVert fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                              )}
                             </Stack>
                           </Paper>
                         ))}
@@ -4184,7 +4191,7 @@ const NewManagementDashboard = ({
                                   <MenuItem value="manager">Manager</MenuItem>
                                 </TextField>
                                 <Tooltip
-                                  title="Employee: standard staff account (calendar, shifts, time). Manager: full admin access across payroll, scheduling, and settings."
+                                  title={t("permissions.roleHelp")}
                                   placement="top"
                                 >
                                   <IconButton size="small" aria-label="Role help">
@@ -4218,16 +4225,22 @@ const NewManagementDashboard = ({
                               </Typography>
                             )}
 
+                            {isManager && (e.is_manager || e.can_manage_shifts) && (
+                              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                                {t(e.is_manager ? "permissions.managerInherited" : "permissions.supervisorInherited")}
+                              </Typography>
+                            )}
                             {isManager && (
                               <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
                                 <Checkbox
                                   size="small"
+                                  inputProps={{ "aria-label": t("permissions.hrLabel") }}
                                   checked={Boolean(e.can_manage_onboarding)}
                                   onChange={(ev) => handleOnboardingToggle(e.id, ev.target.checked)}
                                 />
-                                <Typography variant="body2">HR onboarding access</Typography>
+                                <Typography variant="body2">{t("permissions.hrLabel")}</Typography>
                                 <Tooltip
-                                  title="Full HR access: employee profiles, onboarding documents, candidate profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual preview/posting. Does not grant payroll runs, catalog settings, or carryover apply."
+                                  title={t("permissions.hrHelp")}
                                   placement="top"
                                 >
                                   <IconButton size="small" aria-label="HR onboarding access help">
@@ -4241,15 +4254,16 @@ const NewManagementDashboard = ({
                               <Stack direction="row" spacing={1} alignItems="center">
                                 <Checkbox
                                   size="small"
+                                  inputProps={{ "aria-label": t("permissions.limitedHrLabel") }}
                                   checked={Boolean(e.can_manage_onboarding_limited)}
                                   onChange={(ev) =>
                                     handleLimitedOnboardingToggle(e.id, ev.target.checked)
                                   }
                                   disabled={Boolean(e.can_manage_onboarding)}
                                 />
-                                <Typography variant="body2">Limited HR onboarding access</Typography>
+                                <Typography variant="body2">{t("permissions.limitedHrLabel")}</Typography>
                                 <Tooltip
-                                  title="Limited HR access: HR tabs and read-only candidate profiles only. No employee profile edits, Leave Settings, Leave Reports, balance adjustments, accrual posting, or carryover apply."
+                                  title={t("permissions.limitedHrHelp")}
                                   placement="top"
                                 >
                                   <IconButton size="small" aria-label="Limited HR onboarding access help">
@@ -4263,14 +4277,15 @@ const NewManagementDashboard = ({
                               <Stack direction="row" spacing={1} alignItems="center">
                                 <Checkbox
                                   size="small"
+                                  inputProps={{ "aria-label": t("permissions.supervisorLabel") }}
                                   checked={Boolean(e.can_manage_shifts)}
                                   onChange={(ev) =>
                                     handleSupervisorAccessToggle(e.id, ev.target.checked)
                                   }
                                 />
-                                <Typography variant="body2">Supervisor access</Typography>
+                                <Typography variant="body2">{t("permissions.supervisorLabel")}</Typography>
                                 <Tooltip
-                                  title="Supervisor access: operational scheduling, time tracking, fraud/anomaly review, swap approvals, master calendar, leave approve/reject/cancel, and company-wide Booking Checkout. Use this for a trusted lead who may need to charge for any staff member's customer. No Leave Settings, Leave Reports, balance adjustments, accrual posting, or carryover apply."
+                                  title={t("permissions.supervisorHelp")}
                                   placement="top"
                                 >
                                   <IconButton size="small" aria-label="Supervisor access help">
@@ -4284,14 +4299,15 @@ const NewManagementDashboard = ({
                               <Stack direction="row" spacing={1} alignItems="center">
                                 <Checkbox
                                   size="small"
+                                  inputProps={{ "aria-label": t("permissions.paymentLabel") }}
                                   checked={Boolean(e.can_collect_payments_self)}
                                   onChange={(ev) =>
                                     handlePaymentSelfToggle(e.id, ev.target.checked)
                                   }
                                 />
-                                <Typography variant="body2">Collect payments (self only)</Typography>
+                                <Typography variant="body2">{t("permissions.paymentLabel")}</Typography>
                                 <Tooltip
-                                  title="Allow this employee to use Booking Checkout for their own bookings only. This is for charging their own customers, not the whole team. It does not grant payroll, leave settings, reports, or company-wide checkout access."
+                                  title={t("permissions.paymentHelp")}
                                   placement="top"
                                 >
                                   <IconButton size="small" aria-label="Collect payments access help">
@@ -4305,14 +4321,15 @@ const NewManagementDashboard = ({
                               <Stack direction="row" spacing={1} alignItems="center">
                                 <Checkbox
                                   size="small"
+                                  inputProps={{ "aria-label": t("permissions.payrollLabel") }}
                                   checked={Boolean(e.can_manage_payroll)}
                                   onChange={(ev) =>
                                     handlePayrollAccessToggle(e.id, ev.target.checked)
                                   }
                                 />
-                                <Typography variant="body2">Payroll access</Typography>
+                                <Typography variant="body2">{t("permissions.payrollLabel")}</Typography>
                                 <Tooltip
-                                  title="Payroll access: payroll runs, saved payrolls, tax forms, ROE, T4/W-2, payroll invoices, plus the full Business Finance workspace. It also includes Leave Reports, leave balance corrections, accrual posting, and carryover apply. Does not grant Leave Settings or leave approval."
+                                  title={t("permissions.payrollHelp")}
                                   placement="top"
                                 >
                                   <IconButton size="small" aria-label="Payroll access help">
@@ -4323,13 +4340,21 @@ const NewManagementDashboard = ({
                             )}
 
                             {isManager && (
+                              <EmployeeBookingPermissions
+                                employee={e}
+                                onSaved={(field, value) => setEmployees(previous =>
+                                  previous.map(employee => employee.id === e.id ? { ...employee, [field]: value } : employee)
+                                )}
+                              />
+                            )}
+                            {isManager && (
                               <Button
                                 size="small"
                                 variant="text"
                                 sx={{ mt: 1, alignSelf: "flex-start", px: 0.5 }}
                                 onClick={() => setPermissionAuditEmployee(e)}
                               >
-                                Permission activity
+                                {t("permissions.activity")}
                               </Button>
                             )}
 
@@ -4449,7 +4474,7 @@ const NewManagementDashboard = ({
         actionFilter="permissions_updated"
         title="Permission activity"
         subtitle="Permission and access changes for this employee only."
-        infoText="This timeline shows who changed manager-facing access flags such as HR, supervisor, payroll, and payment permissions."
+        infoText={t("permissions.history")}
         emptyText="No permission changes have been logged for this employee yet."
       />
           </Box>

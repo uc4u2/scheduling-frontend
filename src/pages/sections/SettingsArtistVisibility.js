@@ -4,9 +4,9 @@ import {
   Card, CardHeader, CardContent, Divider,
   Grid, Stack, Typography, Switch, FormControlLabel,
   Button, Snackbar, Alert, Tooltip, Chip, Box, IconButton,
-  TextField, Paper
+  Paper
 } from "@mui/material";
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import PermissionHelp from "../../components/manager/PermissionHelp";
 import RestoreIcon from "@mui/icons-material/Restore";
 import api from "../../utils/api";
 
@@ -30,7 +30,9 @@ const DEFAULTS = {
 
 /* ------------------------- Permission defaults ------------------------- */
 const PERM_DEFAULTS = {
-  can_close_slots: false,         // allow employee to Close Rest of Day / Truncate
+  can_create_availability: false,
+  can_close_slots: false,
+  can_edit_availability: false,
 };
 
 export default function SettingsArtistVisibility() {
@@ -38,10 +40,13 @@ export default function SettingsArtistVisibility() {
   const token = useMemo(() => localStorage.getItem("token") || "", []);
   const [loading, setLoading]   = useState(true);
   const [saving, setSaving]     = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [msg, setMsg]           = useState(null);
 
   const [policy, setPolicy]     = useState(DEFAULTS);
   const [perms, setPerms]       = useState(PERM_DEFAULTS);
+  const [savedPerms, setSavedPerms] = useState(null);
+  const [savedPolicy, setSavedPolicy] = useState(null);
 
   // convenience toggles
   const setAllIdentity = (on) => setPolicy(p => ({ ...p, show_client_name: on, show_client_email: on }));
@@ -66,12 +71,23 @@ export default function SettingsArtistVisibility() {
         });
 
         if (!ignore) {
-          setPolicy({ ...DEFAULTS, ...(vis.data || {}) });
-          setPerms({ can_close_slots: !!(pr.data || {}).can_close_slots });
+          const visibility = { ...DEFAULTS, ...(vis.data || {}) };
+          const permissions = pr.data;
+          if (!Number.isInteger(permissions?.version) ||
+              !Object.keys(PERM_DEFAULTS).every(key => typeof permissions[key] === "boolean")) {
+            throw new Error("Incomplete availability policy");
+          }
+          setPolicy(visibility);
+          setSavedPolicy(visibility);
+          setPerms(permissions);
+          setSavedPerms(permissions);
         }
       } catch (e) {
         console.error("Load settings failed:", e);
-        if (!ignore) setMsg(t("settings.artist.loadError"));
+        if (!ignore) {
+          setLoadFailed(true);
+          setMsg("settings.artist.loadError");
+        }
       } finally {
         if (!ignore) setLoading(false);
       }
@@ -80,49 +96,51 @@ export default function SettingsArtistVisibility() {
   }, [token]);
 
   const onSave = async () => {
+    if (saving || loadFailed || !savedPerms) return;
     setSaving(true);
+    const headers = { Authorization: `Bearer ${token}` };
     try {
-      // save both payloads
-      await Promise.all([
-        api.post(`/admin/artist-visibility-settings`, policy, {
-          headers: { Authorization: `Bearer ${token}` }
-        }),
-        api.post(`/admin/availability-permissions`, {
-          can_close_slots: perms.can_close_slots,
-        }, {
-          headers: { Authorization: `Bearer ${token}` }
-        }),
-      ]);
-      setMsg(t("settings.artist.saveSuccess"));
-    } catch (e) {
-      console.error(e);
-      setMsg(e?.response?.data?.error || t("settings.common.saveError"));
+      const changed = Object.keys(PERM_DEFAULTS).filter(key => perms[key] !== savedPerms[key]);
+      if (changed.length) {
+        const patch = { version: savedPerms.version };
+        changed.forEach(key => { patch[key] = perms[key]; });
+        const { data } = await api.post("/admin/availability-permissions", patch, { headers });
+        setPerms(data);
+        setSavedPerms(data);
+      }
+      if (Object.keys(DEFAULTS).some(key => policy[key] !== savedPolicy[key])) {
+        await api.post("/admin/artist-visibility-settings", policy, { headers });
+        setSavedPolicy(policy);
+      }
+      setMsg("settings.artist.saveSuccess");
+    } catch (error) {
+      if (error?.response?.status === 409) {
+        setLoadFailed(true);
+        setMsg("settings.artist.permissions.conflict");
+      } else {
+        setMsg(error?.response?.data?.error || "settings.common.saveError");
+      }
     } finally {
       setSaving(false);
     }
   };
 
   const onRestoreDefaults = () => {
+    if (!savedPerms || loadFailed) return;
     setPolicy(DEFAULTS);
-    setPerms(PERM_DEFAULTS);
+    setPerms({ ...PERM_DEFAULTS, version: savedPerms.version });
   };
 
   const Row = ({ label, hint, checked, onChange, chip }) => (
     <Grid item xs={12} md={6}>
-      <FormControlLabel
-        control={<Switch checked={!!checked} onChange={(e) => onChange(e.target.checked)} />}
-        label={(
-          <Stack direction="row" spacing={1} alignItems="center">
-            <span>{label}</span>
-            {chip && <Chip size="small" label={chip} />}
-            {hint && (
-              <Tooltip title={hint}>
-                <InfoOutlinedIcon fontSize="small" color="action" />
-              </Tooltip>
-            )}
-          </Stack>
-        )}
-      />
+      <Stack direction="row" alignItems="center" spacing={1}>
+        <FormControlLabel
+          control={<Switch disabled={saving || loadFailed} checked={!!checked} onChange={(e) => onChange(e.target.checked)} />}
+          label={label}
+        />
+        {chip && <Chip size="small" label={chip} />}
+        {hint && <PermissionHelp text={hint} />}
+      </Stack>
     </Grid>
   );
 
@@ -179,7 +197,7 @@ export default function SettingsArtistVisibility() {
         action={
           <Tooltip title={t("settings.artist.restoreTooltip")}>
             <span>
-              <IconButton onClick={onRestoreDefaults} disabled={saving} size="small">
+              <IconButton onClick={onRestoreDefaults} disabled={saving || loadFailed} size="small">
                 <RestoreIcon fontSize="small" />
               </IconButton>
             </span>
@@ -191,14 +209,14 @@ export default function SettingsArtistVisibility() {
         <Grid container spacing={2}>
           {/* Quick toggles */}
           <Grid item xs={12}>
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mb: 1 }}>
               <Chip label={t("settings.artist.quickToggles")} size="small" />
               <Button size="small" onClick={() => setAllIdentity(true)}>{t("settings.artist.toggles.showIdentity")}</Button>
               <Button size="small" onClick={() => setAllIdentity(false)}>{t("settings.artist.toggles.hideIdentity")}</Button>
-              <Divider flexItem orientation="vertical" sx={{ mx: 1 }} />
+              <Divider flexItem orientation="vertical" sx={{ mx: 1, display: { xs: "none", md: "block" } }} />
               <Button size="small" onClick={() => setAllService(true)}>{t("settings.artist.toggles.showService")}</Button>
               <Button size="small" onClick={() => setAllService(false)}>{t("settings.artist.toggles.hideService")}</Button>
-              <Divider flexItem orientation="vertical" sx={{ mx: 1 }} />
+              <Divider flexItem orientation="vertical" sx={{ mx: 1, display: { xs: "none", md: "block" } }} />
               <Button size="small" onClick={() => setAllMisc(true)}>{t("settings.artist.toggles.showMisc")}</Button>
               <Button size="small" onClick={() => setAllMisc(false)}>{t("settings.artist.toggles.hideMisc")}</Button>
             </Stack>
@@ -271,12 +289,27 @@ export default function SettingsArtistVisibility() {
           <Grid item xs={12} sx={{ mt: 3 }}>
             <Typography variant="subtitle2">{t("settings.artist.permissions.title")}</Typography>
             <Paper variant="outlined" sx={{ p: 2, mt: 1 }}>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                {t("settings.artist.permissions.scope")}
+              </Typography>
               <Grid container spacing={2}>
+                <Row
+                  label={t("settings.artist.permissions.createSlots.label")}
+                  hint={t("settings.artist.permissions.createSlots.hint")}
+                  checked={perms.can_create_availability}
+                  onChange={(v) => setPerms(p => ({ ...p, can_create_availability: v }))}
+                />
                 <Row
                   label={t("settings.artist.permissions.closeSlots.label")}
                   hint={t("settings.artist.permissions.closeSlots.hint")}
                   checked={perms.can_close_slots}
                   onChange={(v) => setPerms(p => ({ ...p, can_close_slots: v }))}
+                />
+                <Row
+                  label={t("settings.artist.permissions.editSlots.label")}
+                  hint={t("settings.artist.permissions.editSlots.hint")}
+                  checked={perms.can_edit_availability}
+                  onChange={(v) => setPerms(p => ({ ...p, can_edit_availability: v }))}
                 />
               </Grid>
             </Paper>
@@ -284,18 +317,23 @@ export default function SettingsArtistVisibility() {
         </Grid>
 
         <Stack direction="row" spacing={2} sx={{ mt: 3 }}>
-          <Button variant="contained" onClick={onSave} disabled={saving}>
+          <Button variant="contained" onClick={onSave} disabled={saving || loadFailed}>
             {saving ? t("settings.common.saving") : t("settings.artist.actions.save")}
           </Button>
-          <Button variant="text" onClick={onRestoreDefaults} disabled={saving}>
+          <Button variant="text" onClick={onRestoreDefaults} disabled={saving || loadFailed}>
             {t("settings.artist.actions.reset")}
           </Button>
         </Stack>
       </CardContent>
 
+      {loadFailed && (
+        <Alert severity="warning" sx={{ mt: 2 }}>
+          {t("settings.artist.permissions.reload")}
+        </Alert>
+      )}
       <Snackbar open={!!msg} autoHideDuration={3500} onClose={() => setMsg(null)}>
         <Alert onClose={() => setMsg(null)} severity="info" sx={{ width: "100%" }}>
-          {msg}
+          {msg && t(msg)}
         </Alert>
       </Snackbar>
     </Card>

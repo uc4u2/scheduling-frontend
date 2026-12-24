@@ -5,6 +5,7 @@ import { useTheme } from "@mui/material/styles";
 import RecruiterTabs from "../../components/recruiter/RecruiterTabs";
 import ManagementFrame from "../../components/ui/ManagementFrame";
 import useRecruiterTabsAccess from "../../components/recruiter/useRecruiterTabsAccess";
+import useEmployeePermissions from "../../components/recruiter/useEmployeePermissions";
 import MobileEmployeeHome, { employeeShortcutIconMap } from "../../components/employee/MobileEmployeeHome";
 import EmployeeWorkOrderDetailDialog from "../finance/employee/EmployeeWorkOrderDetailDialog";
 import api from "../../utils/api";
@@ -37,6 +38,8 @@ const RecruiterHomePage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { allowHrAccess, isLoading } = useRecruiterTabsAccess();
+  const permissions = useEmployeePermissions(localStorage.getItem("token"));
+  const canCreateAvailability = permissions?.can_create_availability === true;
   const role =
     typeof window !== "undefined"
       ? (localStorage.getItem("role") || "").toLowerCase()
@@ -221,11 +224,11 @@ const RecruiterHomePage = () => {
   const shortcuts = useMemo(() => [
     { label: "My Time", icon: employeeShortcutIconMap["my-time"], onClick: () => navigate(`${basePath}/my-time`) },
     { label: "Calendar", icon: employeeShortcutIconMap.calendar, onClick: () => navigate(`${basePath}/dashboard?tab=calendar`) },
-    {
+    ...(canCreateAvailability ? [{
       label: "Availability",
       icon: employeeShortcutIconMap.availability,
-      onClick: () => navigate(allowHrAccess ? `${basePath}/dashboard?tab=availability` : `${basePath}/my-time`),
-    },
+      onClick: () => navigate(`${basePath}/dashboard?tab=availability`),
+    }] : []),
     { label: "My Shift", icon: employeeShortcutIconMap["my-shift"], onClick: () => navigate(`${basePath}/my-time`) },
     { label: "Time Off", icon: employeeShortcutIconMap["time-off"], onClick: () => navigate(`${basePath}/my-time`) },
     { label: "Shift Swap", icon: employeeShortcutIconMap["shift-swap"], onClick: () => navigate(`${basePath}/my-time`) },
@@ -234,7 +237,7 @@ const RecruiterHomePage = () => {
     { label: "My Field Reports", icon: employeeShortcutIconMap["field-reports"], onClick: () => navigate(`${basePath}/field-reports`) },
     { label: "Training", icon: employeeShortcutIconMap.training, onClick: () => navigate(`${basePath}/my-training`) },
     { label: "Communications", icon: employeeShortcutIconMap.communications, onClick: () => navigate(`${basePath}/communications`) },
-  ], [allowHrAccess, basePath, navigate]);
+  ], [canCreateAvailability, basePath, navigate]);
 
   if (!isMobile) {
     return <Navigate to={`${basePath}/my-time`} replace />;
@@ -268,6 +271,7 @@ const RecruiterHomePage = () => {
       <RecruiterTabs
         localTab="calendar"
         allowHrAccess={allowHrAccess}
+        canCreateAvailability={canCreateAvailability}
         isLoading={isLoading}
       />
       <Stack spacing={2} sx={{ mt: 2 }}>

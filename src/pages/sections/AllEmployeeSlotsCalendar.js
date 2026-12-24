@@ -55,6 +55,9 @@ import "./manager-calendar.css";
 // Timezone-safe utilities (use these for the TZ rules)
 import { isoFromParts } from "../../utils/datetime";
 import { formatSlotWithTZ } from "../../utils/timezone-wrapper";
+import { availabilityFeedback } from "../../utils/availabilityFeedback";
+import useEmployeePermissions from "../../components/recruiter/useEmployeePermissions";
+import { useTranslation } from "react-i18next";
 import ThemedDateField, { ThemedTimeField } from "../../components/ui/ThemedDateField";
 import {
   buildRecruiterNameMap,
@@ -69,6 +72,7 @@ import {
 } from "../../utils/bookingCheckout";
 
 const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
+  const { t } = useTranslation();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
   const calRef = useRef(null);
@@ -193,10 +197,11 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   // statusFilter: "available" and/or "booked" (empty = both)
   const [statusFilter, setStatusFilter] = useState([]);
 
-  // permissions (manager OR company policy)
-  const [isManagerUser, setIsManagerUser] = useState(false);
-  const [canCloseSlots, setCanCloseSlots] = useState(false);
-  const [canEditAvailability, setCanEditAvailability] = useState(false);
+  // Team management is distinct from workspace grants for an employee's own slots.
+  const permissions = useEmployeePermissions(token);
+  const isManagerUser = permissions?.is_manager === true;
+  const canCloseSlots = permissions?.can_manage_team_availability === true;
+  const canEditAvailability = canCloseSlots;
 
   // slot chip menu / edit dialog
   const [chipMenuAnchor, setChipMenuAnchor] = useState(null);
@@ -355,26 +360,6 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
     focusedDaySlotsRef.current = false;
   }, [recruiters, requestedDate, requestedRecruiterId]);
 
-  // load permission flags
-  useEffect(() => {
-    if (!token) return;
-    (async () => {
-      try {
-        const me = await api.get(`/recruiter/profile`, { headers: { Authorization: `Bearer ${token}` } });
-        setIsManagerUser(Boolean(me.data?.recruiter?.is_manager));
-      } catch { setIsManagerUser(false); }
-      try {
-        const pr = await api.get(`/api/employee/permissions`, { headers: { Authorization: `Bearer ${token}` } });
-        const p = pr.data || {};
-        setCanCloseSlots(Boolean(isManagerUser || p.can_close_slots));
-        setCanEditAvailability(Boolean(isManagerUser || p.can_edit_availability || p.can_close_slots));
-      } catch {
-        setCanCloseSlots(isManagerUser);
-        setCanEditAvailability(isManagerUser);
-      }
-    })();
-  }, [token, isManagerUser]);
-
   /* --------------------------- derived & helpers --------------------------- */
 
   // filter by dept/employee + status dropdowns
@@ -446,13 +431,6 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
       default:
         return "Available";
     }
-  };
-
-  const buildBulkFeedbackMessage = ({ changedLabel = "Availability updated", deleted = 0, skipped = 0, employeeCount = 0 }) => {
-    const parts = [`${changedLabel}: ${deleted} free slot(s) changed`];
-    if (skipped > 0) parts.push(`${skipped} booked slot(s) kept`);
-    if (employeeCount > 0) parts.push(`across ${employeeCount} employee(s)`);
-    return `${parts.join(", ")}.`;
   };
 
   const formatMoney = (amount, currency = "CAD") => {
@@ -889,29 +867,15 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
     return null;
   };
 
-  // single update/delete (tries a few prefixes for compatibility)
+  // A rejected mutation must not be retried through a legacy alias.
   const tryUpdateAvailability = async (id, payload) => {
-    const urls = [
-      `/manager/availability/${id}`,
-      `/api/manager/availability/${id}`,
-      `/availability/${id}`,
-    ];
-    for (const url of urls) {
-      try { await api.put(url, payload, { headers: { Authorization: `Bearer ${token}` } }); return true; } catch {}
-    }
-    throw new Error("No availability update endpoint succeeded.");
+    await api.put(`/manager/availability/${id}`, payload, { headers: { Authorization: `Bearer ${token}` } });
+    return true;
   };
 
   const tryDeleteAvailability = async (id) => {
-    const urls = [
-      `/manager/availability/${id}`,
-      `/api/manager/availability/${id}`,
-      `/availability/${id}`,
-    ];
-    for (const url of urls) {
-      try { await api.delete(url, { headers: { Authorization: `Bearer ${token}` } }); return true; } catch {}
-    }
-    throw new Error("No availability delete endpoint succeeded.");
+    await api.delete(`/manager/availability/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+    return true;
   };
 
   const postAvailabilityDayAction = async (action, payload) => {
@@ -1526,7 +1490,9 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
                               </Typography>
                             ) : null}
                           </Box>
-                          {!s.booked && canEditAvailability ? (
+                          {!s.booked && (s.protected || (s.created_by_manager && !isManagerUser)) ? (
+                            <Typography variant="caption">{t("availabilityFeedback.locked")}</Typography>
+                          ) : !s.booked && canEditAvailability ? (
                             <Tooltip title={`Edit availability for ${group.employeeName}`}>
                               <IconButton
                                 size="small"
@@ -1877,12 +1843,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
 
                 setDayDialogOpen(false);
                 setSuccessMessage(
-                  buildBulkFeedbackMessage({
-                    changedLabel: "Day availability updated",
-                    deleted: Number(result.deleted || result.removed || 0),
-                    skipped: Number(result.skipped_booked || 0),
-                    employeeCount: 1,
-                  })
+                  availabilityFeedback(result, t)
                 );
                 await refreshAll();
               } catch (e) {
@@ -1964,12 +1925,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
 
                 setDayWindowOpen(false);
                 setSuccessMessage(
-                  buildBulkFeedbackMessage({
-                    changedLabel: "Available window updated",
-                    deleted: Number(result.deleted || 0),
-                    skipped: Number(result.skipped_booked || 0),
-                    employeeCount: 1,
-                  })
+                  availabilityFeedback(result, t)
                 );
                 await refreshAll();
               } catch (e) {

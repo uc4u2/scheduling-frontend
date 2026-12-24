@@ -1,4 +1,42 @@
 {
+  "availabilityFeedback": {
+    "edit": "编辑可预约时段",
+    "date": "日期",
+    "start_time": "开始",
+    "end_time": "结束",
+    "cancel": "取消",
+    "remove": "删除时段",
+    "updated": "时段已更新。",
+    "deleted": "时段已删除。",
+    "locked": "受保护的时段",
+    "closed": "已关闭的可预约时段：{{count}}。",
+    "none": "未关闭任何可预约时段。",
+    "booked": "因已有预约而跳过的时段：{{count}}。",
+    "protected": "受保护的经理创建时段：{{count}}。"
+  },
+  "permissions": {
+    "managerInherited": "经理通过角色获得团队排班、人力资源、工资、客户和团队收款权限。个人预约操作需要单独授权。",
+    "supervisorInherited": "即使关闭个人收款权限，主管仍可为团队收款。",
+    "roleHelp": "员工的访问权限取决于个人授权和企业设置。经理拥有团队管理权限。主要所有者适用单独规则。",
+    "supervisorLabel": "主管权限",
+    "supervisorHelp": "管理团队排班、工时、休假审批和团队收款。只有经理可以修改经理创建的时段。",
+    "paymentLabel": "为自己的预约收款",
+    "paymentHelp": "仅为自己的预约收款。主管和经理已有团队收款权限。",
+    "hrLabel": "人力资源入职权限",
+    "hrHelp": "管理入职、候选人和员工资料、休假设置、余额、报表和累计额度。工资和个人可预约时段需要单独授权。",
+    "limitedHrLabel": "有限人力资源入职权限",
+    "limitedHrHelp": "查看人力资源页面和候选人资料。员工资料修改、休假管理和可预约时段权限单独管理。",
+    "payrollLabel": "工资管理权限",
+    "payrollHelp": "管理工资、税务表格、财务、休假报表、余额调整、累计和结转。休假设置和审批单独管理。",
+    "cancelLabel": "取消自己的预约",
+    "cancelHelp": "仅取消分配给该员工的预约。",
+    "noShowLabel": "标记自己的预约为未到场",
+    "noShowHelp": "仅可将分配给该员工的预约标记为未到场。",
+    "clientsLabel": "查看客户",
+    "clientsHelp": "根据现有可见性设置查看本企业的客户信息。经理通过角色获得访问权限。",
+    "activity": "权限变更记录",
+    "history": "查看个人角色、人力资源、主管、工资、收款和预约权限的变更。"
+  },
   "language": {
     "label": "语言",
     "short": {
@@ -3942,14 +3980,21 @@
         "paidAmount": "该预约已成功收款的总金额"
       },
       "permissions": {
-        "title": "员工权限（可用性管理）",
+        "title": "员工可预约时段权限",
+        "scope": "这些设置适用于本企业的员工。经理拥有全部三项权限。",
+        "conflict": "其他经理已更改这些权限。请刷新页面后再保存。",
+        "reload": "保存前请刷新页面，查看当前设置。",
+        "createSlots": {
+          "label": "创建自己的可预约时段",
+          "hint": "在自己的日历中创建单次、每日和重复时段。人力资源权限单独管理。"
+        },
         "closeSlots": {
-          "label": "允许员工关闭或缩短当日空档",
-          "hint": "在可用性日历中启用 Bulk ▸ Close rest of day / Truncate day to time 操作"
+          "label": "关闭自己的可预约时段",
+          "hint": "关闭全天或部分时段，或仅保留指定时间范围。已预约和经理创建的时段受保护。"
         },
         "editSlots": {
-          "label": "允许员工编辑单个空档",
-          "hint": "允许员工编辑或删除单个空闲时段（经理始终拥有权限）"
+          "label": "编辑或删除自己的时段",
+          "hint": "修改单个空闲时段。已预约和经理创建的时段受保护。"
         }
       },
       "preview": {
@@ -4572,7 +4617,7 @@
         "quickSummary": {
           "title": "Quick summary",
           "items": [
-            "Managers have full access to payroll, scheduling, settings, and the service catalog.",
+            "经理通过角色获得团队排班、人力资源、工资、客户和团队收款权限。个人预约操作需要单独授权。",
             "Employees are limited by the toggles you enable below.",
             "HR onboarding access does not grant service, product, or add-on management."
           ]
@@ -4581,7 +4626,7 @@
           "title": "Role basics",
           "items": [
             "Employee: core staff tools (schedule, bookings, time clock).",
-            "Manager: full admin access across settings, payroll, and catalog."
+            "员工的访问权限取决于个人授权和企业设置。经理拥有团队管理权限。主要所有者适用单独规则。"
           ]
         },
         "toggles": {
@@ -4596,8 +4641,8 @@
         "availability": {
           "title": "Availability & slots",
           "items": [
-            "Employees can edit their own availability only when HR onboarding access is enabled and workspace settings allow it.",
-            "Team availability views and assigning slots for other employees require manager access."
+            "企业设置独立于人力资源权限，单独控制个人可预约时段。",
+            "经理和主管管理团队可预约时段。只有经理可以修改经理创建的时段。已预约时段受保护。"
           ]
         },
         "examples": {

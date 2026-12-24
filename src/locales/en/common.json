@@ -1,4 +1,42 @@
 {
+  "availabilityFeedback": {
+    "edit": "Edit availability slot",
+    "date": "Date",
+    "start_time": "Start",
+    "end_time": "End",
+    "cancel": "Cancel",
+    "remove": "Delete slot",
+    "updated": "Slot updated.",
+    "deleted": "Slot deleted.",
+    "locked": "Protected slot",
+    "closed": "Availability slots closed: {{count}}.",
+    "none": "No availability slots were closed.",
+    "booked": "Slots with existing appointments skipped: {{count}}.",
+    "protected": "Manager-created slots protected: {{count}}."
+  },
+  "permissions": {
+    "managerInherited": "Managers inherit team scheduling, HR, payroll, client access and team checkout. The personal booking actions below require separate grants.",
+    "supervisorInherited": "Supervisors can use team checkout even when the personal payment grant is off.",
+    "roleHelp": "Employee access depends on individual grants and business settings. Managers inherit team administration. Primary ownership has separate rules.",
+    "supervisorLabel": "Supervisor access",
+    "supervisorHelp": "Manage team schedules, time tracking, leave decisions and team checkout. Only managers can change manager-created availability.",
+    "paymentLabel": "Collect payments for own bookings",
+    "paymentHelp": "Use Booking Checkout for your own bookings. Supervisors and managers already have team checkout access.",
+    "hrLabel": "HR onboarding access",
+    "hrHelp": "Manage onboarding, candidate and employee profiles, leave settings, balances, reports and accruals. Payroll and personal availability have separate permissions.",
+    "limitedHrLabel": "Limited HR onboarding access",
+    "limitedHrHelp": "View HR tabs and read candidate profiles. Employee changes, leave administration and availability permissions are separate.",
+    "payrollLabel": "Payroll access",
+    "payrollHelp": "Manage payroll, tax forms, finance, leave reports, balance corrections, accruals and carryover. Leave settings and approval are separate.",
+    "cancelLabel": "Cancel own bookings",
+    "cancelHelp": "Cancel appointments assigned to this employee. This grant applies only to the employee’s own appointments.",
+    "noShowLabel": "Mark own bookings as no-show",
+    "noShowHelp": "Mark appointments assigned to this employee as no-shows. This grant applies only to the employee’s own appointments.",
+    "clientsLabel": "View clients",
+    "clientsHelp": "Access client information within this business, subject to existing visibility rules. Managers inherit access.",
+    "activity": "Permission activity",
+    "history": "Review changes to individual roles, HR, supervisory, payroll, payment and booking permissions."
+  },
   "language": {
     "label": "Language",
     "short": {
@@ -4080,14 +4118,21 @@
         "paidAmount": "Sum of succeeded/paid transactions for the appointment"
       },
       "permissions": {
-        "title": "Employee Permissions (Availability Control)",
+        "title": "Employee availability permissions",
+        "scope": "These settings apply to employees across this business. Managers have all three permissions.",
+        "conflict": "Another manager changed these permissions. Reload before saving.",
+        "reload": "Reload this page to review the current settings before saving.",
+        "createSlots": {
+          "label": "Create my own availability",
+          "hint": "Create one-time, daily and recurring slots for your own calendar. HR access is independent."
+        },
         "closeSlots": {
-          "label": "Allow employees to Close/Truncate their availability for a day",
-          "hint": "Enables the Bulk ▸ Close rest of day / Truncate day to time actions in the availability calendar"
+          "label": "Close my own availability",
+          "hint": "Close a day or part of it, or keep a time range. Booked and manager-created slots are protected."
         },
         "editSlots": {
-          "label": "Allow employees to edit individual availability slots",
-          "hint": "Enables Edit/Delete on single free slots (managers can always edit)"
+          "label": "Edit or remove my own slots",
+          "hint": "Change individual free slots. Booked and manager-created slots are protected."
         }
       },
       "preview": {
@@ -4663,7 +4708,7 @@
         "quickSummary": {
           "title": "Quick summary",
           "items": [
-            "Managers have full access to payroll, scheduling, settings, and the service catalog.",
+            "Managers inherit team scheduling, HR, payroll, client access and team checkout. The personal booking actions below require separate grants.",
             "Employees are limited by the toggles you enable below.",
             "HR onboarding access does not grant service, product, or add-on management."
           ]
@@ -4672,7 +4717,7 @@
           "title": "Role basics",
           "items": [
             "Employee: core staff tools (schedule, bookings, time clock).",
-            "Manager: full admin access across settings, payroll, and catalog."
+            "Employee access depends on individual grants and business settings. Managers inherit team administration. Primary ownership has separate rules."
           ]
         },
         "toggles": {
@@ -4688,8 +4733,8 @@
         "availability": {
           "title": "Availability & slots",
           "items": [
-            "Employees can edit their own availability only when HR onboarding access is enabled and workspace settings allow it.",
-            "Team availability views and assigning slots for other employees require manager access."
+            "Business settings control personal availability separately from HR access.",
+            "Managers and supervisors manage team availability. Only managers can change manager-created slots. Booked slots are protected."
           ]
         },
         "examples": {

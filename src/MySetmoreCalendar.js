@@ -3,7 +3,7 @@
 // - Use theme tokens for all calendar colors and surfaces (no hard-coded hex in renderers).
 // - Provide a clear header + unified toolbar for enterprise layout with responsive stacking.
 // - Keep all data logic untouched; only UI composition and styling were adjusted.
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
@@ -43,13 +43,16 @@ import api from "./utils/api";
 // timezone-safe helpers (paths you confirmed)
 import { formatSlot } from "./utils/timezone-wrapper";
 import { isoFromParts } from "./utils/datetime";
+import { availabilityFeedback, postEmployeeAvailabilityAction } from "./utils/availabilityFeedback";
+import { useTranslation } from "react-i18next";
 
 /**
  * Enterprise Setmore-style calendar for the CURRENT EMPLOYEE.
  * Data source: /recruiter/calendar?view=fragments (availability fragments only).
  * Adds employee-side actions if manager permitted in /api/employee/permissions.
  */
-export default function MySetmoreCalendar({ token, initialDate }) {
+export default function MySetmoreCalendar({ token, initialDate, permissions = {} }) {
+  const { t } = useTranslation();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
   const calRef = useRef(null);
@@ -132,20 +135,11 @@ export default function MySetmoreCalendar({ token, initialDate }) {
   }, [theme]);
 
   // ---------- permissions ----------
-  const [canCloseSlots, setCanCloseSlots] = useState(false);
-  const [canEditAvailability, setCanEditAvailability] = useState(false);
-
-  const fetchPermissions = async () => {
-    if (!token) return;
-    try {
-      const { data } = await api.get("/api/employee/permissions");
-      setCanCloseSlots(!!data?.can_close_slots);
-      setCanEditAvailability(!!data?.can_edit_availability);
-    } catch {
-      setCanCloseSlots(false);
-      setCanEditAvailability(false);
-    }
-  };
+  const canCloseSlots = permissions.can_close_slots === true;
+  const canEditAvailability = permissions.can_edit_availability === true;
+  const isManager = permissions.is_manager === true;
+  const isProtected = useCallback(slot => slot.protected || (slot.created_by_manager && !isManager), [isManager]);
+  const canChangeSlot = slot => canEditAvailability && slot?.__status === "available" && !isProtected(slot);
 
   // ---------- normalize event to tz-safe UI slot ----------
   const toUiSlot = (raw) => {
@@ -287,7 +281,6 @@ export default function MySetmoreCalendar({ token, initialDate }) {
   };
 
   useEffect(() => {
-    fetchPermissions();
     fetchEvents();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
@@ -427,7 +420,7 @@ export default function MySetmoreCalendar({ token, initialDate }) {
           <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mb: 0.25 }}>
             <Chip
               size="small"
-              label="Available"
+              label={isProtected(xp) ? t("availabilityFeedback.locked") : "Available"}
               sx={{
                 height: 20,
                 fontSize: 10,
@@ -502,7 +495,7 @@ export default function MySetmoreCalendar({ token, initialDate }) {
       id: e.id,
       title: e.booked
         ? (e.created_by_manager ? (e.meeting_title || "Meeting") : (e.service_name || ""))
-        : "Available",
+        : isProtected(e) ? t("availabilityFeedback.locked") : "Available",
       start: e.startISO,
       end: e.endISO,
     backgroundColor: e.booked
@@ -553,73 +546,14 @@ export default function MySetmoreCalendar({ token, initialDate }) {
     titleFormat: { month: "long", year: "numeric" },
   };
 
-  // ====== helpers: API fallbacks (employee -> manager) ======
-  const postTry = async (paths, body) => {
-    for (const p of paths) {
-      try {
-        await api.post(p, body);
-        return true;
-      } catch {
-        // try next
-      }
-    }
-    return false;
-  };
-  const delTry = async (paths) => {
-    for (const p of paths) {
-      try {
-        await api.delete(p);
-        return true;
-      } catch {
-        // continue
-      }
-    }
-    return false;
-  };
+  // Employee actions use one authorized endpoint.
+  const tryCloseDayBulk = (payload) => postEmployeeAvailabilityAction(api, "close-day", payload);
 
-  const tryCloseDayBulk = (payload) =>
-    postTry(
-      [
-        "/employee/availability/close-day",
-        "/api/employee/availability/close-day",
-        "/manager/availability/close-day",
-        "/api/manager/availability/close-day",
-      ],
-      payload
-    );
+  const tryCloseBeforeBulk = (payload) => postEmployeeAvailabilityAction(api, "close-before", payload);
 
-  const tryCloseBeforeBulk = (payload) =>
-    postTry(
-      [
-        "/employee/availability/close-before",
-        "/api/employee/availability/close-before",
-        "/manager/availability/close-before",
-        "/api/manager/availability/close-before",
-      ],
-      payload
-    );
+  const tryCloseAfterBulk = (payload) => postEmployeeAvailabilityAction(api, "close-after", payload);
 
-  const tryCloseAfterBulk = (payload) =>
-    postTry(
-      [
-        "/employee/availability/close-after",
-        "/api/employee/availability/close-after",
-        "/manager/availability/close-after",
-        "/api/manager/availability/close-after",
-      ],
-      payload
-    );
-
-  const tryKeepRangeBulk = (payload) =>
-    postTry(
-      [
-        "/employee/availability/keep-range",
-        "/api/employee/availability/keep-range",
-        "/manager/availability/keep-range",
-        "/api/manager/availability/keep-range",
-      ],
-      payload
-    );
+  const tryKeepRangeBulk = (payload) => postEmployeeAvailabilityAction(api, "keep-range", payload);
 
   const availabilityIdFromEvent = (s) => {
     if (s.availability_id) return s.availability_id;
@@ -631,37 +565,36 @@ export default function MySetmoreCalendar({ token, initialDate }) {
     return null;
   };
 
-  const tryDeleteAvailability = async (slot) => {
-    const aid = availabilityIdFromEvent(slot);
-    if (!aid) return false;
-    return delTry([
-      `/employee/availability/${aid}`,
-      `/api/employee/availability/${aid}`,
-      `/manager/availability/${aid}`,
-      `/api/manager/availability/${aid}`,
-    ]);
+  const [slotDialog, setSlotDialog] = useState(null);
+  const [slotSaving, setSlotSaving] = useState(false);
+  const openSlot = slot => {
+    if (canChangeSlot(slot)) {
+      setSlotDialog({ slot, date: slot.localDate, start_time: slot.startHH, end_time: slot.endHH });
+    }
   };
 
-  const tryUpdateAvailability = async (slot, patch) => {
+  const saveSlot = async (slot, values) => {
     const aid = availabilityIdFromEvent(slot);
-    if (!aid) return false;
-    const paths = [
-      `/employee/availability/${aid}`,
-      `/api/employee/availability/${aid}`,
-      `/manager/availability/${aid}`,
-      `/api/manager/availability/${aid}`,
-    ];
-    for (const p of paths) {
-      try {
-        await api.put(p, patch);
-        return true;
-      } catch {}
+    if (!aid || !canChangeSlot(slot) || slotSaving) return;
+    try {
+      setSlotSaving(true);
+      const url = `/api/employee/availability/${aid}`;
+      if (values) await api.put(url, values);
+      else await api.delete(url);
+      setSlotDialog(null);
+      setMsg(t(values ? "availabilityFeedback.updated" : "availabilityFeedback.deleted"));
+      await fetchEvents();
+    } catch (error) {
+      setErr(error?.response?.data?.error || t("settings.common.saveError"));
+      setSlotDialog(null);
+    } finally {
+      setSlotSaving(false);
     }
-    return false;
   };
 
   // ====== Day Actions (employee) ======
   const [dayMenuEl, setDayMenuEl] = useState(null);
+  const [daySaving, setDaySaving] = useState(false);
   const [dayDialogOpen, setDayDialogOpen] = useState(false);
   const [dayMode, setDayMode] = useState("keep-range"); // "close-day" | "close-before" | "close-after" | "keep-range"
   const [dayTimeA, setDayTimeA] = useState("09:00");
@@ -669,7 +602,7 @@ export default function MySetmoreCalendar({ token, initialDate }) {
 
   // Detect default window from FREE slots (local HH:MM)
   useEffect(() => {
-    const free = daySlots.filter((s) => s.__status === "available");
+    const free = daySlots.filter((s) => s.__status === "available" && !isProtected(s));
     if (!free.length) return;
     let earliest = "23:59";
     let latest = "00:00";
@@ -679,10 +612,11 @@ export default function MySetmoreCalendar({ token, initialDate }) {
     }
     setDayTimeA(earliest);
     setDayTimeB(latest);
-  }, [daySlots]);
+  }, [daySlots, isProtected]);
 
   const applyDayAction = async () => {
-    if (!(canCloseSlots || canEditAvailability)) {
+    if (daySaving) return;
+    if (!canCloseSlots) {
       setErr("You don’t have permission to change availability.");
       return;
     }
@@ -690,17 +624,18 @@ export default function MySetmoreCalendar({ token, initialDate }) {
     const localDate = (daySlots[0]?.localDate) || selectedDate;
 
     try {
-      let ok = false;
+      setDaySaving(true);
+      let result;
       if (dayMode === "close-day") {
-        ok = await tryCloseDayBulk({ date: localDate, recruiter_id: daySlots[0]?.recruiter_id });
+        result = await tryCloseDayBulk({ date: localDate, recruiter_id: daySlots[0]?.recruiter_id });
       } else if (dayMode === "close-before") {
-        ok = await tryCloseBeforeBulk({
+        result = await tryCloseBeforeBulk({
           date: localDate,
           recruiter_id: daySlots[0]?.recruiter_id,
           until_time: dayTimeA,
         });
       } else if (dayMode === "close-after") {
-        ok = await tryCloseAfterBulk({
+        result = await tryCloseAfterBulk({
           date: localDate,
           recruiter_id: daySlots[0]?.recruiter_id,
           from_time: dayTimeA,
@@ -710,7 +645,7 @@ export default function MySetmoreCalendar({ token, initialDate }) {
           setErr("Start must be earlier than end.");
           return;
         }
-        ok = await tryKeepRangeBulk({
+        result = await tryKeepRangeBulk({
           date: localDate,
           recruiter_id: daySlots[0]?.recruiter_id,
           start_time: dayTimeA,
@@ -718,62 +653,18 @@ export default function MySetmoreCalendar({ token, initialDate }) {
         });
       }
 
-      // Fallback: delete free slots based on local HH:MM compares
-      if (!ok) {
-        for (const s of daySlots) {
-          if (s.__status === "booked") continue;
-          const t = s.startHH;
-          const shouldDelete =
-            dayMode === "close-day" ? true :
-            dayMode === "close-before" ? (t < dayTimeA) :
-            dayMode === "close-after"  ? (t >= dayTimeA) :
-            dayMode === "keep-range"   ? !(t >= dayTimeA && t < dayTimeB) :
-            false;
-          if (shouldDelete) await tryDeleteAvailability(s);
-        }
-      }
-
       setDayDialogOpen(false);
       setDayMenuEl(null);
-      setMsg("Availability updated ✔");
+      setMsg(availabilityFeedback(result, t));
       fetchEvents();
-    } catch {
-      setErr("Failed to update availability.");
+    } catch (error) {
+      setErr(error?.response?.data?.error || "Failed to update availability.");
+    } finally {
+      setDaySaving(false);
     }
   };
 
   // Chip menu (per-slot). We keep simple delete-on-× for free slots.
-  const [chipMenuEl, setChipMenuEl] = useState(null);
-  const [chipSlot, setChipSlot] = useState(null);
-
-  const openChipMenu = (evt, slot) => {
-    setChipSlot(slot);
-    setChipMenuEl(evt.currentTarget);
-  };
-  const closeChipMenu = () => {
-    setChipMenuEl(null);
-    setChipSlot(null);
-  };
-
-  const deleteChipSlot = async () => {
-    if (!(canCloseSlots || canEditAvailability)) {
-      setErr("You don’t have permission to delete slots.");
-      return;
-    }
-    if (!chipSlot || chipSlot.__status !== "available") {
-      setErr("Only free slots can be deleted.");
-      return;
-    }
-    const ok = await tryDeleteAvailability(chipSlot);
-    if (!ok) {
-      setErr("Could not delete this slot.");
-    } else {
-      setMsg("Slot deleted.");
-      fetchEvents();
-    }
-    closeChipMenu();
-  };
-
   const handleCopy = async (value, label) => {
     if (!value) return;
     try {
@@ -1105,7 +996,7 @@ export default function MySetmoreCalendar({ token, initialDate }) {
 
       {err && <Alert severity="error" sx={{ mb: 2 }}>{err}</Alert>}
       {msg && (
-        <Snackbar open onClose={() => setMsg("")} autoHideDuration={3000} message={msg} />
+        <Snackbar open onClose={() => setMsg("")} autoHideDuration={6500} message={msg} />
       )}
 
       <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -1251,7 +1142,7 @@ export default function MySetmoreCalendar({ token, initialDate }) {
             <Chip size="small" label="Reserved" sx={{ bgcolor: ui.reserved.bg, color: ui.reserved.text }} />
           </Stack>
           <Box sx={{ flex: 1, display: { xs: "none", md: "block" } }} />
-          {(canCloseSlots || canEditAvailability) && (
+          {canCloseSlots && (
             <>
               <Button
                 size="small"
@@ -1266,16 +1157,16 @@ export default function MySetmoreCalendar({ token, initialDate }) {
                 anchorEl={dayMenuEl}
                 onClose={() => setDayMenuEl(null)}
               >
-                <MenuItem onClick={() => { setDayMode("close-day"); setDayDialogOpen(true); }}>
+                <MenuItem onClick={() => { setDayMode("close-day"); setDayDialogOpen(true); setDayMenuEl(null); }}>
                   Close entire day
                 </MenuItem>
-                <MenuItem onClick={() => { setDayMode("close-before"); setDayDialogOpen(true); }}>
+                <MenuItem onClick={() => { setDayMode("close-before"); setDayDialogOpen(true); setDayMenuEl(null); }}>
                   Close BEFORE time…
                 </MenuItem>
-                <MenuItem onClick={() => { setDayMode("close-after"); setDayDialogOpen(true); }}>
+                <MenuItem onClick={() => { setDayMode("close-after"); setDayDialogOpen(true); setDayMenuEl(null); }}>
                   Close AFTER time…
                 </MenuItem>
-                <MenuItem onClick={() => { setDayMode("keep-range"); setDayDialogOpen(true); }}>
+                <MenuItem onClick={() => { setDayMode("keep-range"); setDayDialogOpen(true); setDayMenuEl(null); }}>
                   Edit Available Window… (keep range)
                 </MenuItem>
               </Menu>
@@ -1297,25 +1188,15 @@ export default function MySetmoreCalendar({ token, initialDate }) {
                 <Chip
                   color={s.__status === "booked" ? "error" : "success"}
                   variant={s.__status === "booked" ? "filled" : "outlined"}
-                  label={`${s.startLabel}–${s.endLabel}${s.service_name ? ` • ${s.service_name}` : ""}${s.created_by_manager && s.__status === "booked" ? " • Meeting" : ""}`}
+                  label={`${s.startLabel}–${s.endLabel}${s.service_name ? ` • ${s.service_name}` : ""}${s.__status === "available" && isProtected(s) ? ` • ${t("availabilityFeedback.locked")}` : s.created_by_manager && s.__status === "booked" ? " • Meeting" : ""}`}
                   sx={
                     s.created_by_manager && s.__status === "booked"
                       ? { bgcolor: ui.meeting.bg, color: ui.meeting.text, borderColor: ui.meeting.border }
                       : undefined
                   }
-                  onDelete={
-                    (canCloseSlots || canEditAvailability) && s.__status === "available"
-                      ? async () => {
-                          const ok = await tryDeleteAvailability(s);
-                          if (!ok) setErr("Could not delete this slot.");
-                          else { setMsg("Slot deleted."); fetchEvents(); }
-                        }
-                      : undefined
-                  }
-                  deleteIcon={(canCloseSlots || canEditAvailability) && s.__status === "available" ? undefined : <MoreVertIcon />}
-                  onClick={() => {
-                    if (s.__status === "booked") setMsg("This time is reserved.");
-                  }}
+                  onClick={canChangeSlot(s) ? () => openSlot(s) : undefined}
+                  onDelete={canChangeSlot(s) ? () => openSlot(s) : undefined}
+                  deleteIcon={<MoreVertIcon />}
                 />
               </Tooltip>
             ))}
@@ -1323,6 +1204,46 @@ export default function MySetmoreCalendar({ token, initialDate }) {
         )}
         </Paper>
       </Box>
+
+      <Dialog open={Boolean(slotDialog)} onClose={() => !slotSaving && setSlotDialog(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t("availabilityFeedback.edit")}</DialogTitle>
+        {slotDialog && (
+          <DialogContent dividers>
+            <Stack spacing={2}>
+              <Typography variant="body2">{slotDialog.slot.tz}</Typography>
+              {["date", "start_time", "end_time"].map(key => (
+                <TextField
+                  key={key}
+                  label={t(`availabilityFeedback.${key}`)}
+                  type={key === "date" ? "date" : "time"}
+                  InputLabelProps={{ shrink: true }}
+                  value={slotDialog[key]}
+                  disabled={slotSaving}
+                  onChange={event => setSlotDialog({ ...slotDialog, [key]: event.target.value })}
+                />
+              ))}
+            </Stack>
+          </DialogContent>
+        )}
+        {slotDialog && (
+          <DialogActions sx={{ flexWrap: "wrap" }}>
+            <Button disabled={slotSaving} onClick={() => setSlotDialog(null)}>{t("availabilityFeedback.cancel")}</Button>
+            <Button color="error" disabled={slotSaving} onClick={() => saveSlot(slotDialog.slot)}>
+              {t("availabilityFeedback.remove")}
+            </Button>
+            <Button variant="contained"
+              disabled={slotSaving || !slotDialog.date || !slotDialog.start_time || !slotDialog.end_time ||
+                slotDialog.start_time >= slotDialog.end_time}
+              onClick={() => {
+                const { slot, ...values } = slotDialog;
+                saveSlot(slot, values);
+              }}
+            >
+              {t("settings.artist.actions.save")}
+            </Button>
+          </DialogActions>
+        )}
+      </Dialog>
 
       {/* Day Actions dialog */}
       <Dialog open={dayDialogOpen} onClose={() => setDayDialogOpen(false)} maxWidth="xs" fullWidth>
@@ -1369,13 +1290,13 @@ export default function MySetmoreCalendar({ token, initialDate }) {
           )}
           {dayMode === "keep-range" && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              Reserved time is never touched. We will remove only free slots outside this window.
+              Only eligible free slots outside this window will be removed.
             </Typography>
           )}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDayDialogOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={applyDayAction}>Apply</Button>
+          <Button variant="contained" disabled={daySaving} onClick={applyDayAction}>Apply</Button>
         </DialogActions>
       </Dialog>
 

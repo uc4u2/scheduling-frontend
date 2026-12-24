@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
+import useEmployeePermissions from "./useEmployeePermissions";
 import {
   Box,
   Tabs,
@@ -121,6 +122,7 @@ const RecruiterTabs = ({
   onLocalTabChange,
   allowCandidateSearch = false,
   allowHrAccess = null,
+  canCreateAvailability,
   isLoading = false,
 }) => {
   const location = useLocation();
@@ -135,9 +137,13 @@ const RecruiterTabs = ({
     allowHrAccess !== null && allowHrAccess !== undefined
       ? Boolean(allowHrAccess)
       : Boolean(allowCandidateSearch);
-  const tabs = useMemo(() => {
-    return TAB_CONFIG.filter((tab) => !tab.hrOnly || hrAccess);
-  }, [hrAccess]);
+  const permissions = useEmployeePermissions(
+    canCreateAvailability === undefined ? localStorage.getItem("token") : null
+  );
+  const showAvailability = canCreateAvailability ?? permissions?.can_create_availability === true;
+  const tabs = useMemo(() => TAB_CONFIG.filter(tab =>
+    (!tab.hrOnly || hrAccess) && (tab.value !== "availability" || showAvailability)
+  ), [hrAccess, showAvailability]);
   const primaryTabs = useMemo(() => tabs.filter((tab) => tab.primary), [tabs]);
   const secondaryTabs = useMemo(() => tabs.filter((tab) => tab.secondary), [tabs]);
 
@@ -466,6 +472,7 @@ RecruiterTabs.propTypes = {
   onLocalTabChange: PropTypes.func,
   allowCandidateSearch: PropTypes.bool,
   allowHrAccess: PropTypes.bool,
+  canCreateAvailability: PropTypes.bool,
   isLoading: PropTypes.bool,
 };
 

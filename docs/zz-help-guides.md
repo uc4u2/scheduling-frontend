@@ -277,13 +277,13 @@ FAQs
 Use this to decide which access toggles to enable for each team member.
 
 Quick summary
-- Managers have full access to payroll, scheduling, settings, and the service catalog.
+- Managers have role-based access to payroll, scheduling, settings and the service catalog.
 - Employees are limited by the toggles you enable below.
 - Full HR, Supervisor, and Payroll access are intentionally separate so companies can split HR policy, operational approval, and accounting work.
 
 Role basics
 - Employee: core staff tools (schedule, bookings, time clock).
-- Manager: full admin access across settings, payroll, and catalog.
+- Manager: team administration, scheduling and payroll. Primary ownership and individual booking actions have separate rules.
 
 Access toggles
 - HR onboarding access: full HR tools, employee/profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual preview/posting. It does not grant payroll runs or carryover apply.
@@ -293,8 +293,8 @@ Access toggles
 - Payroll access: payroll runs, tax forms, ROE, T4/W-2, invoices, Leave Reports, leave balance corrections, accrual posting, and carryover apply. It does not grant Leave Settings or leave approval.
 
 Availability and slots
-- Employees can edit their own availability only when HR onboarding access is enabled and workspace settings allow it.
-- Team availability views and assigning slots for other employees require manager access.
+- Workspace settings separately control creating, editing and closing personal availability. HR access is independent.
+- Managers and supervisors can manage team availability. Only managers may change manager-created slots. Booked slots are protected.
 
 Common setups
 - HR coordinator: Employee + HR onboarding access.
@@ -317,8 +317,8 @@ Permissions after creation
 - Payroll access opens payroll/tax tools plus Leave Reports, leave balance corrections, accrual posting, and carryover apply.
 
 Availability and bookings
-- Employees can edit their own availability only if HR onboarding access is enabled and workspace settings allow edits.
-- Team availability and assigning slots to others require manager access.
+- Workspace settings separately control creating, editing and closing personal availability. HR access is independent.
+- Managers and supervisors can manage team availability. Only managers may change manager-created slots. Booked slots are protected.
 
 ## SEO and Metadata help
 Simple explanations for each field and how previews work.

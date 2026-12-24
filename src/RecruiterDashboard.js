@@ -24,10 +24,12 @@ import RecurringAvailabilityForm from "./RecurringAvailabilityForm";
 import { useSnackbar } from "notistack";
 import SecondEmployeeShiftView from "./pages/sections/SecondEmployeeShiftView";
 import MySetmoreCalendar from "./MySetmoreCalendar";
+import useEmployeePermissions from "./components/recruiter/useEmployeePermissions";
 import ManagementFrame from "./components/ui/ManagementFrame";
 import RecruiterTabs from "./components/recruiter/RecruiterTabs";
 import ThemedDateField, { ThemedTimeField } from "./components/ui/ThemedDateField";
 const LOCAL_TABS = ["calendar", "availability"];
+const CALENDAR_ONLY = ["calendar"];
 
 const RecruiterDashboard = ({ token }) => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -40,21 +42,21 @@ const RecruiterDashboard = ({ token }) => {
   const [dailyDuration, setDailyDuration] = useState("60");
   /* ---------- UI + data state ---------- */
   const [recruiter, setRecruiter] = useState(null);
-  const [authInfo, setAuthInfo] = useState(null);
-  const [authLoaded, setAuthLoaded] = useState(false);
+  const authInfo = useEmployeePermissions(token);
+  const authLoaded = authInfo !== null;
   const allowHrAccess = Boolean(
     authInfo?.is_manager ||
     authInfo?.can_manage_onboarding ||
     authInfo?.can_manage_onboarding_limited
   );
-  const availableTabs = allowHrAccess ? LOCAL_TABS : ["calendar"];
+  const canCreateAvailability = authInfo?.can_create_availability === true;
+  const availableTabs = canCreateAvailability ? LOCAL_TABS : CALENDAR_ONLY;
   const { enqueueSnackbar } = useSnackbar();
-  const initialTab = searchParams.get("tab");
-  const defaultTab = availableTabs.includes(initialTab) ? initialTab : availableTabs[0];
-  const [activeTab, setActiveTab] = useState(defaultTab);
+  const [activeTab, setActiveTab] = useState("calendar");
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (!authLoaded) return;
     const queryValue = searchParams.get("tab");
     if (queryValue && !availableTabs.includes(queryValue)) {
       if (queryValue === "invitations") {
@@ -81,22 +83,10 @@ const RecruiterDashboard = ({ token }) => {
     if (queryValue !== activeTab) {
       setActiveTab(queryValue);
     }
-  }, [activeTab, navigate, searchParams, setSearchParams]);
-
-  useEffect(() => {
-    if (activeTab === "availability" && !allowHrAccess) {
-      setActiveTab("calendar");
-      const params = new URLSearchParams(searchParams);
-      params.set("tab", "calendar");
-      setSearchParams(params, { replace: true });
-    }
-  }, [activeTab, allowHrAccess, searchParams, setSearchParams]);
+  }, [activeTab, authLoaded, availableTabs, navigate, searchParams, setSearchParams]);
 
   const handleLocalTabChange = useCallback((newValue) => {
     if (!availableTabs.includes(newValue)) {
-      return;
-    }
-    if (newValue === "availability" && !allowHrAccess) {
       return;
     }
     setActiveTab(newValue);
@@ -109,7 +99,7 @@ const RecruiterDashboard = ({ token }) => {
     if (target) {
       target.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-  }, [searchParams, setSearchParams, availableTabs, allowHrAccess]);
+  }, [searchParams, setSearchParams, availableTabs]);
   /* dialogs, calendars, misc (unchanged vars) */
   const [pendingSlotUpdate, setPendingSlotUpdate] = useState(null);
   const [calendarRefreshTrigger, setCalendarRefreshTrigger] = useState(Date.now());
@@ -121,11 +111,6 @@ const RecruiterDashboard = ({ token }) => {
   /* ---------- initial load ---------- */
   useEffect(() => {
     if (!token) return;
-    api
-      .get("/auth/me")
-      .then((res) => setAuthInfo(res.data || null))
-      .catch(() => setAuthInfo(null))
-      .finally(() => setAuthLoaded(true));
     api
       .get("/profile")
       .then((res) => {
@@ -219,10 +204,11 @@ const RecruiterDashboard = ({ token }) => {
         localTab={activeTab}
         onLocalTabChange={handleLocalTabChange}
         allowHrAccess={authLoaded ? allowHrAccess : null}
+        canCreateAvailability={canCreateAvailability}
         isLoading={!authLoaded}
       />
 
-      {activeTab === "calendar" ? (
+      {activeTab === "calendar" || !canCreateAvailability ? (
         <Grid container spacing={2}>
           <Grid item xs={12} md={12}>
             <Box
@@ -241,7 +227,7 @@ const RecruiterDashboard = ({ token }) => {
                     overflow: "visible",
                   }}
                 >
-                  <MySetmoreCalendar token={token} />
+                  <MySetmoreCalendar token={token} permissions={authInfo} />
                 </Box>
               ) : (
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
@@ -253,7 +239,7 @@ const RecruiterDashboard = ({ token }) => {
               )}
             </Box>
           </Grid>
-          {allowHrAccess && pendingSlotUpdate && (
+          {authInfo?.can_edit_availability && pendingSlotUpdate && (
             <Grid item xs={12}>
               <Box sx={{ mt: 2 }}>
                 <Alert severity="info">

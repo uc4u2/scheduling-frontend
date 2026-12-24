@@ -467,7 +467,7 @@ describe("BookingCheckoutPanel", () => {
   });
 
   it("requires one employee and lets a shift manager close a day through the canonical endpoint", async () => {
-    api.post.mockResolvedValueOnce({ data: { deleted: 0, skipped_booked: 2 } });
+    api.post.mockResolvedValueOnce({ data: { deleted: 0, skipped_booked: 2, skipped_manager_created: 3 } });
     renderPanel(
       "/manager/booking-checkout",
       { id: 8, is_manager: false, can_manage_shifts: true, can_collect_payments_self: false }
@@ -502,6 +502,7 @@ describe("BookingCheckoutPanel", () => {
       });
     });
     expect(await screen.findByText(/0 free slots removed; 2 booked slots preserved/i)).toBeInTheDocument();
+    expect(screen.getByText(/3 manager-created slots were protected/i)).toBeInTheDocument();
   });
 
   it("does not expose availability mutations to a self-payment-only employee", async () => {

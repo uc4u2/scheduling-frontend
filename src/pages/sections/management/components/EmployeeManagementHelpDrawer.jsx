@@ -29,7 +29,7 @@ const COPY = {
     quickSummary: {
       title: "Quick summary",
       items: [
-        "Managers have full access to payroll, scheduling, settings, and the service catalog.",
+        "Managers have role-based access to payroll, scheduling, settings and the service catalog.",
         "Employees are limited by the toggles you enable below.",
         "Full HR, Supervisor, and Payroll access are intentionally separate so companies can split HR policy, operational approval, and accounting work.",
       ],
@@ -38,7 +38,7 @@ const COPY = {
       title: "Role basics",
       items: [
         "Employee: core staff tools (schedule, bookings, time clock).",
-        "Manager: full admin access across settings, payroll, and catalog.",
+        "Manager: team administration, scheduling and payroll. Primary ownership and individual booking actions have separate rules.",
       ],
     },
     toggles: {
@@ -54,8 +54,8 @@ const COPY = {
     availability: {
       title: "Availability & slots",
       items: [
-        "Employees can edit their own availability only when HR onboarding access is enabled and workspace settings allow it.",
-        "Team availability views and assigning slots for other employees require manager access.",
+        "Workspace settings separately control creating, editing and closing personal availability. HR access is independent.",
+        "Managers and supervisors can manage team availability. Only managers may change manager-created slots. Booked slots are protected.",
       ],
     },
     examples: {

@@ -101,8 +101,8 @@ export default function AddMemberHelpDrawer({ open, onClose, anchor, width }) {
           title="Availability & bookings"
           icon={<GroupWorkOutlinedIcon color="primary" />}
           items={[
-            "Employees can edit their own availability only if HR onboarding access is enabled and workspace settings allow edits.",
-            "Team availability and assigning slots to others require manager access.",
+            "Workspace settings separately control creating, editing and closing personal availability. HR access is independent.",
+            "Managers and supervisors can manage team availability. Only managers may change manager-created slots. Booked slots are protected.",
           ]}
         />
 
