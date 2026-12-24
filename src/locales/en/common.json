@@ -15,6 +15,7 @@
     "protected": "Manager-created slots protected: {{count}}."
   },
   "permissions": {
+    "primaryProtected": "The primary account is protected. Its role and individual grants cannot be changed here.",
     "managerInherited": "Managers inherit team scheduling, HR, payroll, client access and team checkout. The personal booking actions below require separate grants.",
     "supervisorInherited": "Supervisors can use team checkout even when the personal payment grant is off.",
     "roleHelp": "Employee access depends on individual grants and business settings. Managers inherit team administration. Primary ownership has separate rules.",

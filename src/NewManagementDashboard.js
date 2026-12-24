@@ -4183,6 +4183,7 @@ const NewManagementDashboard = ({
                                   select
                                   size="small"
                                   label="Role"
+                                  disabled={e.is_primary === true}
                                   value={e.is_manager ? "manager" : "recruiter"}
                                   onChange={(ev) => handleRoleChange(e.id, ev.target.value)}
                                   sx={{ width: "60%" }}
@@ -4235,6 +4236,7 @@ const NewManagementDashboard = ({
                                 <Checkbox
                                   size="small"
                                   inputProps={{ "aria-label": t("permissions.hrLabel") }}
+                                  disabled={e.is_primary === true}
                                   checked={Boolean(e.can_manage_onboarding)}
                                   onChange={(ev) => handleOnboardingToggle(e.id, ev.target.checked)}
                                 />
@@ -4259,7 +4261,7 @@ const NewManagementDashboard = ({
                                   onChange={(ev) =>
                                     handleLimitedOnboardingToggle(e.id, ev.target.checked)
                                   }
-                                  disabled={Boolean(e.can_manage_onboarding)}
+                                  disabled={e.is_primary === true || Boolean(e.can_manage_onboarding)}
                                 />
                                 <Typography variant="body2">{t("permissions.limitedHrLabel")}</Typography>
                                 <Tooltip
@@ -4278,6 +4280,7 @@ const NewManagementDashboard = ({
                                 <Checkbox
                                   size="small"
                                   inputProps={{ "aria-label": t("permissions.supervisorLabel") }}
+                                  disabled={e.is_primary === true}
                                   checked={Boolean(e.can_manage_shifts)}
                                   onChange={(ev) =>
                                     handleSupervisorAccessToggle(e.id, ev.target.checked)
@@ -4300,6 +4303,7 @@ const NewManagementDashboard = ({
                                 <Checkbox
                                   size="small"
                                   inputProps={{ "aria-label": t("permissions.paymentLabel") }}
+                                  disabled={e.is_primary === true}
                                   checked={Boolean(e.can_collect_payments_self)}
                                   onChange={(ev) =>
                                     handlePaymentSelfToggle(e.id, ev.target.checked)
@@ -4322,6 +4326,7 @@ const NewManagementDashboard = ({
                                 <Checkbox
                                   size="small"
                                   inputProps={{ "aria-label": t("permissions.payrollLabel") }}
+                                  disabled={e.is_primary === true}
                                   checked={Boolean(e.can_manage_payroll)}
                                   onChange={(ev) =>
                                     handlePayrollAccessToggle(e.id, ev.target.checked)

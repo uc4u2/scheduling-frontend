@@ -31,3 +31,18 @@ test("a rejected grant leaves the previous value visible", async () => {
   expect(onSaved).not.toHaveBeenCalled();
   expect(screen.getByRole("checkbox", { name: "Cancel own bookings" })).toBeChecked();
 });
+
+test("primary account grants are protected and display a clear explanation", () => {
+  const onSaved = jest.fn();
+  render(<EmployeeBookingPermissions employee={{ id: 1, is_primary: true, allow_view_clients: true }} onSaved={onSaved} />);
+  expect(screen.getByRole("alert")).toHaveTextContent(/primary account is protected/i);
+  const controls = screen.getAllByRole("checkbox");
+  expect(controls).toHaveLength(3);
+  controls.forEach(control => {
+    expect(control).toBeDisabled();
+    fireEvent.click(control);
+  });
+  expect(screen.getByRole("checkbox", { name: "View clients" })).toBeChecked();
+  expect(api.patch).not.toHaveBeenCalled();
+  expect(onSaved).not.toHaveBeenCalled();
+});

@@ -13,9 +13,11 @@ const fields = [
 export default function EmployeeBookingPermissions({ employee, onSaved }) {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
+  const protectedAccount = employee.is_primary === true;
   const [error, setError] = useState(false);
 
   const save = async (field, value) => {
+    if (protectedAccount || saving) return;
     setSaving(true);
     setError(false);
     try {
@@ -30,6 +32,7 @@ export default function EmployeeBookingPermissions({ employee, onSaved }) {
 
   return (
     <>
+      {protectedAccount && <Alert severity="info">{t("permissions.primaryProtected")}</Alert>}
       {fields.map(([field, key]) => (
         <Stack key={field} direction="row" alignItems="center" spacing={1}>
           <FormControlLabel
@@ -38,7 +41,7 @@ export default function EmployeeBookingPermissions({ employee, onSaved }) {
               <Checkbox
                 size="small"
                 checked={employee[field] === true}
-                disabled={saving}
+                disabled={saving || protectedAccount}
                 onChange={event => save(field, event.target.checked)}
               />
             }
