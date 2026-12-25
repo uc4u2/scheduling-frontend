@@ -1,4 +1,7 @@
-import {
+import React from "react";
+import { render, screen } from "@testing-library/react";
+import { api, publicSite } from "../../utils/api";
+import ServiceDetails, {
   buildServiceDetailsBookingParams,
   mergeAvailabilityResponse,
   aggregateAvailabilityByUTC,
@@ -6,13 +9,13 @@ import {
 
 jest.mock("../../utils/api", () => ({
   __esModule: true,
-  api: {},
-  publicSite: {},
+  api: { get: jest.fn() },
+  publicSite: { getService: jest.fn(), getServiceEmployees: jest.fn() },
 }));
 
 jest.mock("react-router-dom", () => ({
   useParams: () => ({ slug: "sale", serviceId: "39" }),
-  useSearchParams: () => [new URLSearchParams("")],
+  useSearchParams: () => [new URLSearchParams(mockSearch)],
 }), { virtual: true });
 
 jest.mock("../../embed", () => ({
@@ -26,6 +29,52 @@ jest.mock("../../utils/tenant", () => ({
 jest.mock("../../utils/timezone", () => ({
   getUserTimezone: () => "America/Toronto",
 }));
+
+jest.mock("./PublicPageShell", () => ({ children }) => children);
+jest.mock("./TenantTransactionalShell", () => ({ useTenantTransactionalShell: () => null }));
+jest.mock("./AppointmentSelectionActions", () => ({
+  useAppointmentSelection: () => ({ items: [] }),
+  AppointmentSelectionSummary: () => null,
+  AppointmentSelectionActions: () => null,
+}));
+
+let mockSearch = "";
+describe("ServiceDetails calendar entry", () => {
+  const query = "embed=1&dialog=1&mode=calendar";
+  beforeEach(() => {
+    mockSearch = query;
+    publicSite.getService.mockResolvedValue({ id: 39, name: "Blow-Dry", base_price: 75, duration: 60 });
+    publicSite.getServiceEmployees.mockResolvedValue([{ id: 1, full_name: "Sam", timezone: "America/Toronto" }]);
+    api.get.mockResolvedValue({ data: { slots: [] } });
+  });
+
+  test.each(["", "embed=1&dialog=1&mode=modal", query])("retains the service page for a standalone link %s", async search => {
+    mockSearch = search;
+    render(<ServiceDetails />);
+    expect(await screen.findByRole("button", { name: /Check Availability/ })).toBeEnabled();
+    expect(screen.queryByText("Select a Time Slot")).not.toBeInTheDocument();
+  });
+
+  test("loads the service and providers before opening the calendar in the frame", async () => {
+    const iframe = document.body.appendChild(document.createElement("iframe"));
+    const frameDocument = iframe.contentDocument;
+    const container = frameDocument.body.appendChild(frameDocument.createElement("div"));
+    // JSDOM has only one global window. Exercise the iframe guard separately.
+    const original = window.self;
+    Object.defineProperty(window, "self", { configurable: true, value: iframe.contentWindow });
+    try {
+      render(<ServiceDetails />, { container });
+      expect(await screen.findByText("Select a Time Slot")).toBeVisible();
+      expect(publicSite.getService).toHaveBeenCalledWith("sale", "39", "");
+      expect(publicSite.getServiceEmployees).toHaveBeenCalledWith("sale", "39", "");
+      expect(screen.queryByRole("button", { name: /Check Availability|Close calendar/ })).not.toBeInTheDocument();
+      expect(await screen.findByRole("alert")).toHaveTextContent("No available times for this date. Choose another day.");
+    } finally {
+      Object.defineProperty(window, "self", { configurable: true, value: original });
+      iframe.remove();
+    }
+  });
+});
 
 describe("ServiceDetails availability helpers", () => {
   test("keeps available group slots when seats are still left", () => {

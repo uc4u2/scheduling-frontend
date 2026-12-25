@@ -340,6 +340,11 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
   const isCustomDomain = getTenantHostMode() === "custom";
   const basePath = useMemo(() => (isCustomDomain ? "" : `/${slug}`), [isCustomDomain, slug]);
   const [searchParams] = useSearchParams();
+  // The listing already displayed service details. Only its explicit iframe
+  // handoff may skip this step; Classic modals and direct links retain it.
+  const calendarEntry = searchParams.get("mode") === "calendar" &&
+    searchParams.get("embed") === "1" && searchParams.get("dialog") === "1" &&
+    typeof window !== "undefined" && window.self !== window.top;
   const departmentId = searchParams.get("department_id") || "";
   const initialArtistId =
     searchParams.get("employee_id") ||
@@ -599,11 +604,12 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
         if (!active) return;
         setService(svc || null);
         setEmployees(emps || []);
+        setCalendarOpen(Boolean(calendarEntry && svc && emps?.length));
       })
       .catch(() => { if (active) setError("Failed to load service information."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [slug, serviceId, departmentId]);
+  }, [slug, serviceId, departmentId, calendarEntry]);
 
   useEffect(() => {
     if (!employees.length) return;
@@ -1456,8 +1462,18 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
     );
   }
 
+  if (calendarEntry && !employees.length) {
+    return (
+      <ServiceTransactionalShell slug={slug}>
+        <Container sx={{ mt: 3 }}>
+          <Alert severity="info">No providers available for this service.</Alert>
+        </Container>
+      </ServiceTransactionalShell>
+    );
+  }
+
   /* UI */
-  const page = (
+  const details = !calendarEntry && (
     <Container maxWidth="md" sx={{ my: { xs: 3, md: 6 } }}>
       {/* Service header */}
       <Paper
@@ -1587,15 +1603,18 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
         </Button>
       </Box>
 
-      {/* Calendar modal */}
+    </Container>
+  );
+  const calendar = (
       <Dialog
         fullWidth
         maxWidth="md"
         scroll="paper"
-        fullScreen={isTabletDown}
+        fullScreen={calendarEntry || isTabletDown}
+        hideBackdrop={calendarEntry}
         open={calendarOpen}
-        onClose={handleCalendarClose}
-        disableEscapeKeyDown={closeGuardActive}
+        onClose={calendarEntry ? undefined : handleCalendarClose}
+        disableEscapeKeyDown={calendarEntry || closeGuardActive}
         PaperProps={{
           sx: {
             borderRadius: isTabletDown ? 0 : 3,
@@ -1603,7 +1622,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             backgroundImage: "none",
             display: "flex",
             flexDirection: "column",
-            maxHeight: isTabletDown ? "100dvh" : "calc(100dvh - 64px)",
+            maxHeight: calendarEntry || isTabletDown ? "100dvh" : "calc(100dvh - 64px)",
           },
         }}
         BackdropProps={{
@@ -1613,18 +1632,18 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
         <DialogTitle
           sx={{
             fontWeight: 800,
-            pr: 6,
+            pr: calendarEntry ? 2 : 6,
             backgroundColor: pageSurface,
           }}
         >
           Select a Time Slot
-          <IconButton
+          {!calendarEntry && <IconButton
             aria-label="Close calendar"
             onClick={() => setCalendarOpen(false)}
             sx={{ position: "absolute", right: 8, top: 8, color: calendarAccent }}
           >
             <CloseIcon />
-          </IconButton>
+          </IconButton>}
         </DialogTitle>
 
         <DialogContent
@@ -1636,10 +1655,10 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
             pb: scrollMarginValue,
             overflowX: "hidden",
             overflowY: "auto",
-            maxHeight: "min(82dvh, 880px)",
+            maxHeight: calendarEntry ? "none" : "min(82dvh, 880px)",
             boxSizing: "border-box",
             position: "relative",
-            flex: isTabletDown ? "1 1 auto" : "0 1 auto",
+            flex: calendarEntry || isTabletDown ? "1 1 auto" : "0 1 auto",
             minHeight: 0,
             scrollPaddingTop: "16px",
             "&&": {
@@ -2004,7 +2023,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
           </SwipeableDrawer>
           </Box>
         </DialogContent>
-        <DialogActions
+        {(!calendarEntry || (isMobile && !explicitProvider)) && <DialogActions
           sx={{
             backgroundColor: pageSurface,
             borderTop: `1px solid ${calendarBorder}`,
@@ -2022,15 +2041,15 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
           >
             Select a time
           </Button>}
-          <Button onClick={() => setCalendarOpen(false)} sx={{ color: calendarAccent, textTransform: "none" }}>Back</Button>
-        </DialogActions>
+          {!calendarEntry && <Button onClick={() => setCalendarOpen(false)} sx={{ color: calendarAccent, textTransform: "none" }}>Back</Button>}
+        </DialogActions>}
       </Dialog>
-    </Container>
   );
 
   return (
     <ServiceTransactionalShell slug={slug}>
-      {page}
+      {details}
+      {calendar}
     </ServiceTransactionalShell>
   );
 }
