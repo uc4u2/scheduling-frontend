@@ -274,7 +274,7 @@ FAQs
 - What about cross-border orders? Tax depends on the buyer's location and where you're registered. If you aren't registered in a region, Stripe won't collect there.
 
 ## Employee Access Guide
-Use this to decide which access toggles to enable for each team member.
+Use Employee Management or Roles & Permissions to review the same role and individual grants. An unchecked box can still show inherited access.
 
 Quick summary
 - Managers have role-based access to payroll, scheduling, settings and the service catalog.
@@ -283,38 +283,40 @@ Quick summary
 
 Role basics
 - Employee: core staff tools (schedule, bookings, time clock).
-- Manager: team administration, scheduling and payroll. Primary ownership and individual booking actions have separate rules.
+- Manager: team administration, permissions, scheduling, payroll, finance, clients and team payments. Primary ownership and individual booking actions have separate rules.
 
 Access toggles
-- HR onboarding access: full HR tools, employee/profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual preview/posting. It does not grant payroll runs or carryover apply.
-- Limited HR onboarding: HR tabs and read-only candidate profiles only. No employee profile edits, leave admin, reports, balances, accruals, or carryover.
-- Supervisor access: shift/time tools and leave approve/reject/cancel. No Leave Settings, Leave Reports, balance adjustments, accrual posting, or carryover apply.
-- Collect payments (self only): allows booking checkout for the employee's own clients.
-- Payroll access: payroll runs, tax forms, ROE, T4/W-2, invoices, Leave Reports, leave balance corrections, accrual posting, and carryover apply. It does not grant Leave Settings or leave approval.
+- Cancel own bookings and Mark own bookings as no-show apply only to assigned appointments. They do not grant general editing.
+- View clients gives access to client details and analytics on supported pages. Export and marketing remain manager-only.
+- HR records and leave administration: full HR tools, employee/profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual preview/posting. It does not grant payroll runs or carryover apply.
+- Limited HR access: HR tabs and read-only candidate profiles only. No employee profile edits, leave admin, reports, balances, accruals, or carryover.
+- Team scheduling and team payments: Manage schedules, time records, dispatch and leave decisions. View team bookings, client details and invoices, collect and correct team payments, send invoices and request payment from any client. Leave settings, reports and balance corrections are separate.
+- Collect payments for own bookings: Lets staff collect for their own bookings and create payment links and email eligible invoices across the business.
+- Payroll and business finances: payroll runs, tax forms, ROE, T4/W-2, invoices, business finances, dispatch, Leave Reports, leave balance corrections, accrual posting, and carryover apply. It does not grant Leave Settings or leave approval.
 
 Availability and slots
 - Workspace settings separately control creating, editing and closing personal availability. HR access is independent.
 - Managers and supervisors can manage team availability. Only managers may change manager-created slots. Booked slots are protected.
 
 Common setups
-- HR coordinator: Employee + HR onboarding access.
-- Team lead: Employee + Supervisor access.
-- Payroll admin: Employee + Payroll access.
-- HR/payroll hybrid: Employee + HR onboarding access + Payroll access.
+- HR coordinator: Employee + HR records and leave administration.
+- Team lead: Employee + Team scheduling and team payments.
+- Payroll admin: Employee + Payroll and business finances.
+- HR/payroll hybrid: Employee + HR records and leave administration + Payroll and business finances.
 
 ## Add Team Member Help
-Fill in this form to create a staff account. Permissions are set later in Employee Management.
+Fill in this form to create a staff account. Manage permissions in Employee Management or Roles & Permissions.
 
 Before you submit
 - Use a work email the staff member can access.
-- Pick Manager only if they need full admin access.
+- Choose Manager only if they need to manage permissions, clients, bookings, team payments, payroll, finance, HR and business settings.
 - Timezone matters for availability and appointment times.
 
 Permissions after creation
-- HR onboarding access lets someone manage onboarding forms, candidate profiles, employee/profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual posting.
-- Supervisor access gives operational shift/time tools and leave approve/reject/cancel, but not Leave Settings, reports, accruals, carryover, or balance adjustments.
-- Collect payments (self only) lets an employee process payments for their own bookings.
-- Payroll access opens payroll/tax tools plus Leave Reports, leave balance corrections, accrual posting, and carryover apply.
+- HR records and leave administration lets someone manage onboarding forms, candidate profiles, employee/profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual posting.
+- Team scheduling and team payments: Manage schedules, time records, dispatch and leave decisions. View team bookings, client details and invoices, collect and correct team payments, send invoices and request payment from any client. Leave settings, reports and balance corrections are separate.
+- Collect payments for own bookings: Lets staff collect for their own bookings and create payment links and email eligible invoices across the business.
+- Payroll and business finances covers payroll, tax tools, the Business Finance workspace, dispatch and Leave Reports, leave balance corrections, accrual posting, and carryover apply.
 
 Availability and bookings
 - Workspace settings separately control creating, editing and closing personal availability. HR access is independent.
@@ -505,3 +507,7 @@ FAQ
 - Why can't I point DNS records directly to Schedulaa? Schedulaa routes public sites strictly by slug and does not currently issue SSL certificates per external domain. Forwarding keeps traffic secure on Schedulaa's certificates while showing your domain.
 - Do I need TXT, A, or CNAME records? No. Forwarding with masking is the supported approach today. DNS changes would fail because Schedulaa does not terminate SSL for custom hosts yet.
 - Can I use registrars other than GoDaddy? Yes - choose the equivalent forwarding + masking option your registrar provides and point it to https://app.schedulaa.com/{slug}.
+
+## Roles & Permissions
+
+Open Roles & Permissions between Offers and Support Tickets. Search by name or email, select a team member and review each grant and its source. Workspace permissions opens Artist Visibility. Permission activity opens the employee history. Copy permissions from previews only direct grant differences. Review additions and removals, select any sensitive access individually and save. Unchecked changes leave the destination unchanged.

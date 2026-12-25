@@ -73,7 +73,7 @@ export default function AddMemberHelpDrawer({ open, onClose, anchor, width }) {
           <Typography variant="h5">Add Team Member Help</Typography>
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Fill in this form to create a staff account. Permissions are set later in Employee Management.
+          Fill in this form to create a staff account. Manage permissions in Employee Management or Roles & Permissions.
         </Typography>
 
         <Section
@@ -81,7 +81,7 @@ export default function AddMemberHelpDrawer({ open, onClose, anchor, width }) {
           icon={<ManageAccountsIcon color="primary" />}
           items={[
             "Use a work email the staff member can access.",
-            "Pick Manager only if they need full admin access.",
+            "Choose Manager only if they need to manage permissions, clients, bookings, team payments, payroll, finance, HR and business settings.",
             "Timezone matters for availability and appointment times.",
           ]}
         />
@@ -90,10 +90,10 @@ export default function AddMemberHelpDrawer({ open, onClose, anchor, width }) {
           title="Permissions after creation"
           icon={<SecurityOutlinedIcon color="primary" />}
           items={[
-            "HR onboarding access lets someone manage onboarding forms, candidate profiles, employee/profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual posting.",
-            "Supervisor access gives operational shift/time tools, leave approve/reject/cancel, and company-wide Booking Checkout for a trusted lead who may need to charge for any staff member's customer.",
-            "Collect payments (self only) lets an employee use Booking Checkout for their own bookings only.",
-            "Payroll access opens payroll/tax tools, the full Business Finance workspace, plus Leave Reports, leave balance corrections, accrual posting, and carryover apply.",
+            "HR records and leave administration lets someone manage onboarding forms, candidate profiles, employee/profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual posting.",
+            "Team scheduling and team payments covers shifts, time records and leave decisions. Staff can view team bookings, client details and invoices, collect and correct team payments, send invoices and request payment from any client.",
+            "Collect payments for own bookings: Lets staff collect for their own bookings and create payment links and email eligible invoices across the business.",
+            "Payroll and business finances covers payroll/tax tools, the full Business Finance workspace, plus Leave Reports, leave balance corrections, accrual posting, and carryover apply.",
           ]}
         />
 

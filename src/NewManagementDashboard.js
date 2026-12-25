@@ -178,7 +178,8 @@ import MobileManagerHome from "./components/manager/MobileManagerHome";
 import useManagerDashboardPreferences from "./components/manager/useManagerDashboardPreferences";
 import BusinessFinanceShell from "./pages/finance/BusinessFinanceShell";
 import OwnershipTransferDialog from "./components/manager/OwnershipTransferDialog";
-import EmployeeBookingPermissions from "./components/manager/EmployeeBookingPermissions";
+import EmployeePermissionEditor from "./components/manager/EmployeePermissionEditor";
+import RolesPermissionsCenter from "./components/manager/RolesPermissionsCenter";
 import WebsiteDesignOfferPopup from "./components/manager/WebsiteDesignOfferPopup";
 import { countAvailableWebsiteDesignAssignments } from "./components/website/websiteDesignOfferState";
 
@@ -326,6 +327,8 @@ const menuConfig = [
   { labelKey: "manager.menu.websitePages", key: "website-pages", icon: <Article />, tooltip: "Website & Pages: site builder, pages, SEO, and publish." },
 
   { label: "Offers", key: "offers", icon: <LocalOfferOutlined sx={{ color: "#f97316" }} />, tooltip: "Professional setup offers and promo codes." },
+
+  { labelKey: "permissions.center", key: "roles-permissions", icon: <People /> },
 
   // Support tickets
   { label: "Support Tickets", key: "tickets", icon: <HelpOutlineIcon /> },
@@ -3027,7 +3030,7 @@ const NewManagementDashboard = ({
   });
 
   const filteredMenuConfig = useMemo(() => {
-    if (isManager) return menuConfig;
+    if (isManager) return supportMode ? menuConfig.filter(item => item.key !== "roles-permissions") : menuConfig;
     const allowedGroups = new Set();
     if (hasHrAccess) allowedGroups.add("employee-group");
     if (canManageShifts || canManageOnboarding || canManagePayroll) allowedGroups.add("shifts-group");
@@ -3068,7 +3071,7 @@ const NewManagementDashboard = ({
       if (checkoutItem) base.push(checkoutItem);
     }
     return base;
-  }, [isManager, hasHrAccess, canManageOnboarding, canManageShifts, canCollectPaymentsSelf, canManagePayroll]);
+  }, [isManager, hasHrAccess, canManageOnboarding, canManageShifts, canCollectPaymentsSelf, canManagePayroll, supportMode]);
 
   const menuItems = useMemo(
     () =>
@@ -3345,7 +3348,7 @@ const NewManagementDashboard = ({
   useEffect(() => {
     if (token && selectedView === "employee-management") fetchEmployees();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, departmentFilter, selectedView, includeArchivedEmployees]);
+  }, [token, departmentFilter, selectedView, includeArchivedEmployees, isManager]);
 
   useEffect(() => {
     if (token && selectedView === "employee-management" && isManager) fetchConversionRequests();
@@ -3372,6 +3375,7 @@ const NewManagementDashboard = ({
       const res = await api.get("/manager/recruiters", {
         params: {
           ...(!ignoreFilter && departmentFilter ? { department_id: departmentFilter } : {}),
+          ...(selectedView === "employee-management" && isManager ? { include_permissions: 1 } : {}),
           ...(selectedView === "employee-management" && includeArchivedEmployees ? { include_archived: 1 } : {}),
         },
       });
@@ -3402,15 +3406,6 @@ const NewManagementDashboard = ({
       setError("Failed to load conversion requests.");
     } finally {
       setConversionLoading(false);
-    }
-  };
-
-  const handleRoleChange = async (id, newRole) => {
-    try {
-      await api.patch(`/manager/recruiters/${id}`, { role: newRole });
-      fetchEmployees();
-    } catch {
-      setError("Failed to update role.");
     }
   };
 
@@ -3469,166 +3464,6 @@ const NewManagementDashboard = ({
       setMessage("Temporary password sent.");
     } catch {
       setError("Failed to reset password.");
-    }
-  };
-
-  const handleOnboardingToggle = async (id, enabled) => {
-    setEmployees((prev) =>
-      prev.map((emp) =>
-        emp.id === id
-          ? {
-              ...emp,
-              can_manage_onboarding: enabled,
-              can_manage_onboarding_limited: enabled ? false : emp.can_manage_onboarding_limited,
-            }
-          : emp
-      )
-    );
-    try {
-      await api.patch(`/manager/recruiters/${id}`, {
-        can_manage_onboarding: enabled,
-        ...(enabled ? { can_manage_onboarding_limited: false } : {}),
-      });
-      setMessage("Onboarding access updated.");
-      fetchEmployees();
-    } catch {
-      setError("Failed to update onboarding access.");
-      setEmployees((prev) =>
-        prev.map((emp) =>
-          emp.id === id
-            ? {
-                ...emp,
-                can_manage_onboarding: !enabled,
-                can_manage_onboarding_limited: emp.can_manage_onboarding_limited,
-              }
-            : emp
-        )
-      );
-    }
-  };
-
-  const handleLimitedOnboardingToggle = async (id, enabled) => {
-    setEmployees((prev) =>
-      prev.map((emp) =>
-        emp.id === id
-          ? {
-              ...emp,
-              can_manage_onboarding_limited: enabled,
-              can_manage_onboarding: enabled ? false : emp.can_manage_onboarding,
-            }
-          : emp
-      )
-    );
-    try {
-      await api.patch(`/manager/recruiters/${id}`, {
-        can_manage_onboarding_limited: enabled,
-        ...(enabled ? { can_manage_onboarding: false } : {}),
-      });
-      setMessage("Limited onboarding access updated.");
-      fetchEmployees();
-    } catch {
-      setError("Failed to update onboarding access.");
-      setEmployees((prev) =>
-        prev.map((emp) =>
-          emp.id === id
-            ? {
-                ...emp,
-                can_manage_onboarding_limited: !enabled,
-                can_manage_onboarding: emp.can_manage_onboarding,
-              }
-            : emp
-        )
-      );
-    }
-  };
-
-  const handleSupervisorAccessToggle = async (id, enabled) => {
-    setEmployees((prev) =>
-      prev.map((emp) =>
-        emp.id === id
-          ? {
-              ...emp,
-              can_manage_shifts: enabled,
-            }
-          : emp
-      )
-    );
-    try {
-      await api.patch(`/manager/recruiters/${id}`, { can_manage_shifts: enabled });
-      setMessage("Supervisor access updated.");
-      fetchEmployees();
-    } catch {
-      setError("Failed to update supervisor access.");
-      setEmployees((prev) =>
-        prev.map((emp) =>
-          emp.id === id
-            ? {
-                ...emp,
-                can_manage_shifts: !enabled,
-              }
-            : emp
-        )
-      );
-    }
-  };
-
-  const handlePayrollAccessToggle = async (id, enabled) => {
-    setEmployees((prev) =>
-      prev.map((emp) =>
-        emp.id === id
-          ? {
-              ...emp,
-              can_manage_payroll: enabled,
-            }
-          : emp
-      )
-    );
-    try {
-      await api.patch(`/manager/recruiters/${id}`, { can_manage_payroll: enabled });
-      setMessage("Payroll access updated.");
-      fetchEmployees();
-    } catch {
-      setError("Failed to update payroll access.");
-      setEmployees((prev) =>
-        prev.map((emp) =>
-          emp.id === id
-            ? {
-                ...emp,
-                can_manage_payroll: !enabled,
-              }
-            : emp
-        )
-      );
-    }
-  };
-
-  const handlePaymentSelfToggle = async (id, enabled) => {
-    setEmployees((prev) =>
-      prev.map((emp) =>
-        emp.id === id
-          ? {
-              ...emp,
-              can_collect_payments_self: enabled,
-            }
-          : emp
-      )
-    );
-    try {
-      await api.patch(`/manager/recruiters/${id}`, { can_collect_payments_self: enabled });
-      setMessage("Payment access updated.");
-      fetchEmployees();
-    } catch {
-      setError("Failed to update payment access.");
-      setEmployees((prev) =>
-        prev.map((emp) =>
-          emp.id === id
-            ? {
-                ...emp,
-                can_collect_payments_self: !enabled,
-              }
-            : emp
-        )
-      );
     }
   };
 
@@ -3791,6 +3626,19 @@ const NewManagementDashboard = ({
     }
   };
 
+  const permissionHistory = (
+      <EmployeeProfileAuditTimeline
+        employeeId={permissionAuditEmployee?.id || ""}
+        open={Boolean(permissionAuditEmployee)}
+        onClose={() => setPermissionAuditEmployee(null)}
+        actionFilter="permissions_updated"
+        title="Permission activity"
+        subtitle="Permission and access changes for this employee only."
+        infoText={t("permissions.history")}
+        emptyText="No permission changes have been logged for this employee yet."
+      />
+  );
+
   // Renders content for selected menu item
   const renderView = () => {
     const effectiveView = allowedViewKeys.includes(selectedView)
@@ -3935,6 +3783,17 @@ const NewManagementDashboard = ({
             {activityErr && <Typography color="error" sx={{ mt: 2 }}>{activityErr}</Typography>}
           </ManagementFrame>
         );
+      case "roles-permissions":
+        return isManager && currentUserInfo && !supportMode ? (
+          <ManagementFrame>
+            <RolesPermissionsCenter
+              onEmployees={() => handleNavSelect("employee-management")}
+              onWorkspace={() => navigate("/manager/settings?tab=artist-visibility")}
+              onHistory={setPermissionAuditEmployee}
+            />
+            {permissionHistory}
+          </ManagementFrame>
+        ) : null;
       case "employee-management":
         return (
           <Box>
@@ -3948,6 +3807,11 @@ const NewManagementDashboard = ({
               <Typography variant="h5" sx={{ fontWeight: 600 }}>
                 {tManager("manager.employeeManagement.title", "Employee Management")}
               </Typography>
+              {isManager && (
+                <Button onClick={() => handleNavSelect("roles-permissions")}>
+                  {t("permissions.center")}
+                </Button>
+              )}
               <Button
                 variant="outlined"
                 size="small"
@@ -4178,27 +4042,13 @@ const NewManagementDashboard = ({
                           </AccordionSummary>
                           <AccordionDetails>
                             {isManager ? (
-                              <Stack direction="row" spacing={1} alignItems="center">
-                                <TextField
-                                  select
-                                  size="small"
-                                  label="Role"
-                                  disabled={e.is_primary === true}
-                                  value={e.is_manager ? "manager" : "recruiter"}
-                                  onChange={(ev) => handleRoleChange(e.id, ev.target.value)}
-                                  sx={{ width: "60%" }}
-                                >
-                                  <MenuItem value="recruiter">Employee</MenuItem>
-                                  <MenuItem value="manager">Manager</MenuItem>
-                                </TextField>
-                                <Tooltip
-                                  title={t("permissions.roleHelp")}
-                                  placement="top"
-                                >
-                                  <IconButton size="small" aria-label="Role help">
-                                    <InfoOutlined fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
+                              <EmployeePermissionEditor
+                                employee={e}
+                                onSaved={saved => setEmployees(previous => previous.map(employee =>
+                                  employee.id === e.id ? { ...employee, ...saved } : employee
+                                ))}
+                                onHistory={() => setPermissionAuditEmployee(e)}
+                              >
                                 {currentUserInfo?.is_primary &&
                                   e.is_manager &&
                                   e.account_setup_complete &&
@@ -4219,148 +4069,11 @@ const NewManagementDashboard = ({
                                       Transfer primary ownership
                                     </Button>
                                   )}
-                              </Stack>
+                              </EmployeePermissionEditor>
                             ) : (
                               <Typography variant="body2">
-                                Role: {e.is_manager ? "Manager" : "Employee"}
+                                {t("permissions.role")} · {t(e.is_manager ? "permissions.manager" : "permissions.employee")}
                               </Typography>
-                            )}
-
-                            {isManager && (e.is_manager || e.can_manage_shifts) && (
-                              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                                {t(e.is_manager ? "permissions.managerInherited" : "permissions.supervisorInherited")}
-                              </Typography>
-                            )}
-                            {isManager && (
-                              <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
-                                <Checkbox
-                                  size="small"
-                                  inputProps={{ "aria-label": t("permissions.hrLabel") }}
-                                  disabled={e.is_primary === true}
-                                  checked={Boolean(e.can_manage_onboarding)}
-                                  onChange={(ev) => handleOnboardingToggle(e.id, ev.target.checked)}
-                                />
-                                <Typography variant="body2">{t("permissions.hrLabel")}</Typography>
-                                <Tooltip
-                                  title={t("permissions.hrHelp")}
-                                  placement="top"
-                                >
-                                  <IconButton size="small" aria-label="HR onboarding access help">
-                                    <InfoOutlined fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
-                              </Stack>
-                            )}
-
-                            {isManager && (
-                              <Stack direction="row" spacing={1} alignItems="center">
-                                <Checkbox
-                                  size="small"
-                                  inputProps={{ "aria-label": t("permissions.limitedHrLabel") }}
-                                  checked={Boolean(e.can_manage_onboarding_limited)}
-                                  onChange={(ev) =>
-                                    handleLimitedOnboardingToggle(e.id, ev.target.checked)
-                                  }
-                                  disabled={e.is_primary === true || Boolean(e.can_manage_onboarding)}
-                                />
-                                <Typography variant="body2">{t("permissions.limitedHrLabel")}</Typography>
-                                <Tooltip
-                                  title={t("permissions.limitedHrHelp")}
-                                  placement="top"
-                                >
-                                  <IconButton size="small" aria-label="Limited HR onboarding access help">
-                                    <InfoOutlined fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
-                              </Stack>
-                            )}
-
-                            {isManager && (
-                              <Stack direction="row" spacing={1} alignItems="center">
-                                <Checkbox
-                                  size="small"
-                                  inputProps={{ "aria-label": t("permissions.supervisorLabel") }}
-                                  disabled={e.is_primary === true}
-                                  checked={Boolean(e.can_manage_shifts)}
-                                  onChange={(ev) =>
-                                    handleSupervisorAccessToggle(e.id, ev.target.checked)
-                                  }
-                                />
-                                <Typography variant="body2">{t("permissions.supervisorLabel")}</Typography>
-                                <Tooltip
-                                  title={t("permissions.supervisorHelp")}
-                                  placement="top"
-                                >
-                                  <IconButton size="small" aria-label="Supervisor access help">
-                                    <InfoOutlined fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
-                              </Stack>
-                            )}
-
-                            {isManager && (
-                              <Stack direction="row" spacing={1} alignItems="center">
-                                <Checkbox
-                                  size="small"
-                                  inputProps={{ "aria-label": t("permissions.paymentLabel") }}
-                                  disabled={e.is_primary === true}
-                                  checked={Boolean(e.can_collect_payments_self)}
-                                  onChange={(ev) =>
-                                    handlePaymentSelfToggle(e.id, ev.target.checked)
-                                  }
-                                />
-                                <Typography variant="body2">{t("permissions.paymentLabel")}</Typography>
-                                <Tooltip
-                                  title={t("permissions.paymentHelp")}
-                                  placement="top"
-                                >
-                                  <IconButton size="small" aria-label="Collect payments access help">
-                                    <InfoOutlined fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
-                              </Stack>
-                            )}
-
-                            {isManager && (
-                              <Stack direction="row" spacing={1} alignItems="center">
-                                <Checkbox
-                                  size="small"
-                                  inputProps={{ "aria-label": t("permissions.payrollLabel") }}
-                                  disabled={e.is_primary === true}
-                                  checked={Boolean(e.can_manage_payroll)}
-                                  onChange={(ev) =>
-                                    handlePayrollAccessToggle(e.id, ev.target.checked)
-                                  }
-                                />
-                                <Typography variant="body2">{t("permissions.payrollLabel")}</Typography>
-                                <Tooltip
-                                  title={t("permissions.payrollHelp")}
-                                  placement="top"
-                                >
-                                  <IconButton size="small" aria-label="Payroll access help">
-                                    <InfoOutlined fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
-                              </Stack>
-                            )}
-
-                            {isManager && (
-                              <EmployeeBookingPermissions
-                                employee={e}
-                                onSaved={(field, value) => setEmployees(previous =>
-                                  previous.map(employee => employee.id === e.id ? { ...employee, [field]: value } : employee)
-                                )}
-                              />
-                            )}
-                            {isManager && (
-                              <Button
-                                size="small"
-                                variant="text"
-                                sx={{ mt: 1, alignSelf: "flex-start", px: 0.5 }}
-                                onClick={() => setPermissionAuditEmployee(e)}
-                              >
-                                {t("permissions.activity")}
-                              </Button>
                             )}
 
                             <Stack
@@ -4472,16 +4185,7 @@ const NewManagementDashboard = ({
         open={employeeHelpOpen}
         onClose={() => setEmployeeHelpOpen(false)}
       />
-      <EmployeeProfileAuditTimeline
-        employeeId={permissionAuditEmployee?.id || ""}
-        open={Boolean(permissionAuditEmployee)}
-        onClose={() => setPermissionAuditEmployee(null)}
-        actionFilter="permissions_updated"
-        title="Permission activity"
-        subtitle="Permission and access changes for this employee only."
-        infoText={t("permissions.history")}
-        emptyText="No permission changes have been logged for this employee yet."
-      />
+            {permissionHistory}
           </Box>
         );
 

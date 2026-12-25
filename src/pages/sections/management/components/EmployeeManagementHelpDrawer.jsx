@@ -24,7 +24,7 @@ const normalizeItems = (items) => (Array.isArray(items) ? items : []);
 
 const COPY = {
   title: "Employee Access Guide",
-  subtitle: "Use this to decide which access toggles to enable for each team member.",
+  subtitle: "Use Employee Management or Roles & Permissions to review the same role and individual grants. An unchecked box can still show inherited access.",
   sections: {
     quickSummary: {
       title: "Quick summary",
@@ -38,17 +38,19 @@ const COPY = {
       title: "Role basics",
       items: [
         "Employee: core staff tools (schedule, bookings, time clock).",
-        "Manager: team administration, scheduling and payroll. Primary ownership and individual booking actions have separate rules.",
+        "Manager: team administration, permissions, scheduling, payroll, finance, clients and team payments. Primary ownership and individual booking actions have separate rules.",
       ],
     },
     toggles: {
       title: "Access toggles",
       items: [
-        "HR onboarding access: full HR tools, employee/profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual preview/posting. It does not grant payroll runs or carryover apply.",
-        "Limited HR onboarding: HR tabs and read-only candidate profiles only. No employee profile edits, leave admin, reports, balances, accruals, or carryover.",
-        "Supervisor access: operational shift/time tools, leave approve/reject/cancel, and company-wide Booking Checkout. Use this for a trusted lead who may need to charge for any staff member's customer. No Leave Settings, Leave Reports, balance adjustments, accrual posting, or carryover apply.",
-        "Collect payments (self only): allows Booking Checkout for the employee's own clients only. Use this when each provider should charge only their own customers.",
-        "Payroll access: payroll runs, tax forms, ROE, T4/W-2, payroll invoices, and the full Business Finance workspace. It also includes Leave Reports, leave balance corrections, accrual posting, and carryover apply. It does not grant Leave Settings or leave approval.",
+        "HR records and leave administration: full HR tools, employee/profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual preview/posting. It does not grant payroll runs or carryover apply.",
+        "Cancel own bookings and Mark own bookings as no-show apply only to assigned appointments. They do not grant general booking editing.",
+        "View clients covers client details and analytics on supported pages. Export and marketing remain manager-only.",
+        "Limited HR access: HR tabs and read-only candidate profiles only. No employee profile edits, leave admin, reports, balances, accruals, or carryover.",
+        "Team scheduling and team payments: Manage schedules, time records, dispatch and leave decisions. View team bookings, client details and invoices, collect and correct team payments, send invoices and request payment from any client. Leave settings, reports and balance corrections are separate.",
+        "Collect payments for own bookings: Lets staff collect for their own bookings and create payment links and email eligible invoices across the business.",
+        "Payroll and business finances: payroll runs, tax forms, ROE, T4/W-2, payroll invoices, and the full Business Finance workspace. It also includes Leave Reports, leave balance corrections, accrual posting, and carryover apply. It does not grant Leave Settings or leave approval.",
       ],
     },
     availability: {
@@ -61,10 +63,10 @@ const COPY = {
     examples: {
       title: "Common setups",
       items: [
-        "HR coordinator: Employee + HR onboarding access.",
-        "Team lead or front desk lead: Employee + Supervisor access.",
-        "Payroll admin / finance admin: Employee + Payroll access.",
-        "HR/payroll hybrid: Employee + HR onboarding access + Payroll access.",
+        "HR coordinator: Employee + HR records and leave administration.",
+        "Team lead or front desk lead: Employee + Team scheduling and team payments.",
+        "Payroll admin / finance admin: Employee + Payroll and business finances.",
+        "HR/payroll hybrid: Employee + HR records and leave administration + Payroll and business finances.",
       ],
     },
   },

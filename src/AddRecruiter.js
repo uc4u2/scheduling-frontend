@@ -34,6 +34,7 @@ import { useDepartments } from "./pages/sections/hooks/useRecruiterDepartments";
 import TimezoneSelect from "./components/TimezoneSelect";
 import useBillingStatus from "./components/billing/useBillingStatus";
 import { formatBillingNextDateLabel } from "./components/billing/billingLabels";
+import { useTranslation } from "react-i18next";
 import AddMemberHelpDrawer from "./pages/sections/management/components/AddMemberHelpDrawer";
 import TeamMemberImportDialog from "./pages/sections/management/components/TeamMemberImportDialog";
 import {
@@ -50,6 +51,7 @@ const ROLE_OPTIONS = [
 ];
 
 const AddRecruiter = () => {
+  const { t } = useTranslation();
   const mobileComplianceMode = isMobileComplianceMode();
   const navigate = useNavigate();
   const employeeManagementUrl = "/manager/employee-management?focus=employees";
@@ -649,6 +651,7 @@ const AddRecruiter = () => {
                 label="Role"
                 fullWidth
                 value={form.role}
+                helperText={t("permissions.roleHelp")}
                 onChange={handleChange("role")}
               >
                 {ROLE_OPTIONS.map((role) => (
