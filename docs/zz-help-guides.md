@@ -290,7 +290,7 @@ Access toggles
 - View clients gives access to client details and analytics on supported pages. Export and marketing remain manager-only.
 - HR records and leave administration: full HR tools, employee/profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual preview/posting. It does not grant payroll runs or carryover apply.
 - Limited HR access: HR tabs and read-only candidate profiles only. No employee profile edits, leave admin, reports, balances, accruals, or carryover.
-- Team scheduling and team payments: Manage schedules, time records, dispatch and leave decisions. View team bookings, client details and invoices, collect and correct team payments, send invoices and request payment from any client. Leave settings, reports and balance corrections are separate.
+- Team scheduling covers shifts, time records, dispatch and leave decisions. Team checkout separately allows team payments, corrections, invoices and payment requests. Existing supervisors keep checkout until it is removed.
 - Collect payments for own bookings: Lets staff collect for their own bookings and create payment links and email eligible invoices across the business.
 - Payroll and business finances: payroll runs, tax forms, ROE, T4/W-2, invoices, business finances, dispatch, Leave Reports, leave balance corrections, accrual posting, and carryover apply. It does not grant Leave Settings or leave approval.
 
@@ -300,7 +300,7 @@ Availability and slots
 
 Common setups
 - HR coordinator: Employee + HR records and leave administration.
-- Team lead: Employee + Team scheduling and team payments.
+- Team lead: Employee + Team scheduling.
 - Payroll admin: Employee + Payroll and business finances.
 - HR/payroll hybrid: Employee + HR records and leave administration + Payroll and business finances.
 
@@ -314,7 +314,7 @@ Before you submit
 
 Permissions after creation
 - HR records and leave administration lets someone manage onboarding forms, candidate profiles, employee/profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual posting.
-- Team scheduling and team payments: Manage schedules, time records, dispatch and leave decisions. View team bookings, client details and invoices, collect and correct team payments, send invoices and request payment from any client. Leave settings, reports and balance corrections are separate.
+- Team scheduling covers shifts, time records, dispatch and leave decisions. Team checkout separately allows team payments, corrections, invoices and payment requests. Existing supervisors keep checkout until it is removed.
 - Collect payments for own bookings: Lets staff collect for their own bookings and create payment links and email eligible invoices across the business.
 - Payroll and business finances covers payroll, tax tools, the Business Finance workspace, dispatch and Leave Reports, leave balance corrections, accrual posting, and carryover apply.
 

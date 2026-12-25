@@ -113,7 +113,8 @@ export default function AiAssistantConsentPage() {
     }
   };
 
-  const requestsManagerAccess = (record?.requested_scopes || []).some(
+  const employeeAccess = record?.profile === "employee";
+  const requestsManagerAccess = !employeeAccess && (record?.requested_scopes || []).some(
     (item) => !["assistant.whoami", "customers.read", "customers.contact.read"].includes(item.scope)
   );
 
@@ -148,7 +149,7 @@ export default function AiAssistantConsentPage() {
               {record.reported_client_name || t("settings.aiAssistants.unknownClient", "Unknown")}
             </Typography>
             <Alert severity={requestsManagerAccess ? "warning" : "info"} sx={{ mt: 2 }}>
-              {requestsManagerAccess
+              {employeeAccess ? t("permissions.employeeAiHelp") : requestsManagerAccess
                 ? t(
                     "settings.aiAssistants.managerConsentExplanation",
                     "This connector is requesting Manager access. Review every selected permission. Consequential actions still require a separate in-app human approval."
@@ -200,9 +201,9 @@ export default function AiAssistantConsentPage() {
               <Button variant="outlined" color="warning" disabled={submitting} onClick={() => decide("deny")}>
                 {t("settings.aiAssistants.deny", "Deny")}
               </Button>
-              <Button component={Link} to="/manager/dashboard?tab=ai-assistants">
+              {!employeeAccess && <Button component={Link} to="/manager/dashboard?tab=ai-assistants">
                 {t("settings.aiAssistants.back", "Back to settings")}
-              </Button>
+              </Button>}
             </Stack>
           </Box>
         )}

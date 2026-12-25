@@ -21,9 +21,9 @@ beforeEach(() => jest.clearAllMocks());
 
 test("the editor shows server-reported team payments and does not grant them on render", () => {
   render(<EmployeePermissionEditor employee={worker} />);
-  expect(screen.getByRole("checkbox", { name: /team scheduling and team payments/i })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /team scheduling/i })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: /collect payments for own bookings/i })).not.toBeChecked();
-  expect(screen.getByText(/team scheduling includes payments/i)).toBeVisible();
+  expect(screen.getByText(/team checkout covers all staff/i)).toBeVisible();
   expect(screen.getByText("Inherited")).toBeVisible();
   expect(screen.getByText(/Create own availability · Business setting/)).toBeVisible();
   expect(api.patch).not.toHaveBeenCalled();
@@ -96,18 +96,18 @@ test("copy previews direct changes only and requires separate sensitive selectio
     onSaved={onSaved} />);
   fireEvent.click(screen.getByRole("button", { name: "Copy permissions from" }));
   const dialog = within(screen.getByRole("dialog"));
-  fireEvent.mouseDown(await dialog.findByRole("combobox"));
+  fireEvent.mouseDown(await dialog.findByRole("combobox", { name: "Choose a team member" }));
   expect(screen.getAllByRole("option")).toHaveLength(1);
   fireEvent.click(screen.getByRole("option", { name: /Alex/ }));
   const controls = dialog.getAllByRole("checkbox");
   expect(controls.filter(control => control.checked)).toHaveLength(2);
   expect(dialog.getByRole("checkbox", { name: /add.*payroll/i })).not.toBeChecked();
   expect(dialog.getByRole("checkbox", { name: /add.*HR records/i })).not.toBeChecked();
-  expect(dialog.getByRole("checkbox", { name: /add.*team payments/i })).not.toBeChecked();
+  expect(dialog.getByRole("checkbox", { name: /add.*team scheduling/i })).not.toBeChecked();
   expect(dialog.getByRole("checkbox", { name: /add.*collect payments for own bookings/i })).not.toBeChecked();
   expect(api.patch).not.toHaveBeenCalled();
   fireEvent.click(dialog.getByRole("checkbox", { name: /remove.*no-show/i }));
-  fireEvent.click(dialog.getByRole("checkbox", { name: /add.*team payments/i }));
+  fireEvent.click(dialog.getByRole("checkbox", { name: /add.*team scheduling/i }));
   fireEvent.click(dialog.getByRole("button", { name: "Save selected changes" }));
   await waitFor(() => expect(onSaved).toHaveBeenCalled());
   expect(api.patch).toHaveBeenCalledWith("/manager/recruiters/12", {
@@ -123,4 +123,58 @@ test("workspace settings remain accessible without changing a grant", () => {
   fireEvent.click(screen.getByRole("button", { name: "Workspace permissions" }));
   expect(onWorkspace).toHaveBeenCalled();
   expect(api.patch).not.toHaveBeenCalled();
+});
+
+
+test("department and search filters survive a save, and archived visibility is explicit", async () => {
+  api.get.mockResolvedValue({ data: { recruiters: [worker], total: 1 } });
+  api.patch.mockResolvedValue({ data: { allow_mark_no_show: true } });
+  render(<RolesPermissionsCenter departments={[{ id: 9, name: "Barbers" }]} />);
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: /department/i }));
+  fireEvent.click(screen.getByRole("option", { name: "Barbers" }));
+  fireEvent.change(screen.getByRole("textbox", { name: /search/i }), { target: { value: "Sam" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: /show archived/i }));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith("/manager/recruiters", {
+    params: { include_permissions: 1, q: "Sam", page: 1, per_page: 20, department_id: 9, include_archived: 1 },
+  }));
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Choose a team member" }));
+  fireEvent.click(screen.getByRole("option", { name: /Sam Lee/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /mark own bookings as no-show/i }));
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: /mark own bookings as no-show/i })).toBeChecked());
+  expect(screen.getByRole("combobox", { name: /department/i })).toHaveTextContent("Barbers");
+  expect(screen.getByRole("textbox", { name: /search/i })).toHaveValue("Sam");
+  fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith("/manager/recruiters", {
+    params: { include_permissions: 1, q: "Sam", page: 1, per_page: 20, include_archived: 1 },
+  }));
+});
+
+test("copy filters use the same departments and never include archived sources", async () => {
+  api.get.mockResolvedValue({ data: { recruiters: [], total: 0 } });
+  render(<EmployeePermissionEditor employee={worker} departments={[{ id: 9, name: "Barbers" }]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Copy permissions from" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.queryByRole("checkbox", { name: /show archived/i })).toBeNull();
+  fireEvent.mouseDown(dialog.getByRole("combobox", { name: /department/i }));
+  fireEvent.click(screen.getByRole("option", { name: "Barbers" }));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith("/manager/recruiters", {
+    params: { include_permissions: 1, q: "", page: 1, per_page: 20, department_id: 9 },
+  }));
+});
+
+test("individual denial and team checkout are separate and the AI grant is hidden by default", async () => {
+  const employee = { ...worker, workspace_permissions: { can_create_availability: true },
+    effective_permissions: { checkout_scope: "none", can_manage_team_checkout: false } };
+  api.patch.mockResolvedValue({ data: {} });
+  render(<EmployeePermissionEditor employee={employee} onSaved={jest.fn()} />);
+  expect(screen.queryByText("Employee AI assistant")).toBeNull();
+  expect(screen.getByRole("checkbox", { name: /team checkout/i })).not.toBeChecked();
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: /create own availability/i }));
+  fireEvent.click(screen.getByRole("option", { name: "Deny" }));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/manager/recruiters/12", { can_create_availability_override: false }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /team checkout/i }));
+  expect(screen.getByRole("dialog")).toHaveTextContent(/correct payments/);
+  expect(api.patch).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm change" }));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/manager/recruiters/12", { can_manage_team_checkout: true }));
 });

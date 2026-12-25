@@ -48,7 +48,7 @@ const COPY = {
         "Cancel own bookings and Mark own bookings as no-show apply only to assigned appointments. They do not grant general booking editing.",
         "View clients covers client details and analytics on supported pages. Export and marketing remain manager-only.",
         "Limited HR access: HR tabs and read-only candidate profiles only. No employee profile edits, leave admin, reports, balances, accruals, or carryover.",
-        "Team scheduling and team payments: Manage schedules, time records, dispatch and leave decisions. View team bookings, client details and invoices, collect and correct team payments, send invoices and request payment from any client. Leave settings, reports and balance corrections are separate.",
+        "Team scheduling covers shifts, time records, dispatch and leave decisions. Team checkout separately allows team payments, corrections, invoices and payment requests. Existing supervisors keep checkout until it is removed.",
         "Collect payments for own bookings: Lets staff collect for their own bookings and create payment links and email eligible invoices across the business.",
         "Payroll and business finances: payroll runs, tax forms, ROE, T4/W-2, payroll invoices, and the full Business Finance workspace. It also includes Leave Reports, leave balance corrections, accrual posting, and carryover apply. It does not grant Leave Settings or leave approval.",
       ],
@@ -64,7 +64,7 @@ const COPY = {
       title: "Common setups",
       items: [
         "HR coordinator: Employee + HR records and leave administration.",
-        "Team lead or front desk lead: Employee + Team scheduling and team payments.",
+        "Team lead or front desk lead: Employee + Team scheduling.",
         "Payroll admin / finance admin: Employee + Payroll and business finances.",
         "HR/payroll hybrid: Employee + HR records and leave administration + Payroll and business finances.",
       ],

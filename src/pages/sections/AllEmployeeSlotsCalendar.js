@@ -200,8 +200,10 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   // Team management is distinct from workspace grants for an employee's own slots.
   const permissions = useEmployeePermissions(token);
   const isManagerUser = permissions?.is_manager === true;
-  const canCloseSlots = permissions?.can_manage_team_availability === true;
-  const canEditAvailability = canCloseSlots;
+  const canManageTeam = permissions?.can_manage_team_availability === true;
+  const deniedForSelf = (id, action) => String(id) === String(permissions?.employee_id) &&
+    permissions?.denied_availability_actions?.includes(action);
+  const canCloseSlots = canManageTeam && !deniedForSelf(selectedRecruiter, "can_close_slots");
 
   // slot chip menu / edit dialog
   const [chipMenuAnchor, setChipMenuAnchor] = useState(null);
@@ -1492,7 +1494,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
                           </Box>
                           {!s.booked && (s.protected || (s.created_by_manager && !isManagerUser)) ? (
                             <Typography variant="caption">{t("availabilityFeedback.locked")}</Typography>
-                          ) : !s.booked && canEditAvailability ? (
+                          ) : !s.booked && canManageTeam && !deniedForSelf(s.recruiter_id, "can_edit_availability") ? (
                             <Tooltip title={`Edit availability for ${group.employeeName}`}>
                               <IconButton
                                 size="small"
@@ -1903,7 +1905,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
             variant="contained"
             disabled={selectedRecruiter === "all" || availabilityMutationPending}
             onClick={async () => {
-              if (selectedRecruiter === "all") {
+              if (!canCloseSlots || selectedRecruiter === "all") {
                 setError("Select one employee before changing availability.");
                 return;
               }

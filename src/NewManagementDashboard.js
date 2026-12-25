@@ -178,6 +178,7 @@ import MobileManagerHome from "./components/manager/MobileManagerHome";
 import useManagerDashboardPreferences from "./components/manager/useManagerDashboardPreferences";
 import BusinessFinanceShell from "./pages/finance/BusinessFinanceShell";
 import OwnershipTransferDialog from "./components/manager/OwnershipTransferDialog";
+import EmployeeDepartmentFilter from "./components/manager/EmployeeDepartmentFilter";
 import EmployeePermissionEditor from "./components/manager/EmployeePermissionEditor";
 import RolesPermissionsCenter from "./components/manager/RolesPermissionsCenter";
 import WebsiteDesignOfferPopup from "./components/manager/WebsiteDesignOfferPopup";
@@ -350,13 +351,6 @@ const hrMenuConfig = [
     ],
   },
 ];
-
-const getDepartmentArray = (raw) =>
-  Array.isArray(raw)
-    ? raw
-    : raw && typeof raw === "object"
-    ? Object.values(raw)
-    : [];
 
 // PDF export helper function
 const exportToPDF = async () => {
@@ -879,7 +873,8 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
   const isManager = Boolean(currentUserInfo?.is_manager);
   const canManageShifts = Boolean(currentUserInfo?.can_manage_shifts);
   const canCollectPaymentsSelf = Boolean(currentUserInfo?.can_collect_payments_self);
-  const isSelfOnly = canCollectPaymentsSelf && !isManager && !canManageShifts;
+  const isSelfOnly = currentUserInfo?.effective_permissions?.checkout_scope === "self" ||
+    (currentUserInfo?.effective_permissions?.checkout_scope == null && canCollectPaymentsSelf && !isManager && !canManageShifts);
   const canManageAvailability = currentUserInfo?.effective_permissions?.can_manage_team_availability ?? (isManager || canManageShifts);
   const pillButtonSx = (active) => ({
     textTransform: "none",
@@ -987,6 +982,10 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
     [currentUserInfo, isSelfOnly, recruiters, selectedRecruiter]
   );
   const selectedRecruiterName = recruiterDisplayName(selectedRecruiterRecord);
+  const selfTarget = selectedRecruiterRecord && String(selectedRecruiterRecord.id) === String(currentUserInfo?.id);
+  const deniedActions = selfTarget ? currentUserInfo?.effective_permissions?.denied_availability_actions : [];
+  const denyClose = deniedActions?.includes("can_close_slots");
+  const denyEdit = deniedActions?.includes("can_edit_availability");
   const calendarTimezone = resolveBookingCalendarTimezone(selectedRecruiterRecord);
   const calendarTimezoneLabel = selectedRecruiterRecord
     ? calendarTimezone
@@ -1172,7 +1171,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
   }, [canManageAvailability, loadAvailabilitySummary, selectedRecruiter]);
 
   const openAvailabilityDialog = (kind) => {
-    if (!canManageAvailability || !selectedRecruiterRecord) return;
+    if (denyClose || !canManageAvailability || !selectedRecruiterRecord) return;
     setAvailabilityDialog({
       kind,
       contextKey: availabilityContextKey,
@@ -1265,7 +1264,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
   const openSlotDialog = (kind) => {
     const slot = slotMenuTarget;
     const availabilityId = availabilityIdForSlot(slot);
-    if (!slot || !availabilityId || !selectedRecruiterRecord) return;
+    if (denyEdit || !slot || !availabilityId || !selectedRecruiterRecord) return;
     setSlotEditForm({
       date: String(slot.date || selectedDate),
       start: String(slot.start_time || "").slice(0, 5),
@@ -2171,7 +2170,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
                 <Button
                   variant="outlined"
                   onClick={() => openAvailabilityDialog("keep-range")}
-                  disabled={!selectedRecruiterRecord || availabilitySubmitting}
+                  disabled={denyClose || !selectedRecruiterRecord || availabilitySubmitting}
                 >
                   Edit Available Window
                 </Button>
@@ -2179,7 +2178,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
                   variant="outlined"
                   color="error"
                   onClick={() => openAvailabilityDialog("close-day")}
-                  disabled={!selectedRecruiterRecord || availabilitySubmitting}
+                  disabled={denyClose || !selectedRecruiterRecord || availabilitySubmitting}
                 >
                   Close Day
                 </Button>
@@ -2243,7 +2242,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
                                   {slot.service_name ? ` • ${slot.service_name}` : ""}
                                 </Typography>
                               </Box>
-                              {slot.protected || (slot.created_by_manager && !isManager) ? (
+                              {denyEdit || slot.protected || (slot.created_by_manager && !isManager) ? (
                                 <Typography variant="caption">{t("availabilityFeedback.locked")}</Typography>
                               ) : (
                                 <Tooltip title="Edit or delete this free slot">
@@ -3029,6 +3028,7 @@ const NewManagementDashboard = ({
     enabled: Boolean(currentUserInfo && hasManagerWorkspaceAccess && !supportMode),
   });
 
+  const checkoutScope = currentUserInfo?.effective_permissions?.checkout_scope;
   const filteredMenuConfig = useMemo(() => {
     if (isManager) return supportMode ? menuConfig.filter(item => item.key !== "roles-permissions") : menuConfig;
     const allowedGroups = new Set();
@@ -3065,13 +3065,13 @@ const NewManagementDashboard = ({
         }
         return item;
       });
-    const allowCheckout = canManageShifts || canCollectPaymentsSelf;
+    const allowCheckout = checkoutScope == null ? canManageShifts || canCollectPaymentsSelf : checkoutScope !== "none";
     if (allowCheckout) {
       const checkoutItem = menuConfig.find((item) => item.key === "booking-checkout");
       if (checkoutItem) base.push(checkoutItem);
     }
     return base;
-  }, [isManager, hasHrAccess, canManageOnboarding, canManageShifts, canCollectPaymentsSelf, canManagePayroll, supportMode]);
+  }, [isManager, hasHrAccess, canManageOnboarding, canManageShifts, canCollectPaymentsSelf, canManagePayroll, supportMode, checkoutScope]);
 
   const menuItems = useMemo(
     () =>
@@ -3339,7 +3339,7 @@ const NewManagementDashboard = ({
 
   // Employee management data loading
   useEffect(() => {
-    if (token && selectedView === "employee-management") {
+    if (token && ["employee-management", "roles-permissions"].includes(selectedView)) {
       fetchDepartments();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3787,6 +3787,7 @@ const NewManagementDashboard = ({
         return isManager && currentUserInfo && !supportMode ? (
           <ManagementFrame>
             <RolesPermissionsCenter
+              departments={departments}
               onEmployees={() => handleNavSelect("employee-management")}
               onWorkspace={() => navigate("/manager/settings?tab=artist-visibility")}
               onHistory={setPermissionAuditEmployee}
@@ -3963,55 +3964,13 @@ const NewManagementDashboard = ({
                 </Typography>
               </AccordionSummary>
               <AccordionDetails>
-                {/* Department filter */}
-                <Stack
-                  direction={{ xs: "column", sm: "row" }}
-                  spacing={2}
-                  alignItems={{ xs: "stretch", sm: "center" }}
-                  sx={{ mb: 2 }}
-                >
-                  <FormControl size="small" fullWidth>
-                    <InputLabel>
-                      {tManager("manager.employeeManagement.department", "Department")}
-                    </InputLabel>
-                    <Select
-                      label={tManager("manager.employeeManagement.department", "Department")}
-                      value={departmentFilter}
-                      onChange={(e) => {
-                        setDepartmentFilter(e.target.value);
-                        setSelectedForComparison([]);
-                      }}
-                    >
-                      <MenuItem value="">
-                        {tManager("manager.employeeManagement.allDepartments", "All Departments")}
-                      </MenuItem>
-                      {getDepartmentArray(departments).map((d) => (
-                        <MenuItem key={d.id} value={d.id}>
-                          {d.name}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                  <Button
-                    variant="text"
-                    onClick={() => {
-                      setDepartmentFilter("");
-                      setSelectedForComparison([]);
-                    }}
-                    sx={{ alignSelf: { xs: "flex-start", sm: "center" } }}
-                  >
-                    {tManager("manager.employeeManagement.clearFilter", "Clear filter")}
-                  </Button>
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        checked={includeArchivedEmployees}
-                        onChange={(e) => setIncludeArchivedEmployees(e.target.checked)}
-                      />
-                    }
-                    label={tManager("manager.employeeManagement.showArchived", "Show archived employees")}
-                  />
-                </Stack>
+                <EmployeeDepartmentFilter
+                  departments={departments}
+                  departmentFilter={departmentFilter}
+                  setDepartmentFilter={value => { setDepartmentFilter(value); setSelectedForComparison([]); }}
+                  includeArchivedEmployees={includeArchivedEmployees}
+                  setIncludeArchivedEmployees={setIncludeArchivedEmployees}
+                />
 
                 <Grid container spacing={2}>
                   {filteredEmployees
@@ -4043,6 +4002,7 @@ const NewManagementDashboard = ({
                           <AccordionDetails>
                             {isManager ? (
                               <EmployeePermissionEditor
+                                departments={departments}
                                 employee={e}
                                 onSaved={saved => setEmployees(previous => previous.map(employee =>
                                   employee.id === e.id ? { ...employee, ...saved } : employee

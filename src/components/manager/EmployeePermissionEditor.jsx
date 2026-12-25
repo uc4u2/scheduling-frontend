@@ -24,7 +24,7 @@ const groups = [
 const copyFields = [...groups.flatMap(([, fields]) => fields), ...bookingFields];
 const routineGrants = ["allow_cancel_bookings", "allow_mark_no_show"];
 
-function CopyPermissionsDialog({ employee, onSave, onClose, saving, error }) {
+function CopyPermissionsDialog({ departments, employee, onSave, onClose, saving, error }) {
   const { t } = useTranslation();
   const [source, setSource] = useState(null);
   const [selected, setSelected] = useState([]);
@@ -49,13 +49,16 @@ function CopyPermissionsDialog({ employee, onSave, onClose, saving, error }) {
       <DialogContent dividers>
         <Stack spacing={2}>
           <Typography variant="body2">{t("permissions.copyHelp")}</Typography>
-          <PermissionEmployeePicker excludeId={employee.id} selectedId={source?.id || ""} onSelect={chooseSource} />
+          <PermissionEmployeePicker departments={departments} excludeId={employee.id} selectedId={source?.id || ""} onSelect={chooseSource} />
           {source && !differences.length && <Typography>{t("permissions.noChanges")}</Typography>}
           {differences.map(([field, key]) => (
             <Stack key={field}>
               <FormControlLabel control={<Checkbox disabled={saving} checked={selected.includes(field)}
                 onChange={event => toggle(field, event.target.checked)} />}
                 label={t("permissions." + (source[field] ? "add" : "remove")) + " · " + t(`permissions.${key}Label`)} />
+              {field === "can_manage_shifts" && !source[field] && employee.effective_permissions?.checkout_scope === "all" && (
+                <Alert severity="warning">{t("permissions.stopSupervising")}</Alert>
+              )}
               {!routineGrants.includes(field) && (
                 <Typography variant="body2" color="text.secondary">{t(`permissions.${key}Help`)}</Typography>
               )}
@@ -76,14 +79,15 @@ function CopyPermissionsDialog({ employee, onSave, onClose, saving, error }) {
   );
 }
 
-export default function EmployeePermissionEditor({ employee, onSaved, onHistory, children }) {
+export default function EmployeePermissionEditor({ departments, employee, onSaved, onHistory, children }) {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const [copying, setCopying] = useState(false);
   const [pending, setPending] = useState(null);
   const effective = employee.effective_permissions;
-  const locked = saving || employee.is_primary === true;
+  const locked = saving || employee.is_primary === true || employee.status === "inactive";
+  const individualLocked = locked || employee.is_manager;
   const role = employee.is_manager ? "manager" : "recruiter";
 
   async function save(patch) {
@@ -104,6 +108,14 @@ export default function EmployeePermissionEditor({ employee, onSaved, onHistory,
 
   function changeGrant(field, value) {
     const patch = { [field]: value };
+    if (field === "can_manage_team_checkout" && value) {
+      setPending({ patch, message: t("permissions.teamCheckoutHelp") });
+      return;
+    }
+    if (field === "can_manage_shifts" && !value && !employee.is_manager && effective?.checkout_scope === "all") {
+      setPending({ patch, message: t("permissions.stopSupervising") });
+      return;
+    }
     if (field === "can_manage_onboarding" && value && employee.can_manage_onboarding_limited) {
       setPending({
         patch: { ...patch, can_manage_onboarding_limited: false },
@@ -121,6 +133,7 @@ export default function EmployeePermissionEditor({ employee, onSaved, onHistory,
   const roleName = value => t(value === "manager" ? "permissions.manager" : "permissions.employee");
   return (
     <Stack spacing={2}>
+      {employee.status === "inactive" && <Alert severity="info">{t("permissions.archived")}</Alert>}
       {employee.is_primary && <Alert severity="info">{t("permissions.primaryProtected")}</Alert>}
       <Stack direction="row" spacing={1} alignItems="center">
         <TextField
@@ -143,8 +156,16 @@ export default function EmployeePermissionEditor({ employee, onSaved, onHistory,
         </Button>
       )}
       {copying && (
-        <CopyPermissionsDialog employee={employee} saving={saving} error={error} onSave={save}
+        <CopyPermissionsDialog departments={departments} employee={employee} saving={saving} error={error} onSave={save}
           onClose={() => { setError(false); setCopying(false); }} />
+      )}
+      {employee.employee_ai_enabled && !employee.is_manager && (
+        <Stack direction="row" alignItems="center">
+          <FormControlLabel control={<Checkbox checked={Boolean(employee.can_use_employee_ai)}
+            disabled={individualLocked} onChange={event => changeGrant("can_use_employee_ai", event.target.checked)} />}
+            label={t("permissions.employeeAi")} />
+          <PermissionHelp text={t("permissions.employeeAiHelp")} />
+        </Stack>
       )}
       {effective?.is_manager && <Alert severity="info">{t("permissions.managerInherited")}</Alert>}
       {effective?.checkout_scope === "all" && !effective.is_manager && (
@@ -170,6 +191,19 @@ export default function EmployeePermissionEditor({ employee, onSaved, onHistory,
               <PermissionHelp text={t(`permissions.${key}Help`)} />
             </Stack>
           ))}
+          {name === "team" && employee.can_manage_shifts && !employee.is_manager && employee.workspace_permissions && (
+            <Stack direction="row" alignItems="center">
+              <FormControlLabel sx={{ flex: 1 }} control={<Checkbox
+                checked={effective?.can_manage_team_checkout === true}
+                disabled={individualLocked}
+                onChange={event => changeGrant("can_manage_team_checkout", event.target.checked)}
+              />} label={<>
+                <Typography variant="body2">{t("permissions.teamCheckout")}</Typography>
+                <Typography variant="caption">{accessLabel("can_manage_team_checkout")}</Typography>
+              </>} />
+              <PermissionHelp text={t("permissions.teamCheckoutHelp")} />
+            </Stack>
+          )}
         </Stack>
       ))}
       <Typography variant="subtitle2">{t("permissions.bookings")}</Typography>
@@ -179,9 +213,26 @@ export default function EmployeePermissionEditor({ employee, onSaved, onHistory,
           <Typography variant="subtitle2">{t("permissions.availability")}</Typography>
           <Typography variant="body2" color="text.secondary">{t("permissions.availabilityHelp")}</Typography>
           {["can_create_availability", "can_edit_availability", "can_close_slots"].map(field => (
-            <Typography key={field} variant="body2">
-              {t(`permissions.${field}`)} · {accessLabel(field)}
-            </Typography>
+            <Stack key={field} spacing={0.5} direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "center" }}>
+              <Stack sx={{ flex: 1 }}>
+                <Typography variant="body2">{t(`permissions.${field}`)} · {accessLabel(field)}</Typography>
+                {employee.workspace_permissions && (
+                  <Typography variant="caption" color="text.secondary">
+                    {t("permissions.workspace")} · {t(employee.workspace_permissions[field] ? "permissions.allow" : "permissions.off")}
+                  </Typography>
+                )}
+              </Stack>
+              {employee.workspace_permissions && !employee.is_manager && (
+                <TextField select size="small" sx={{ minWidth: 145 }} disabled={individualLocked}
+                  label={t(`permissions.${field}`)} value={String(employee[field + "_override"] ?? "inherit")}
+                  onChange={event => save({ [field + "_override"]: event.target.value === "inherit"
+                    ? null : event.target.value === "true" })}>
+                  <MenuItem value="inherit">{t("permissions.inherit")}</MenuItem>
+                  <MenuItem value="true">{t("permissions.allow")}</MenuItem>
+                  <MenuItem value="false">{t("permissions.deny")}</MenuItem>
+                </TextField>
+              )}
+            </Stack>
           ))}
         </Stack>
       )}
