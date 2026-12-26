@@ -156,6 +156,21 @@ describe("CheckoutFormCore", () => {
     expect(mockStartHostedCheckout).not.toHaveBeenCalled();
   });
 
+  test.each(["pay", "deposit"])("an explicit zero provider price uses direct confirmation with %s", async (mode) => {
+    mockLoadCart.mockReturnValue([{ ...mockLoadCart()[0], price: 0, provider_price_selected: true }]);
+    mockApiPost.mockResolvedValue({ data: { success: true, appointment_id: 1 } });
+    render(<CheckoutFormCore companySlug="fixture" paymentsEnabled
+      tipEnabled={false} displayCurrency="CAD" policy={{ mode }} />);
+    fireEvent.change(await screen.findByLabelText(/your name/i), { target: { value: "Fixture Client" } });
+    fireEvent.change(screen.getByLabelText(/your email/i), { target: { value: "fixture@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Book appointment" }));
+    await waitFor(() => expect(mockApiPost.mock.calls.some(([url]) => url.endsWith("/book"))).toBe(true));
+    const [, payload] = mockApiPost.mock.calls.find(([url]) => url.endsWith("/book"));
+    expect(payload.line_price).toBe(0);
+    expect(payload).not.toHaveProperty("allow_unpaid");
+    expect(mockStartHostedCheckout).not.toHaveBeenCalled();
+  });
+
   test.each(["pay", "deposit", "capture"])("a free service does not switch %s policy into offline booking", async (mode) => {
     mockLoadCart.mockReturnValue([{ ...mockLoadCart()[0], price: 0 }]);
     render(<CheckoutFormCore companySlug="fixture" paymentsEnabled={mode !== "capture"}

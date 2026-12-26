@@ -873,8 +873,14 @@ export function CheckoutFormCore({
     if (productItems.length > 0 || packageItems.length > 0) {
       return productCheckoutEnabled ? "pay" : "off";
     }
+    if (["pay", "deposit"].includes(basePaymentMode) && serviceItems.length > 0 &&
+        serviceItems.every(item => item.provider_price_selected && item.price === 0 &&
+          ensureArray(item.addons).every(addon => addon.base_price === 0)) && finalTotal === 0) {
+      // The booking endpoint verifies every zero price before accepting the appointment.
+      return "off";
+    }
     return basePaymentMode;
-  }, [productItems.length, packageItems.length, productCheckoutEnabled, basePaymentMode]);
+  }, [productItems.length, packageItems.length, productCheckoutEnabled, basePaymentMode, serviceItems, finalTotal]);
   const showCaptureOption = effectivePaymentMode === "capture";
   const showPayOption = effectivePaymentMode === "pay" || effectivePaymentMode === "deposit";
   const showOnlinePayment = effectivePaymentMode !== "off";

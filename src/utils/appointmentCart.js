@@ -43,6 +43,7 @@ export function mergeAppointment(items, service, artist, slot, { minutes, now = 
     service_id: service.id,
     service_name: service.name,
     price,
+    ...(service.provider_prices ? { provider_price_selected: true } : {}),
     duration: service.duration,
     allow_packages: Boolean(service.allow_packages),
     artist_name: artist?.full_name || artist?.name || "Provider",
