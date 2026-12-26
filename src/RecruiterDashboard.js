@@ -205,6 +205,7 @@ const RecruiterDashboard = ({ token }) => {
         onLocalTabChange={handleLocalTabChange}
         allowHrAccess={authLoaded ? allowHrAccess : null}
         canCreateAvailability={canCreateAvailability}
+        employeeAiEnabled={authInfo?.employee_ai_enabled === true}
         isLoading={!authLoaded}
       />
 

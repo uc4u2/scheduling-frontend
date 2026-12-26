@@ -1,6 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import SettingsAiAssistants from "../SettingsAiAssistants";
+import { tenantAssistant } from "../../../utils/api";
 
 const mockStatus = jest.fn();
 const mockActivity = jest.fn();
@@ -24,6 +25,48 @@ describe("SettingsAiAssistants", () => {
   beforeEach(() => {
     mockStatus.mockReset();
     mockActivity.mockReset();
+  });
+
+  test("employee connection offers only the personal scope and an owned disconnect", async () => {
+    const payload = {
+      profile: "employee", enabled: true, eligible: true,
+      mcp_url: "https://example.test/mcp/tenant",
+      scopes_offered: [{ scope: "employee.schedule.read" }],
+      connections: [
+        { id: "own", status: "active", owned_by_self: true, reported_client_name: "Personal" },
+        { id: "peer", status: "active", owned_by_self: false, reported_client_name: "Peer" },
+      ],
+    };
+    mockStatus.mockResolvedValueOnce(payload).mockResolvedValue({ ...payload, connections: [] });
+    render(<SettingsAiAssistants employeeOnly />);
+    expect(await screen.findByText("employee.schedule.read")).toBeVisible();
+    expect(screen.getByText("Personal")).toBeVisible();
+    expect(screen.queryByText("Peer")).toBeNull();
+    expect(screen.queryByText(/manage your website/i)).toBeNull();
+    expect(mockActivity).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(tenantAssistant.disconnect).toHaveBeenCalledWith("own"));
+    expect(await screen.findByText(/Disconnected. This connection stays off/)).toBeVisible();
+    expect(screen.queryByText("Personal")).toBeNull();
+  });
+
+  test("employee route fails closed for manager status", async () => {
+    mockStatus.mockResolvedValue({ profile: "manager", enabled: true, eligible: true });
+    render(<SettingsAiAssistants employeeOnly />);
+    expect(await screen.findByText(/not available for this account/i)).toBeVisible();
+    expect(mockActivity).not.toHaveBeenCalled();
+  });
+
+  test("a paused employee can disconnect without seeing billing or setup", async () => {
+    mockStatus.mockResolvedValue({
+      enabled: true, profile: "employee", eligible: false, eligibility_reason: "subscription_required",
+      connections: [{ id: "own", owned_by_self: true, status: "active", reported_client_name: "Personal" }],
+    });
+    render(<SettingsAiAssistants employeeOnly />);
+    expect(await screen.findByText("Personal")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Disconnect" })).toBeVisible();
+    expect(screen.queryByText("Upgrade to Starter")).toBeNull();
+    expect(screen.queryByText("Copy connection link")).toBeNull();
   });
 
   test("stays closed when the server says the feature is off", async () => {
@@ -102,7 +145,7 @@ describe("SettingsAiAssistants", () => {
     await waitFor(() => expect(mockActivity).toHaveBeenCalled());
   });
 
-  test("keeps connection details in the guided setup drawer", async () => {
+  test("shows the connection link immediately and offers setup help", async () => {
     mockStatus.mockResolvedValue({
       enabled: true,
       eligible: true,
@@ -116,14 +159,25 @@ describe("SettingsAiAssistants", () => {
     });
     mockActivity.mockResolvedValue({ items: [] });
     render(<SettingsAiAssistants />);
-    expect(await screen.findByText(/Access profiles/i)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /copy connector url/i })).toBeNull();
+    expect(await screen.findByText("https://example.test/mcp/tenant")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /copy connection link/i })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /how it works/i }));
+    fireEvent.click(screen.getByRole("button", { name: /setup instructions/i }));
     expect(await screen.findByText(/How AI assistants work with Schedulaa/i)).toBeTruthy();
     expect(screen.getByText(/Start in your assistant/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /start connection setup/i }));
-    expect(await screen.findByRole("button", { name: /copy connector url/i })).toBeTruthy();
+  });
+
+  test("shows an upgrade and preserves disconnect for a paused connection", async () => {
+    mockStatus.mockResolvedValue({
+      enabled: true, eligible: false, eligibility_reason: "subscription_required", can_manage_connections: true,
+      permissions: { is_manager: true, is_owner: true }, mcp_url: null,
+      connections: [{ id: "c1", state: "verified", verified: true, owned_by_self: true, account_display_name: "Ada", business_name: "Salon", scopes: [] }],
+    });
+    render(<SettingsAiAssistants />);
+    expect(await screen.findByText("Unlock AI Assistant")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Upgrade to Starter" }).getAttribute("href")).toBe("/manager/settings?tab=billing");
+    expect(screen.getByRole("button", { name: "Disconnect" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /copy connection link/i })).toBeNull();
   });
 
   test("hides connect details for an employee", async () => {
@@ -136,7 +190,7 @@ describe("SettingsAiAssistants", () => {
       mcp_url: null,
     });
     render(<SettingsAiAssistants />);
-    expect(await screen.findByText(/Nothing has been connected/i)).toBeTruthy();
+    expect(await screen.findByText(/cannot use AI Assistant right now/i)).toBeTruthy();
     expect(screen.queryByText(/Connector URL/i)).toBeNull();
   });
 

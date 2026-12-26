@@ -94,6 +94,7 @@ import {
   InfoOutlined,
   HelpOutline as HelpOutlineIcon,
   LocalOfferOutlined,
+  AutoAwesomeOutlined,
   PhotoCamera as PhotoCameraIcon,
   SwapHoriz as SwapHorizIcon,
   RocketLaunchOutlined,
@@ -104,6 +105,7 @@ import {
 } from "@mui/icons-material";
 import RecruiterComparisonPanel from "./components/RecruiterComparisonPanel";
 import GlobalBillingBanner from "./components/billing/GlobalBillingBanner";
+import SettingsAiAssistants from "./pages/sections/SettingsAiAssistants";
 
 import { useNavigate, useLocation } from "react-router-dom";
 import api from "./utils/api";
@@ -326,6 +328,8 @@ const menuConfig = [
 
   // Website & pages
   { labelKey: "manager.menu.websitePages", key: "website-pages", icon: <Article />, tooltip: "Website & Pages: site builder, pages, SEO, and publish." },
+
+  { labelKey: "manager.menu.aiAssistant", label: "AI Assistant", key: "ai-assistant", icon: <AutoAwesomeOutlined /> },
 
   { label: "Offers", key: "offers", icon: <LocalOfferOutlined sx={{ color: "#f97316" }} />, tooltip: "Professional setup offers and promo codes." },
 
@@ -3065,21 +3069,25 @@ const NewManagementDashboard = ({
         }
         return item;
       });
+    if (currentUserInfo?.is_primary && !supportMode) {
+      const assistantItem = menuConfig.find((item) => item.key === "ai-assistant");
+      if (assistantItem) base.push(assistantItem);
+    }
     const allowCheckout = checkoutScope == null ? canManageShifts || canCollectPaymentsSelf : checkoutScope !== "none";
     if (allowCheckout) {
       const checkoutItem = menuConfig.find((item) => item.key === "booking-checkout");
       if (checkoutItem) base.push(checkoutItem);
     }
     return base;
-  }, [isManager, hasHrAccess, canManageOnboarding, canManageShifts, canCollectPaymentsSelf, canManagePayroll, supportMode, checkoutScope]);
+  }, [isManager, hasHrAccess, canManageOnboarding, canManageShifts, canCollectPaymentsSelf, canManagePayroll, supportMode, checkoutScope, currentUserInfo?.is_primary]);
 
   const menuItems = useMemo(
     () =>
       filteredMenuConfig.map((item) => {
         const mappedItem = {
           ...item,
-          label: item.labelKey ? t(item.labelKey) : item.label || "",
-          navLabel: item.labelKey ? t(item.labelKey) : item.navLabel || item.label || "",
+          label: item.labelKey ? t(item.labelKey, { defaultValue: item.label || item.labelKey }) : item.label || "",
+          navLabel: item.labelKey ? t(item.labelKey, { defaultValue: item.label || item.labelKey }) : item.navLabel || item.label || "",
           tooltip: item.tooltipKey ? t(item.tooltipKey) : item.tooltip || "",
         };
 
@@ -4677,6 +4685,9 @@ const NewManagementDashboard = ({
 
       case "website-pages":
         return <WebsiteSuite />;
+
+      case "ai-assistant":
+        return <SettingsAiAssistants />;
 
       case "offers":
         return <WebsiteDesignOffersPage initialWebsiteDesignDetail={offersDetailRequested} initialRequestedOffer={offersRequestedTier} />;

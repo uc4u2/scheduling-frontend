@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import RecruiterDashboard from "./RecruiterDashboard";
 import api from "./utils/api";
@@ -62,4 +62,16 @@ test("HR access alone cannot open the personal creation form", async () => {
   await waitFor(() => expect(screen.getByText("?tab=calendar")).toBeInTheDocument());
   expect(screen.queryByRole("tab", { name: "Availability" })).not.toBeInTheDocument();
   expect(screen.queryByText("Set One-Time Availability")).not.toBeInTheDocument();
+});
+
+
+test.each([false, true])("employee AI navigation follows server eligibility (%s)", async enabled => {
+  renderDashboard({ can_use_employee_ai: true, employee_ai_enabled: enabled });
+  fireEvent.click(await screen.findByRole("button", { name: "More" }));
+  const assistant = screen.queryByRole("menuitem", { name: "Employee AI assistant" });
+  if (enabled) {
+    expect(assistant).toBeVisible();
+  } else {
+    expect(assistant).toBeNull();
+  }
 });

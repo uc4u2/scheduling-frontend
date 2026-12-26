@@ -29,6 +29,12 @@ export default function AiAssistantConsentPage() {
 
   useEffect(() => {
     const token = window.localStorage.getItem("token");
+    setRecord(null);
+    setSelected([]);
+    setConsent(false);
+    setError("");
+    setUnavailable(false);
+    setLoading(true);
     if (!transactionId) {
       setLoading(false);
       setError(t("settings.aiAssistants.consentMissing", "This approval link is incomplete."));
@@ -56,6 +62,8 @@ export default function AiAssistantConsentPage() {
         } else if (status === 401) {
           const next = `/manager/ai-assistant-consent?transaction=${encodeURIComponent(transactionId)}`;
           navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true });
+        } else if (code === "subscription_required") {
+          setError(t("settings.aiAssistants.subscriptionRequired", "AI Assistant is included with an eligible Starter or higher subscription. Please review your subscription to connect."));
         } else if (code === "authorization_expired") {
           setError(t("settings.aiAssistants.consentExpired", "This approval link has expired or was already used."));
         } else if (code === "not_manager" || code === "integration_permission" || code === "support_session") {
@@ -104,10 +112,9 @@ export default function AiAssistantConsentPage() {
       }
       setError(t("settings.aiAssistants.consentNoReturn", "Schedulaa could not return you to the assistant."));
     } catch (requestError) {
-      setError(
-        requestError?.response?.data?.error ||
-          t("settings.aiAssistants.consentSaveError", "The approval could not be saved.")
-      );
+      setError(requestError?.response?.data?.error === "subscription_required"
+        ? t("settings.aiAssistants.subscriptionRequired", "AI Assistant is included with an eligible Starter or higher subscription. Please review your subscription to connect.")
+        : t("settings.aiAssistants.consentSaveError", "The approval could not be saved."));
     } finally {
       setSubmitting(false);
     }
@@ -201,9 +208,13 @@ export default function AiAssistantConsentPage() {
               <Button variant="outlined" color="warning" disabled={submitting} onClick={() => decide("deny")}>
                 {t("settings.aiAssistants.deny", "Deny")}
               </Button>
-              {!employeeAccess && <Button component={Link} to="/manager/dashboard?tab=ai-assistants">
-                {t("settings.aiAssistants.back", "Back to settings")}
-              </Button>}
+              {employeeAccess ? (
+                <Button component={Link} to="/employee/ai-assistant">{t("permissions.employeeAi")}</Button>
+              ) : (
+                <Button component={Link} to="/manager/dashboard?tab=ai-assistants">
+                  {t("settings.aiAssistants.back", "Back to settings")}
+                </Button>
+              )}
             </Stack>
           </Box>
         )}

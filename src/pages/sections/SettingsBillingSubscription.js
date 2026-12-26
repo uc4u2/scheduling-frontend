@@ -735,7 +735,7 @@ const SettingsBillingSubscription = () => {
             />
           </Stack>
         }
-        subtitle="Guided product creation, shipping setup, and manager-approved safe actions."
+        subtitle="A separate product for guided commerce work, with its own usage and billing rules. AI Assistant integration connects an external assistant and is included with Starter and higher plans."
         actions={
           <Stack direction="row" spacing={1} flexWrap="wrap">
             {aiCommerce.monetization_mode === "paid_addon_required" && !aiCommerce.addon_active && aiCommerce.activation_available ? (

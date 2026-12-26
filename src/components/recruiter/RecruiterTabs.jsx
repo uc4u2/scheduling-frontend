@@ -39,6 +39,7 @@ const TAB_CONFIG = [
   { value: "invitations", labelKey: "recruiter.tabs.invitations", path: "/recruiter/invitations", hrOnly: true, secondary: true },
   { value: "upcoming-meetings", label: "Meetings", path: "/recruiter/upcoming-meetings", hrOnly: true, secondary: true },
   { value: "my-calendar", label: "Google Calendar", path: "/recruiter/my-calendar", secondary: true },
+  { value: "ai-assistant", labelKey: "permissions.employeeAi", path: "/recruiter/ai-assistant", secondary: true },
   { value: "candidate-search", labelKey: "recruiter.tabs.candidateSearch", path: "/employee/candidate-search", hrOnly: true, secondary: true },
   { value: "public-link", label: "Booking Link", path: "/recruiter/public-link", hrOnly: true, secondary: true },
   { value: "job-postings", labelKey: "recruiter.tabs.jobPostings", path: "/manager/job-openings", hrOnly: true, secondary: true },
@@ -71,6 +72,9 @@ const getPathValue = (locationPathname, searchParams, fallback) => {
   if (locationPathname.startsWith("/recruiter/communications") || locationPathname.startsWith("/employee/communications")) {
     return "communications";
   }
+  if (locationPathname.startsWith("/recruiter/ai-assistant") || locationPathname.startsWith("/employee/ai-assistant")) {
+    return "ai-assistant";
+  }
   if (locationPathname.startsWith("/recruiter/my-calendar") || locationPathname.startsWith("/employee/my-calendar")) {
     return "my-calendar";
   }
@@ -102,6 +106,8 @@ const resolveTabPath = (tabValue, locationPathname) => {
       return `${basePath}/my-training`;
     case "communications":
       return `${basePath}/communications`;
+    case "ai-assistant":
+      return basePath + "/ai-assistant";
     case "my-calendar":
       return `${basePath}/my-calendar`;
     case "field-photos":
@@ -123,6 +129,7 @@ const RecruiterTabs = ({
   allowCandidateSearch = false,
   allowHrAccess = null,
   canCreateAvailability,
+  employeeAiEnabled,
   isLoading = false,
 }) => {
   const location = useLocation();
@@ -141,9 +148,11 @@ const RecruiterTabs = ({
     canCreateAvailability === undefined ? localStorage.getItem("token") : null
   );
   const showAvailability = canCreateAvailability ?? permissions?.can_create_availability === true;
+  const showAssistant = employeeAiEnabled ?? permissions?.employee_ai_enabled === true;
   const tabs = useMemo(() => TAB_CONFIG.filter(tab =>
-    (!tab.hrOnly || hrAccess) && (tab.value !== "availability" || showAvailability)
-  ), [hrAccess, showAvailability]);
+    (!tab.hrOnly || hrAccess) && (tab.value !== "availability" || showAvailability) &&
+    (tab.value !== "ai-assistant" || showAssistant)
+  ), [hrAccess, showAvailability, showAssistant]);
   const primaryTabs = useMemo(() => tabs.filter((tab) => tab.primary), [tabs]);
   const secondaryTabs = useMemo(() => tabs.filter((tab) => tab.secondary), [tabs]);
 
@@ -193,7 +202,7 @@ const RecruiterTabs = ({
   useEffect(() => {
     const isKnownTab = TAB_CONFIG.some((tab) => tab.value === value);
     const isAllowedTab = tabs.some((tab) => tab.value === value);
-    if (!isLoading && isKnownTab && !isAllowedTab) {
+    if (!isLoading && isKnownTab && !isAllowedTab && value !== "ai-assistant") {
       const localBasePath = location.pathname.startsWith("/recruiter") ? "/recruiter/dashboard" : "/employee/dashboard";
       navigate(`${localBasePath}?tab=calendar`, { replace: true });
     }
@@ -473,6 +482,7 @@ RecruiterTabs.propTypes = {
   allowCandidateSearch: PropTypes.bool,
   allowHrAccess: PropTypes.bool,
   canCreateAvailability: PropTypes.bool,
+  employeeAiEnabled: PropTypes.bool,
   isLoading: PropTypes.bool,
 };
 

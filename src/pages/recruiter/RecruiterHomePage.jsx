@@ -272,6 +272,7 @@ const RecruiterHomePage = () => {
         localTab="calendar"
         allowHrAccess={allowHrAccess}
         canCreateAvailability={canCreateAvailability}
+        employeeAiEnabled={permissions?.employee_ai_enabled === true}
         isLoading={isLoading}
       />
       <Stack spacing={2} sx={{ mt: 2 }}>

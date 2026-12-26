@@ -131,6 +131,7 @@ import RecruiterHomePage from "./pages/recruiter/RecruiterHomePage";
 import RecruiterMyTrainingPage from "./pages/recruiter/RecruiterMyTrainingPage";
 import RecruiterCommunicationsPage from "./pages/recruiter/RecruiterCommunicationsPage";
 import RecruiterMyCalendarPage from "./pages/recruiter/RecruiterMyCalendarPage";
+import EmployeeAiAssistantPage from "./pages/recruiter/EmployeeAiAssistantPage";
 import RecruiterFieldPhotosPage from "./pages/recruiter/RecruiterFieldPhotosPage";
 import RecruiterCandidateSearchPage from "./pages/recruiter/RecruiterCandidateSearchPage";
 import EmployeeWorkOrdersPage from "./pages/finance/employee/EmployeeWorkOrdersPage";
@@ -1296,6 +1297,8 @@ const AppContent = ({ token, setToken }) => {
         <Route path="/employee/communications" element={<RecruiterCommunicationsPage token={token} />} />
         <Route path="/recruiter/my-calendar" element={<RecruiterMyCalendarPage token={token} />} />
         <Route path="/employee/my-calendar" element={<RecruiterMyCalendarPage token={token} />} />
+        <Route path="/employee/ai-assistant" element={<RequireAuthRoute><EmployeeAiAssistantPage /></RequireAuthRoute>} />
+        <Route path="/recruiter/ai-assistant" element={<RequireAuthRoute><EmployeeAiAssistantPage /></RequireAuthRoute>} />
         <Route path="/recruiter/field-photos" element={<RecruiterFieldPhotosPage token={token} />} />
         <Route path="/employee/field-photos" element={<RecruiterFieldPhotosPage token={token} />} />
         <Route path="/recruiter/work-orders" element={<EmployeeWorkOrdersPage token={token} />} />
