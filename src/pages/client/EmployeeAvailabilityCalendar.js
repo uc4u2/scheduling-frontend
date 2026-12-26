@@ -440,7 +440,7 @@ export default function EmployeeAvailabilityCalendar({
       try {
         const { data } = await api.get(
           `/public/${companySlug}/availability-by-artist/${artistId}`,
-          { noCompanyHeader: true, noAuth: true }
+          { params: { service_id: serviceId }, noCompanyHeader: true, noAuth: true }
         );
         const slotsRaw = Array.isArray(data?.slots)
           ? data.slots

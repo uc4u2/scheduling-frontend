@@ -73,6 +73,10 @@ describe("EmployeeAvailabilityCalendar", () => {
     );
 
     expect(await screen.findByText("TZ: America/Los_Angeles")).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith(
+      "/public/test-studio/availability-by-artist/7",
+      expect.objectContaining({ params: { service_id: "12" } })
+    );
     expect(screen.queryByText("TZ: America/Toronto")).not.toBeInTheDocument();
   });
 
