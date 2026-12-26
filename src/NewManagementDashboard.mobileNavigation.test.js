@@ -7,6 +7,17 @@ const source = fs.readFileSync(
 );
 
 describe("mobile manager navigation layout", () => {
+  it("keeps the AI Assistant between Website and Offers and supports a collapsed menu", () => {
+    const config = source.slice(source.indexOf("const menuConfig = ["), source.indexOf("const hrMenuConfig"));
+    const keys = [...config.matchAll(/key: "([^"]+)"/g)].map(match => match[1]);
+    expect(keys.slice(keys.indexOf("website-pages"), keys.indexOf("tickets") + 1)).toEqual([
+      "website-pages", "ai-assistant", "offers", "roles-permissions", "tickets",
+    ]);
+    expect(source).toContain('aria-label={item.navLabel || item.label}');
+    expect(source).toMatch(/case "ai-assistant":\s+return <SettingsAiAssistants \/>/);
+    expect(source).toMatch(/supportMode\s+\? menuConfig.filter\(item => !\["roles-permissions", "ai-assistant"\]/);
+  });
+
   it("uses one bounded touch-scroll region that keeps the final tools reachable", () => {
     expect(source).toMatch(/@supports \(height: 100dvh\)/);
     expect(source).toMatch(/display: "flex",\s+flexDirection: "column",\s+overflow: "hidden"/);

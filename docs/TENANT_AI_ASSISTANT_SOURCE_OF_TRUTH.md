@@ -29,11 +29,15 @@ backend rollback additionally removes subscription enforcement.
 The employee dashboard More menu and mobile workspace menu show Employee AI
 Assistant only when the employee permission response reports employee_ai_enabled.
 The employee and recruiter route aliases render the same employee-only view.
-It checks the current status, shows a connection link and the sole
-employee.schedule.read scope, and allows disconnection of an owned grant.
+It checks the current status, offers one connection link, and allows
+disconnection of an owned grant. Advanced settings shows the sole
+employee.schedule.read scope for troubleshooting. The shared consent page
+presents access in plain language. The manager view includes subscription
+status, individual connection controls, and expandable activity history.
 The same consent screen requires affirmative consent for each transaction.
 The browser does not issue tokens or use manager actions for employees.
 An expired subscription pauses access and keeps disconnection available on
 the connection page. The server remains the authority for tenant eligibility,
-ownership and revocation. Keep EMPLOYEE_AI_ASSISTANT_ENABLED off until
-real-provider consent, discovery, refresh and disconnect have been verified.
+ownership and revocation. The restricted individual pilot uses server-side
+configuration and an explicit employee grant. Keep the global employee
+rollout off pending real-provider verification.

@@ -39,7 +39,15 @@ describe("SettingsAiAssistants", () => {
     };
     mockStatus.mockResolvedValueOnce(payload).mockResolvedValue({ ...payload, connections: [] });
     render(<SettingsAiAssistants employeeOnly />);
+    const copy = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+    fireEvent.click(await screen.findByRole("button", { name: /copy connection link/i }));
+    await waitFor(() => expect(copy).toHaveBeenCalledWith(payload.mcp_url));
+    expect(screen.queryByText("employee.schedule.read")).toBeNull();
+    expect(screen.queryByText(/subscription/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /advanced settings/i }));
     expect(await screen.findByText("employee.schedule.read")).toBeVisible();
+    delete navigator.clipboard;
     expect(screen.getByText("Personal")).toBeVisible();
     expect(screen.queryByText("Peer")).toBeNull();
     expect(screen.queryByText(/manage your website/i)).toBeNull();
@@ -69,6 +77,17 @@ describe("SettingsAiAssistants", () => {
     expect(screen.queryByText("Copy connection link")).toBeNull();
   });
 
+  test("an expired employee connection never appears authorized", async () => {
+    mockStatus.mockResolvedValue({
+      profile: "employee", enabled: true, eligible: true, mcp_url: "https://example.test/mcp/tenant",
+      scopes_offered: [{ scope: "employee.schedule.read" }],
+      connections: [{ id: "own", state: "expired", status: "active", owned_by_self: true }],
+    });
+    render(<SettingsAiAssistants employeeOnly />);
+    expect(await screen.findByText("Expired")).toBeVisible();
+    expect(screen.queryByText("Authorized")).toBeNull();
+  });
+
   test("stays closed when the server says the feature is off", async () => {
     mockStatus.mockResolvedValue({ enabled: false });
     render(<SettingsAiAssistants />);
@@ -87,6 +106,7 @@ describe("SettingsAiAssistants", () => {
     mockStatus.mockResolvedValue({
       enabled: true,
       eligible: true,
+      subscription_status: "active",
       account: { id: 1, display_name: "Ada Owner" },
       business: { id: 4, name: "Salon", timezone: "America/Toronto" },
       permissions: { is_manager: true, is_owner: true, can_manage_integrations: true },
@@ -127,12 +147,14 @@ describe("SettingsAiAssistants", () => {
     });
     mockActivity.mockResolvedValue({ items: [] });
     render(<SettingsAiAssistants />);
-    expect(await screen.findByText(/Business to connect/i)).toBeTruthy();
+    expect(await screen.findByText(/Subscription.*Active/i)).toBeTruthy();
+    expect(screen.getByText("Example assistant")).toBeVisible();
+    expect(screen.queryByText("Manager access")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /advanced settings/i }));
     expect(screen.getAllByText(/Salon/).length).toBeGreaterThan(0);
     expect(screen.getByText(/not yet verified/i)).toBeTruthy();
     expect(screen.getByText("Manager access")).toBeTruthy();
     expect(screen.getByText(/New authorization required/i)).toBeTruthy();
-    fireEvent.click(screen.getByText("Advanced"));
     expect(await screen.findByText(/Granted OAuth scopes/i)).toBeTruthy();
     expect(screen.getByText(/not provider verification/i)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Manage access" }));
@@ -145,7 +167,7 @@ describe("SettingsAiAssistants", () => {
     await waitFor(() => expect(mockActivity).toHaveBeenCalled());
   });
 
-  test("shows the connection link immediately and offers setup help", async () => {
+  test("offers one copy action and a selectable fallback with setup help", async () => {
     mockStatus.mockResolvedValue({
       enabled: true,
       eligible: true,
@@ -159,8 +181,11 @@ describe("SettingsAiAssistants", () => {
     });
     mockActivity.mockResolvedValue({ items: [] });
     render(<SettingsAiAssistants />);
-    expect(await screen.findByText("https://example.test/mcp/tenant")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /copy connection link/i })).toBeTruthy();
+    const link = await screen.findByRole("button", { name: /copy connection link/i });
+    expect(screen.queryByText("https://example.test/mcp/tenant")).toBeNull();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    fireEvent.click(link);
+    expect(await screen.findByText("https://example.test/mcp/tenant")).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: /setup instructions/i }));
     expect(await screen.findByText(/How AI assistants work with Schedulaa/i)).toBeTruthy();

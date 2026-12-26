@@ -251,17 +251,9 @@ const Settings = () => {
             </>
           )}
           {integrationExpanded === "ai-assistants" && (
-            <>
-              <Typography variant="caption" color="text.secondary">
-                {t(
-                  "settings.integrations.aiAssistantsDescription",
-                  "Connect an assistant you already use to this business. Schedulaa does not add a new chatbot."
-                )}
-              </Typography>
-              <Box sx={{ mt: 2 }}>
-                <SettingsAiAssistants />
-              </Box>
-            </>
+            <Box sx={{ mt: 2 }}>
+              <SettingsAiAssistants />
+            </Box>
           )}
           {integrationExpanded === "easypost" && (
             <>

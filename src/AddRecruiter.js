@@ -69,6 +69,7 @@ const AddRecruiter = () => {
     country: "",
     postalCode: "",
     primaryWorkLocationId: "",
+    allowPublicBooking: true,
     confirmAuthority: false,
   });
   const [fieldErrors, setFieldErrors] = useState({});
@@ -252,6 +253,7 @@ const AddRecruiter = () => {
       address_state: form.state.trim() || null,
       address_zip: form.postalCode.trim() || null,
       primary_work_location_id: form.primaryWorkLocationId ? Number(form.primaryWorkLocationId) : null,
+      allow_public_booking: form.allowPublicBooking,
       confirm_authority: form.confirmAuthority,
     };
     try {
@@ -273,6 +275,7 @@ const AddRecruiter = () => {
         country: normalizeDisplayCountry(companyProfile?.country_code) || "US",
         postalCode: "",
         primaryWorkLocationId: activePayrollLocations.length === 1 ? String(activePayrollLocations[0].id) : "",
+        allowPublicBooking: true,
         confirmAuthority: false,
       });
       setFieldErrors({});
@@ -825,6 +828,13 @@ const AddRecruiter = () => {
                 Schedulaa creates the account and sends a secure setup invitation. Passwords are not entered by managers on this page.
               </Typography>
               <FormControlLabel
+                control={<Checkbox checked={form.allowPublicBooking} onChange={handleChange("allowPublicBooking")} />}
+                label="Allow public booking for this team member"
+              />
+              <Typography variant="body2" color="text.secondary">
+                Turn this off to keep the team member out of public booking from the start.
+              </Typography>
+              <FormControlLabel
                 control={<Checkbox checked={form.confirmAuthority} onChange={handleChange("confirmAuthority")} />}
                 label="I confirm I am authorized to create this account and send a setup invitation for this team member."
               />
@@ -865,6 +875,7 @@ const AddRecruiter = () => {
                   country: normalizeDisplayCountry(companyProfile?.country_code) || "US",
                   postalCode: "",
                   primaryWorkLocationId: activePayrollLocations.length === 1 ? String(activePayrollLocations[0].id) : "",
+                  allowPublicBooking: true,
                   confirmAuthority: false,
                 })
               }

@@ -169,7 +169,7 @@ export default function AiAssistantConsentPage() {
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
               {t(
                 "settings.aiAssistants.newAuthorizationExplanation",
-                "This is a new OAuth authorization. It does not add permissions to an existing assistant token or reconnect a disconnected one."
+                "Your approval applies only to this new connection."
               )}
             </Typography>
             <Stack spacing={0.5} sx={{ mt: 2 }}>
@@ -211,7 +211,7 @@ export default function AiAssistantConsentPage() {
               {employeeAccess ? (
                 <Button component={Link} to="/employee/ai-assistant">{t("permissions.employeeAi")}</Button>
               ) : (
-                <Button component={Link} to="/manager/dashboard?tab=ai-assistants">
+                <Button component={Link} to="/manager/settings?tab=ai-assistants">
                   {t("settings.aiAssistants.back", "Back to settings")}
                 </Button>
               )}

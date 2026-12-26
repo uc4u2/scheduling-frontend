@@ -3036,7 +3036,11 @@ const NewManagementDashboard = ({
 
   const checkoutScope = currentUserInfo?.effective_permissions?.checkout_scope;
   const filteredMenuConfig = useMemo(() => {
-    if (isManager) return supportMode ? menuConfig.filter(item => item.key !== "roles-permissions") : menuConfig;
+    if (isManager) {
+      return supportMode
+        ? menuConfig.filter(item => !["roles-permissions", "ai-assistant"].includes(item.key))
+        : menuConfig;
+    }
     const allowedGroups = new Set();
     if (hasHrAccess) allowedGroups.add("employee-group");
     if (canManageShifts || canManageOnboarding || canManagePayroll) allowedGroups.add("shifts-group");
@@ -4951,6 +4955,7 @@ const NewManagementDashboard = ({
                   arrow
                 >
                   <ListItemButton
+                    aria-label={item.navLabel || item.label}
                     selected={itemActive}
                     onClick={() => handleNavSelect(item.key)}
                     sx={navItemSx(itemActive)}
