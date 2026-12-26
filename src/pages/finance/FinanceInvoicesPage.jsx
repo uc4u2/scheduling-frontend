@@ -463,6 +463,7 @@ export default function FinanceInvoicesPage({ onNavigate }) {
   };
 
   const openSendEmailDialog = useCallback((row) => {
+    if (row.can_deliver_invoice === false) return;
     const capabilityRequestId = emailCapabilityRequestRef.current + 1;
     emailCapabilityRequestRef.current = capabilityRequestId;
     setEmailTarget(row);
@@ -914,14 +915,14 @@ export default function FinanceInvoicesPage({ onNavigate }) {
               : tInvoice("actions.createPaymentLink", "Create / copy payment link"),
             help: tInvoice("actionHelp.copyPaymentLink", "Create or reuse the hosted Stripe invoice link and copy it to the clipboard."),
             onClick: () => handleCopyPaymentLink(rowId),
-            disabled: paymentButtonBusy || !canUsePaymentLink,
+            disabled: paymentButtonBusy || !canUsePaymentLink || row.can_deliver_invoice === false,
           },
           {
             key: "send-payment-link",
             label: tInvoice("actions.sendInvoice", "Send invoice"),
             help: tInvoice("actionHelp.sendInvoice", "Email the invoice to the client with an optional PDF attachment and optional payment link."),
             onClick: () => openSendEmailDialog(row),
-            disabled: false,
+            disabled: row.can_deliver_invoice === false,
           },
           { type: "divider" },
           {
@@ -1005,7 +1006,7 @@ export default function FinanceInvoicesPage({ onNavigate }) {
                     size="small"
                     startIcon={<LaunchIcon />}
                     onClick={() => handleOpenPaymentLink(row)}
-                    disabled={!canUsePaymentLink}
+                    disabled={!canUsePaymentLink || (row.can_deliver_invoice === false && !row.hosted_invoice_url)}
                   >
                     {tInvoice("actions.openPaymentPage", "Open payment page")}
                   </Button>

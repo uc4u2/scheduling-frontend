@@ -131,6 +131,21 @@ describe("FinanceInvoicesPage", () => {
     mockLocationSearch = "?invoiceId=43&action=send-email";
   });
 
+  test("an invoice without delivery access cannot open the send dialog from a direct link", async () => {
+    mockListFinanceInvoices.mockResolvedValue({
+      items: [{ id: 43, invoice_number: "INV-000014", status: "pending", remaining_balance: 2,
+        total: 2, currency: "CAD", can_deliver_invoice: false }],
+      pagination: null,
+    });
+    render(<FinanceInvoicesPage />);
+
+    await screen.findByText(/INV-000014/);
+    expect(screen.queryByLabelText("Attach invoice PDF")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open payment page" })).toBeDisabled();
+    expect(mockGetFinanceInvoiceDeliveryCapabilities).not.toHaveBeenCalled();
+    expect(mockSendFinanceInvoiceEmail).not.toHaveBeenCalled();
+  });
+
   test("defaults to PDF on, payment link on, and sends delivery options with queued wording", async () => {
     render(<FinanceInvoicesPage />);
 

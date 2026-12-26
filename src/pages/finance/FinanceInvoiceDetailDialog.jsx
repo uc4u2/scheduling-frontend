@@ -1063,6 +1063,7 @@ export default function FinanceInvoiceDetailDialog({
   };
 
   const openSendPaymentLinkDialog = (sourceInvoice = invoice) => {
+    if (sourceInvoice?.can_deliver_invoice === false) return;
     const capabilityRequestId = sendEmailCapabilityRequestRef.current + 1;
     sendEmailCapabilityRequestRef.current = capabilityRequestId;
     const recipientEmail = getPreferredInvoiceRecipientEmail(sourceInvoice);
@@ -1605,7 +1606,7 @@ export default function FinanceInvoiceDetailDialog({
                       size="small"
                       startIcon={<PaymentOutlinedIcon />}
                       onClick={handleCopyPaymentLink}
-                      disabled={loading || saving || !invoice?.payment_link_ready || !canUsePaymentLink}
+                      disabled={loading || saving || !invoice?.payment_link_ready || !canUsePaymentLink || invoice?.can_deliver_invoice === false}
                     >
                       {invoice?.hosted_invoice_url
                         ? tDetail("actions.copyPaymentLink", "Copy payment link")
@@ -1616,7 +1617,7 @@ export default function FinanceInvoiceDetailDialog({
                       size="small"
                       startIcon={<LaunchIcon />}
                       onClick={handleOpenPaymentLink}
-                      disabled={loading || saving || !canUsePaymentLink || (!invoice?.hosted_invoice_url && !invoice?.payment_link_ready)}
+                      disabled={loading || saving || !canUsePaymentLink || (!invoice?.hosted_invoice_url && (!invoice?.payment_link_ready || invoice?.can_deliver_invoice === false))}
                     >
                       {tDetail("actions.openPaymentPage", "Open payment page")}
                     </Button>
@@ -1625,7 +1626,7 @@ export default function FinanceInvoiceDetailDialog({
                       size="small"
                       startIcon={<EmailOutlinedIcon />}
                       onClick={() => openSendPaymentLinkDialog()}
-                      disabled={loading || saving || !invoice?.id}
+                      disabled={loading || saving || !invoice?.id || invoice.can_deliver_invoice === false}
                     >
                       {tDetail("actions.sendInvoice", "Send invoice")}
                     </Button>
@@ -2397,7 +2398,7 @@ export default function FinanceInvoiceDetailDialog({
               setSaveAndSendPending(true);
               handleSave({ openSendDialog: true });
             }}
-            disabled={loading || saving}
+            disabled={loading || saving || invoice?.can_deliver_invoice === false}
           >
             {saving && saveAndSendPending ? tDetail("common.saving", "Saving...") : tDetail("actions.saveAndSend", "Save & Send")}
           </Button>

@@ -160,6 +160,18 @@ describe("FinanceInvoiceDetailDialog", () => {
     });
   });
 
+  test("denies delivery using the invoice capability and keeps existing links accessible", async () => {
+    mockGetFinanceInvoice.mockResolvedValue({ invoice: { ...buildInvoice(), can_deliver_invoice: false } });
+    render(<FinanceInvoiceDetailDialog open invoiceId={43} onClose={() => {}} onSaved={() => {}} />);
+
+    await screen.findByText("Finance Invoice Detail");
+    expect(await screen.findByRole("button", { name: "Save & Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send invoice" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Copy payment link" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Open payment page" })).toBeEnabled();
+    expect(mockGetFinanceInvoiceDeliveryCapabilities).not.toHaveBeenCalled();
+  });
+
   test("Save & Send saves first, opens the existing dialog, and does not auto-send", async () => {
     render(<FinanceInvoiceDetailDialog open invoiceId={43} onClose={() => {}} onSaved={() => {}} />);
 

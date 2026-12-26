@@ -92,7 +92,7 @@ export default function AddMemberHelpDrawer({ open, onClose, anchor, width }) {
           items={[
             "HR records and leave administration lets someone manage onboarding forms, candidate profiles, employee/profile edits, Leave Settings, leave balance adjustments, Leave Reports, and accrual posting.",
             "Team scheduling covers shifts, time records and leave decisions. Separate team checkout access allows reviewing client details and invoices, collecting and correcting payments, sending invoices and requesting payment from any client.",
-            "Collect payments for own bookings: Lets staff collect for their own bookings and create payment links and email eligible invoices across the business.",
+            "Collect payments for own bookings: Staff can collect payments, create payment links and email eligible invoices for their assigned bookings only.",
             "Payroll and business finances covers payroll/tax tools, the full Business Finance workspace, plus Leave Reports, leave balance corrections, accrual posting, and carryover apply.",
           ]}
         />

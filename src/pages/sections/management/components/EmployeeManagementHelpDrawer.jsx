@@ -49,7 +49,7 @@ const COPY = {
         "View clients covers client details and analytics on supported pages. Export and marketing remain manager-only.",
         "Limited HR access: HR tabs and read-only candidate profiles only. No employee profile edits, leave admin, reports, balances, accruals, or carryover.",
         "Team scheduling covers shifts, time records, dispatch and leave decisions. Team checkout separately allows team payments, corrections, invoices and payment requests. Existing supervisors keep checkout until it is removed.",
-        "Collect payments for own bookings: Lets staff collect for their own bookings and create payment links and email eligible invoices across the business.",
+        "Collect payments for own bookings: Staff can collect payments, create payment links and email eligible invoices for their assigned bookings only.",
         "Payroll and business finances: payroll runs, tax forms, ROE, T4/W-2, payroll invoices, and the full Business Finance workspace. It also includes Leave Reports, leave balance corrections, accrual posting, and carryover apply. It does not grant Leave Settings or leave approval.",
       ],
     },

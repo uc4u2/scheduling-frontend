@@ -1113,6 +1113,7 @@ export default function EstimatesPage({ createNonce, onNavigate }) {
       if (invoiceId) {
         setPostConvertInvoice({
           id: invoiceId,
+          can_deliver_invoice: res?.invoice?.can_deliver_invoice,
           invoiceNumber: invoiceNumber || `#${invoiceId}`,
           estimateNumber: item?.estimate_number || "",
         });
@@ -1227,7 +1228,7 @@ export default function EstimatesPage({ createNonce, onNavigate }) {
                 icon: <PaymentOutlinedIcon fontSize="small" />,
                 onClick: () => handleCopyPaymentLink(item),
                 variant: "outlined",
-                disabled: rowBusy || !canUsePaymentLink,
+                disabled: rowBusy || !canUsePaymentLink || item.can_deliver_invoice === false,
               },
           {
             key: "send-payment-link",
@@ -1235,7 +1236,7 @@ export default function EstimatesPage({ createNonce, onNavigate }) {
             icon: <EmailOutlinedIcon fontSize="small" />,
             onClick: () => openSendPaymentLinkEmailDialog(item),
             variant: "outlined",
-            disabled: rowBusy || Boolean(sendPaymentLinkDisabledReason),
+            disabled: rowBusy || Boolean(sendPaymentLinkDisabledReason) || item.can_deliver_invoice === false,
             tooltip: sendPaymentLinkDisabledReason,
           },
         ]
@@ -2049,6 +2050,7 @@ export default function EstimatesPage({ createNonce, onNavigate }) {
               <Button
                 variant="outlined"
                 startIcon={<PaymentOutlinedIcon fontSize="small" />}
+                disabled={postConvertInvoice?.can_deliver_invoice === false}
                 onClick={async () => {
                   if (!postConvertInvoice?.id) return;
                   try {

@@ -22,7 +22,7 @@
     "supervisorLabel": "Team scheduling",
     "supervisorHelp": "Manage team schedules, time records, dispatch, shift swaps and leave decisions. Team checkout requires separate access. Manager-created slots and booked time stay protected.",
     "paymentLabel": "Collect payments for own bookings",
-    "paymentHelp": "Collect payments for your own bookings. This also lets you create payment links and email eligible invoices across the business. Managers and supervisors with team checkout can collect for all staff.",
+    "paymentHelp": "Collect payments, create payment links and email eligible invoices for appointments assigned to you. Team checkout is required for other staff’s appointments and invoices without an appointment.",
     "hrLabel": "HR records and leave administration",
     "hrHelp": "Manage onboarding, candidate and employee profiles, leave settings, balances, reports and accruals. This includes sensitive staff information. Payroll runs and leave carryover require separate access.",
     "limitedHrLabel": "Limited HR access",
