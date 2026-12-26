@@ -135,6 +135,7 @@ export const aggregateAvailabilityByUTC = (
       const providerEntry = {
         id: emp.id,
         full_name: emp.full_name,
+        booking_price: emp.booking_price,
         timezone: tz,
         start_time_local: startLocal,
         start_time: s.start_time || startLocal,
@@ -1069,7 +1070,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                   </Avatar>
                   <Box minWidth={0}>
                     <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
-                      {p.full_name}
+                      {p.full_name}{p.booking_price != null && " · " + money(p.booking_price)}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" display="block" sx={{ overflowWrap: "anywhere" }}>
                       {p.date !== selectedSlot.date && `${slotDateLabel(p, p.timezone)} · `}
@@ -1507,7 +1508,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
               }}
             />
             <Chip
-              label={`Price: ${money(service.base_price)}`}
+              label={service.starting_price != null ? "From " + money(service.starting_price) : "Price: " + money(service.base_price)}
               sx={{
                 borderRadius: 999,
                 fontWeight: 600,
@@ -1565,7 +1566,7 @@ export default function ServiceDetails({ slugOverride, companySlug, serviceId: s
                   </Avatar>
                   <ListItemText
                     primaryTypographyProps={{ fontWeight: 600 }}
-                    primary={emp.full_name}
+                    primary={emp.booking_price != null ? emp.full_name + " · " + money(emp.booking_price) : emp.full_name}
                     secondary={emp.bio || "No bio available."}
                   />
                 </Stack>

@@ -41,3 +41,15 @@ test("recurring selection retains signed package context through Checkout and du
   expect(mergeAppointment(items, service, artist, slot)[0]).toMatchObject({ client_package_id: 7, recurrence_token: "signed-choice", hold_duration_minutes: 10 });
   expect(() => mergeAppointment(items, service, artist, { ...recurring, client_package_id: 8 })).toThrow(/already in your basket/);
 });
+
+test("provider pricing preserves zero, switches providers and rejects missing assignments", () => {
+  const priced = { ...service, provider_prices: { 1: 70, 2: 25, 3: 0, 4: 50 } };
+  const initial = mergeAppointment([], priced, { id: 1 }, slot, { minutes: 10, now });
+  expect(initial[0].price).toBe(70);
+  const student = changeAppointment(initial, initial[0].id, priced, { id: 2 }, slot);
+  expect(student[0]).toMatchObject({ price: 25, hold_started_at: initial[0].hold_started_at });
+  expect(mergeAppointment([], priced, { id: 3 }, slot)[0].price).toBe(0);
+  expect(mergeAppointment([], priced, { id: 4 }, slot)[0].price).toBe(50);
+  expect(() => mergeAppointment([], priced, { id: 5 }, slot)).toThrow(/available provider/);
+  expect(mergeAppointment([], service, { id: 1 }, slot)[0].price).toBe(50);
+});

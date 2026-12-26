@@ -84,6 +84,23 @@ describe("SettingsCheckoutPro", () => {
     mockApiPost.mockResolvedValue({ data: {} });
   });
 
+  test("provider pricing is opt-in and is saved with the existing settings", async () => {
+    mockCheckoutSettings({
+      companyProfile: companyProfileDefaults({ provider_pricing_enabled: false }),
+      paymentsPolicy: { mode: "off" },
+    });
+    renderSettings();
+    const toggle = await screen.findByRole("checkbox", { name: "settings.checkout.providerPricing.label" });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(mockApiPost).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "settings.checkout.buttons.save" }));
+    await waitFor(() => {
+      const saved = mockApiPost.mock.calls.find(([url]) => url.includes("/admin/company-profile"));
+      expect(saved?.[1]).toMatchObject({ provider_pricing_enabled: true });
+    });
+  });
+
   test("provides recurring appointment setup guidance without changing or saving the toggle", async () => {
     mockCheckoutSettings({
       companyProfile: companyProfileDefaults({ recurring_package_enabled: false }),

@@ -1,6 +1,8 @@
 // src/pages/sections/management/EmployeeAvailabilityCalendar.js
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { appointmentPrice } from "../../utils/appointmentCart";
+import { formatCurrency } from "../../utils/formatters";
 import {
   Box,
   Typography,
@@ -135,7 +137,9 @@ export default function EmployeeAvailabilityCalendar({
   const [explicitTime, setExplicitTime] = useState("");
   const [selectedTime, setSelectedTime] = useState(""); // canonical slot identity
   const [saving, setSaving] = useState(false);
-  const [priceInfo, setPriceInfo] = useState(null); // optional: fetched price
+  const [loadedPrice, setPriceInfo] = useState(null);
+  const priceKey = [companySlug, artistId, serviceId].join("/");
+  const priceInfo = loadedPrice?.key === priceKey ? loadedPrice : null;
   const [timeSheetOpen, setTimeSheetOpen] = useState(false);
   const [timeAnnounce, setTimeAnnounce] = useState("");
   const [clientBookedSet, setClientBookedSet] = useState(new Set());
@@ -292,7 +296,12 @@ export default function EmployeeAvailabilityCalendar({
               noCompanyHeader: true,
               noAuth: true,
             });
-            if (active) setPriceInfo({ name: svc.data?.name, base_price: svc.data?.base_price });
+            if (active) setPriceInfo({
+              key: priceKey,
+              name: svc.data?.name,
+              base_price: managerDraftItems ? svc.data?.base_price : appointmentPrice(svc.data, { id: artistId }),
+              providerPricing: !managerDraftItems && !!svc.data?.provider_prices,
+            });
           } catch {
             // ignore
           }
@@ -333,7 +342,7 @@ export default function EmployeeAvailabilityCalendar({
         setHasLoadedOnce(true);
       });
     return () => { active = false; };
-  }, [companySlug, artistId, serviceId, departmentId, debouncedDate, userTz, selectionCartKey]);
+  }, [companySlug, artistId, serviceId, departmentId, debouncedDate, userTz, selectionCartKey, priceKey]);
 
   useEffect(() => {
     if (managerDraftItems) return;
@@ -749,7 +758,7 @@ export default function EmployeeAvailabilityCalendar({
               {priceInfo?.base_price != null && (
                 <Chip
                   size="small"
-                  label={`Base ${money(priceInfo.base_price)}`}
+                  label={priceInfo.providerPricing ? formatCurrency(priceInfo.base_price) : "Base " + money(priceInfo.base_price)}
                   sx={{
                     borderRadius: 1,
                     fontWeight: 600,

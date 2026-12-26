@@ -2,6 +2,8 @@ import React, { useMemo } from "react";
 import { Box, Typography, Button, Chip, Alert, Paper, Stack, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { getUserTimezone } from "../../utils/timezone";
+import { appointmentPrice } from "../../utils/appointmentCart";
+import { formatCurrency } from "../../utils/formatters";
 import { bookingLocalDateTime, slotOccurrenceLabel } from "../../utils/bookingSlots";
 
 export default function BookingReview({
@@ -83,8 +85,9 @@ export default function BookingReview({
       : start.plus({ minutes: Number(service?.duration || 0) });
     const end = bookingLocalDateTime(serviceEnd.plus({ minutes: addonMinutes }).toUTC().toISO(), tz);
     const addCost = addons.reduce((sum, addon) => sum + Number(addon.base_price || 0), 0);
-    return { start, end, totalPrice: Number(service?.base_price || 0) + addCost };
-  }, [slot, tz, service]);
+    const price = slot.client_package_id ? 0 : appointmentPrice(service, artist);
+    return { start, end, totalPrice: price == null ? null : price + addCost };
+  }, [slot, tz, service, artist]);
 
   const displayDate = start?.isValid ? start.toISODate() : "N/A";
   const displayStart = start?.isValid
@@ -180,7 +183,7 @@ export default function BookingReview({
               Total Price
             </Typography>
             <Typography variant="h6" fontWeight={800}>
-              ${totalPrice.toFixed(2)}
+              {totalPrice == null ? "Choose an available provider" : formatCurrency(totalPrice)}
             </Typography>
           </Box>
 
@@ -190,6 +193,7 @@ export default function BookingReview({
             color="primary"
             fullWidth
             sx={{ mt: 0.5, py: 1.6, fontSize: "18px", ...actionButtonSx }}
+            disabled={totalPrice == null}
             onClick={() => {
               const slotWithAddons = {
                 ...slot,

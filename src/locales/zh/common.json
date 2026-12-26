@@ -4139,6 +4139,10 @@
         "label": "Stripe 发布密钥",
         "placeholder": "例如 pk_live_xxxxxxxxxxxxxxxxxxxxx"
       },
+      "providerPricing": {
+        "label": "在线预约使用服务人员的专属价格",
+        "helper": "客户会看到所选服务人员的价格。未设置专属价格时，使用服务的标准价格。价格为零表示免费。"
+      },
       "recurringPackage": {
         "enabled": "允许套餐持有者进行重复预约",
         "maximum": "每组重复预约的最大次数",

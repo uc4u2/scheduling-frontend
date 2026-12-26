@@ -4283,6 +4283,10 @@
         "helper": "How long appointment selections remain in the basket. Availability is checked again when booking.",
         "tooltip": "Used for the booking selection countdown and checkout timer. Changes apply to future selections."
       },
+      "providerPricing": {
+        "label": "Use provider-specific prices for online bookings",
+        "helper": "Customers see the assigned provider’s price. If no price is set, the service price applies. A price of zero is free."
+      },
       "recurringPackage": {
         "enabled": "Enable recurring appointments for package holders",
         "maximum": "Maximum appointments per series",

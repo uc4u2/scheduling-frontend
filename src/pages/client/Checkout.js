@@ -1210,6 +1210,7 @@ export function CheckoutFormCore({
       variant_id: item.variant_id,
       service_id: item.service_id,
       artist_id: item.artist_id,
+      price: item.price,
       date: item.date,
       start_time: item.start_time,
       start_utc: item.start_utc,

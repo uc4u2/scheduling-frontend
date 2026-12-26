@@ -9,7 +9,7 @@ import { useNavWithEmbed } from "../../embed";
 import { getTenantHostMode } from "../../utils/tenant";
 import { requestTransactionalNavigation } from "../../utils/transactionalFrameBridge";
 import { CART_CHANGED_EVENT, CartTypes, loadCart, saveCart, setCartTenantContext, startCartBridge } from "../../utils/cart";
-import { activeServiceSelections, changeAppointment, mergeAppointment, selectionRemaining } from "../../utils/appointmentCart";
+import { activeServiceSelections, appointmentPrice, changeAppointment, mergeAppointment, selectionRemaining } from "../../utils/appointmentCart";
 import PackageRecurringSelection from "./PackageRecurringSelection";
 import { formatCurrency } from "../../utils/formatters";
 import { getActiveCurrency } from "../../utils/currency";
@@ -107,6 +107,10 @@ const primarySx = { ...buttonSx, color: "var(--page-btn-color, #ffffff)", backgr
 export function AppointmentSelectionActions({ selection, service, artist, slot, onReview, onSaved, preferredPackageId, children }) {
   const { t } = useTranslation();
   const [error, setError] = useState("");
+  const price = appointmentPrice(service, artist);
+  const priceLabel = service?.provider_prices && price != null
+    ? formatCurrency(price, selection.info?.display_currency || getActiveCurrency())
+    : null;
   const proceed = review => {
     setError("");
     try {
@@ -115,11 +119,12 @@ export function AppointmentSelectionActions({ selection, service, artist, slot, 
     } catch (e) { setError(e.message); }
   };
   return <Stack spacing={1} sx={{ mt: 1.5 }}>
-    <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: "anywhere" }}>{artist?.full_name || artist?.name} · {slot.date} · {slot.start_time} ({slot.timezone})</Typography>
+    <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: "anywhere" }}>{artist?.full_name || artist?.name} · {slot.date} · {slot.start_time} ({slot.timezone}){priceLabel && " · " + priceLabel}</Typography>
+    {price == null && <Alert severity="warning">{t("booking.providerPriceUnavailable", "Choose an available provider to see the current price.")}</Alert>}
     {selection.changeId && <Typography variant="caption">{t("booking.smart.changeDeadline", "Changing this appointment keeps its original selection deadline.")}</Typography>}
-    <Button variant="contained" sx={primarySx} disabled={!selection.ready} onClick={() => proceed(true)}>{selection.changeId ? t("booking.smart.saveChange", "Save Change & Review") : t("booking.smart.continue", "Continue")}</Button>
+    <Button variant="contained" sx={primarySx} disabled={!selection.ready || price == null} onClick={() => proceed(true)}>{selection.changeId ? t("booking.smart.saveChange", "Save Change & Review") : t("booking.smart.continue", "Continue")}</Button>
     {!selection.changeId && <>
-      <Button variant="outlined" sx={buttonSx} disabled={!selection.ready || !(selection.minutes > 0)} onClick={() => proceed(false)}>{t("booking.smart.addAnotherService", "+ Add Another Service")}</Button>
+      <Button variant="outlined" sx={buttonSx} disabled={!selection.ready || price == null || !(selection.minutes > 0)} onClick={() => proceed(false)}>{t("booking.smart.addAnotherService", "+ Add Another Service")}</Button>
       <PackageRecurringSelection selection={selection} service={service} artist={artist} slot={slot}
         preferredPackageId={preferredPackageId} onSaved={onSaved} />
     </>}

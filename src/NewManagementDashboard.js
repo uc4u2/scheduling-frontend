@@ -1364,6 +1364,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
     if (!booking) return;
     setSelected(booking);
     const baseCandidate =
+      booking?.base_amount ??
       booking?.base_price ??
       booking?.service?.base_price ??
       booking?.amount ??
@@ -1371,6 +1372,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
       0;
     const baseValue = Number.isFinite(Number(baseCandidate)) ? Number(baseCandidate) : 0;
     const hasBase =
+      booking?.base_amount != null ||
       booking?.base_price != null ||
       booking?.service?.base_price != null ||
       booking?.amount != null ||

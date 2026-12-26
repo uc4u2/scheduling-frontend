@@ -1,5 +1,17 @@
 import { CartTypes } from "./cart";
 
+export function appointmentPrice(service, artist) {
+  const providerPrices = service?.provider_prices;
+  if (providerPrices) {
+    const price = providerPrices[String(artist?.id)];
+    if (price == null || !Number.isFinite(Number(price)) || Number(price) < 0) {
+      return null;
+    }
+    return Number(price);
+  }
+  return Number(service?.base_price ?? 0);
+}
+
 export function sameAppointment(item, candidate) {
   if ((item.type || CartTypes.SERVICE) !== CartTypes.SERVICE ||
       String(item.service_id) !== String(candidate.service_id) ||
@@ -23,12 +35,14 @@ export function mergeAppointment(items, service, artist, slot, { minutes, now = 
   if (items.some(item => [CartTypes.PRODUCT, CartTypes.PACKAGE].includes(item.type))) {
     throw new Error("Please complete or clear your current basket before booking a service.");
   }
+  const price = appointmentPrice(service, artist);
+  if (price == null) throw new Error("Choose an available provider to see the current price.");
   const line = {
     id: `${service.id}-${artist?.id}-${slot.start_utc || [slot.date, slot.start_time, slot.availability_id].join("-")}`,
     type: CartTypes.SERVICE,
     service_id: service.id,
     service_name: service.name,
-    price: Number(service.base_price ?? 0),
+    price,
     duration: service.duration,
     allow_packages: Boolean(service.allow_packages),
     artist_name: artist?.full_name || artist?.name || "Provider",

@@ -219,15 +219,20 @@ function CheckoutShell({
       try {
         setError("");
         const payload = {
+          client_email: client?.email || guest.email,
           items: cart.map(i => ({
             service_id: i.service_id,
             artist_id: i.artist_id,
             date: i.date,
             start_time: i.start_time,
+            start_utc: i.start_utc,
+            end_utc: i.end_utc,
+            availability_id: i.availability_id,
+            client_package_id: i.client_package_id,
             addon_ids: i.addon_ids || [],
             coupon_code: i.couponApplied && i.coupon ? i.coupon.code : null,
             tip_amount: Number(i.tip_amount || 0),
-            line_price: Number(i.price || 0),
+            line_price: i.client_package_id ? 0 : i.price,
           })),
           policy_override: null,
         };
@@ -238,7 +243,7 @@ function CheckoutShell({
       }
     })();
     return () => { mounted = false; };
-  }, [slug, cart, policy?.mode]);
+  }, [slug, cart, policy?.mode, client?.email, guest.email]);
 
   useEffect(() => {
     const quoteCurrency = normalizeCurrency(
@@ -371,6 +376,11 @@ function CheckoutShell({
       const payload = {
         service_id: it.service_id,
         artist_id: it.artist_id,
+        line_price: it.client_package_id ? 0 : it.price,
+        client_package_id: it.client_package_id,
+        start_utc: it.start_utc,
+        end_utc: it.end_utc,
+        availability_id: it.availability_id,
         date: it.date,
         start_time: it.start_time,
         addon_ids: it.addon_ids || [],

@@ -625,6 +625,7 @@ const handleEditSave = async () => {
   };
 
   const resolveBaseAmount = (row) => {
+    if (row?.base_amount != null) return Number(row.base_amount);
     const candidates = [
       row?.total_price,
       row?.total,
@@ -746,6 +747,15 @@ const handleEditSave = async () => {
       const payload = {
         amount_cents: Math.round(total * 100),
         currency,
+        payment_breakdown: {
+          version: 1,
+          source: "manager_booking_payment_link",
+          base_cents: Math.round(collectBaseAmount * 100),
+          extra_cents: Math.round(extra * 100),
+          tip_cents: Math.round(tipAmount * 100),
+          total_cents: Math.round(total * 100),
+          currency,
+        },
         appointment_id: collectBooking.id,
         description: collectNotes || "Service payment",
         payment_purpose: "booking_payment",

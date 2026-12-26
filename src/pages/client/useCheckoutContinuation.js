@@ -766,6 +766,7 @@ const bookServiceLines = async (
         ...websiteAnalyticsBookingFields(),
         items: serviceItems.map((it) => ({
           artist_id: it.artist_id,
+          line_price: it.client_package_id ? 0 : it.price,
           service_id: it.service_id,
           date: it.date,
           start_time: it.start_time,
@@ -830,6 +831,7 @@ const bookServiceLines = async (
       const payload = {
         service_id: it.service_id,
         artist_id: it.artist_id,
+        line_price: it.client_package_id ? 0 : it.price,
         date: it.date,
         start_time: it.start_time,
         end_time: it.end_time || null,

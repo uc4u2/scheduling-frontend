@@ -682,7 +682,7 @@ const ServiceListContent = ({ effectiveSlug, isModalView, disableModal, origin, 
           <Grid container spacing={3} justifyContent="center">
             {services.map((service) => {
               const duration = numOr(service.duration, null);
-              const price = service.base_price;
+              const price = service.starting_price ?? service.base_price;
               const imageUrl = Array.isArray(service.images) && service.images.length > 0
                 ? service.images[0]?.url_public || service.images[0]?.url || service.images[0]?.source
                 : null;
@@ -791,7 +791,7 @@ const ServiceListContent = ({ effectiveSlug, isModalView, disableModal, origin, 
                           letterSpacing: "0.01em",
                         }}
                       >
-                        ⏱ {duration ? `${duration} min` : "—"} &nbsp; | &nbsp; {formatPrice(price)}
+                        ⏱ {duration ? `${duration} min` : "—"} &nbsp; | &nbsp; {service.starting_price != null && "From "}{formatPrice(price)}
                       </Typography>
                     </CardContent>
                     <CardActions sx={{ p: 2.25, pt: 0 }}>

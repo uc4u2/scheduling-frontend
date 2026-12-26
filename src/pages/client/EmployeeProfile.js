@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import api from "../../utils/api";
+import { formatCurrency } from "../../utils/formatters";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import PublicPageShell from "./PublicPageShell";
 import { useTenantTransactionalShell } from "./TenantTransactionalShell";
@@ -318,7 +319,9 @@ const EmployeeProfile = ({ slugOverride }) => {
                             ) : null}
                           </Box>
                           <Box sx={{ minWidth: 0 }}>
-                            <Typography sx={{ fontWeight: 800, color: 'var(--page-heading-color)' }}>{svc.name}</Typography>
+                            <Typography sx={{ fontWeight: 800, color: 'var(--page-heading-color)' }}>
+                              {svc.name}{svc.provider_prices && " · " + formatCurrency(svc.base_price, appointmentSelection.info?.display_currency)}
+                            </Typography>
                             <Typography sx={{ mt: 0.5, color: 'var(--tenant-shell-muted, var(--page-body-color))' }}>
                               {svc.description || 'Select this service to continue to available appointment times.'}
                             </Typography>
