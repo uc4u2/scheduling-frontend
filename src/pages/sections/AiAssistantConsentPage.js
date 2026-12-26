@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
   Box,
   Button,
@@ -10,9 +13,98 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { tenantAssistant } from "../../utils/api";
+
+const groups = [
+  ["booking", ["services", "availability", "bookings", "packages"]],
+  ["clients", ["customers"]],
+  ["team", ["employees", "schedules", "attendance", "leave", "training"]],
+  ["finance", ["finance", "invoices", "payments", "payroll", "billing", "tax"]],
+  ["website", ["website", "media", "domains", "products", "orders", "shipping", "marketing", "analytics"]],
+  ["business", ["assistant", "company", "ownership"]],
+];
+
+const defaultReads = ["assistant.whoami", "customers.read", "employee.schedule.read"];
+
+function requirements(item) {
+  if (item.requires) return item.requires;
+  // Keep older consent responses usable during a staggered release.
+  if (item.scope === "customers.contact.read") return ["customers.read"];
+  if (item.scope === "employee.availability.write") return ["employee.schedule.read"];
+  if (item.scope === "employees.permissions.write") return ["employees.read"];
+  return [];
+}
+
+function removeDependentChoices(current, scope, requested) {
+  const removed = new Set([scope]);
+  let size;
+  do {
+    size = removed.size;
+    requested.forEach(item => {
+      if (requirements(item).some(required => removed.has(required))) removed.add(item.scope);
+    });
+  } while (size !== removed.size);
+  return current.filter(choice => !removed.has(choice));
+}
+
+function ConsentChoices({ record, selected, toggle, disabled }) {
+  const { t } = useTranslation();
+  const requested = record.requested_scopes || [];
+  const renderOption = item => {
+    const missing = requirements(item).filter(scope => !selected.includes(scope));
+    const description = t(`settings.aiAssistants.scopeLabels.${item.scope.replaceAll(".", "_")}`, item.description);
+    return (
+      <Box key={item.scope}>
+        <FormControlLabel
+          control={<Checkbox
+            checked={selected.includes(item.scope)}
+            disabled={disabled || missing.length > 0}
+            onChange={() => toggle(item.scope)}
+            inputProps={{ "aria-label": description }}
+          />}
+          label={description}
+        />
+        {missing.map(scope => (
+          <Typography key={scope} variant="caption" display="block" color="text.secondary">
+            {t("settings.aiAssistants.requires", "Select this first")} · {requested.find(item => item.scope === scope)?.description}
+          </Typography>
+        ))}
+      </Box>
+    );
+  };
+  if (record.profile === "employee" || requested.length <= 3) return requested.map(renderOption);
+
+  const categories = groups.map(([key, prefixes]) => [
+    key, requested.filter(item => prefixes.includes(item.scope.split(".")[0])),
+  ]);
+  categories.push(["other", requested.filter(item => !categories.some(([, items]) => items.includes(item)))]);
+  return (
+    <>
+      {categories.filter(([, items]) => items.length).map(([key, items]) => (
+        <Accordion key={key} disableGutters elevation={0} sx={{ border: 1, borderColor: "divider" }}>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+            <Stack sx={{ width: "100%" }}>
+              <Typography fontWeight={600}>{t(`settings.aiAssistants.groups.${key}`)}</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {items.filter(item => selected.includes(item.scope)).length} / {items.length} {t("settings.aiAssistants.selected", "selected")}
+              </Typography>
+            </Stack>
+          </AccordionSummary>
+          <AccordionDetails>{items.map(renderOption)}</AccordionDetails>
+        </Accordion>
+      ))}
+      <Typography variant="subtitle2" sx={{ pt: 1 }}>{t("settings.aiAssistants.selectedAccess", "Your selected access")}</Typography>
+      <Stack component="ul" sx={{ pl: 2, mt: 0 }}>
+        {requested.filter(item => selected.includes(item.scope)).map(item => (
+          <Typography component="li" variant="body2" key={item.scope}>{item.description}</Typography>
+        ))}
+      </Stack>
+    </>
+  );
+}
 
 export default function AiAssistantConsentPage() {
   const { t } = useTranslation();
@@ -51,7 +143,7 @@ export default function AiAssistantConsentPage() {
       .then((payload) => {
         if (!active) return;
         setRecord(payload);
-        setSelected((payload.requested_scopes || []).map((item) => item.scope).filter((scope) => scope !== "customers.contact.read"));
+        setSelected((payload.requested_scopes || []).filter(item => defaultReads.includes(item.scope)).map(item => item.scope));
       })
       .catch((requestError) => {
         if (!active) return;
@@ -86,13 +178,11 @@ export default function AiAssistantConsentPage() {
   }, [navigate, t, transactionId]);
 
   const toggle = (scope) => {
+    setConsent(false);
     setSelected((current) => {
       if (current.includes(scope)) {
-        const next = current.filter((item) => item !== scope);
-        if (scope === "customers.read") return next.filter((item) => item !== "customers.contact.read");
-        return next;
+        return removeDependentChoices(current, scope, record.requested_scopes);
       }
-      if (scope === "customers.contact.read" && !current.includes("customers.read")) return current;
       return [...current, scope];
     });
   };
@@ -101,10 +191,12 @@ export default function AiAssistantConsentPage() {
     setSubmitting(true);
     setError("");
     try {
+      const approved = decision === "approve" && consent;
+      const scopes = approved ? selected : [];
+      const confirmWrites = scopes.includes("employee.availability.write") || scopes.includes("employees.permissions.write");
       const result = await tenantAssistant.decide(transactionId, {
-        decision,
-        consent: decision === "approve" ? consent : false,
-        scopes: decision === "approve" ? selected : [],
+        decision, consent: approved, scopes,
+        ...(confirmWrites && { confirm_write_access: true }),
       });
       if (result?.redirect_to) {
         window.location.assign(result.redirect_to);
@@ -121,6 +213,7 @@ export default function AiAssistantConsentPage() {
   };
 
   const employeeAccess = record?.profile === "employee";
+  const employeeWrite = record?.requested_scopes?.some(item => item.scope === "employee.availability.write");
   const requestsManagerAccess = !employeeAccess && (record?.requested_scopes || []).some(
     (item) => !["assistant.whoami", "customers.read", "customers.contact.read"].includes(item.scope)
   );
@@ -156,7 +249,7 @@ export default function AiAssistantConsentPage() {
               {record.reported_client_name || t("settings.aiAssistants.unknownClient", "Unknown")}
             </Typography>
             <Alert severity={requestsManagerAccess ? "warning" : "info"} sx={{ mt: 2 }}>
-              {employeeAccess ? t("permissions.employeeAiHelp") : requestsManagerAccess
+              {employeeAccess ? t(employeeWrite ? "permissions.employeeAiWriteHelp" : "permissions.employeeAiHelp") : requestsManagerAccess
                 ? t(
                     "settings.aiAssistants.managerConsentExplanation",
                     "This connector is requesting Manager access. Review every selected permission. Consequential actions still require a separate in-app human approval."
@@ -173,19 +266,12 @@ export default function AiAssistantConsentPage() {
               )}
             </Typography>
             <Stack spacing={0.5} sx={{ mt: 2 }}>
-              {(record.requested_scopes || []).map((scope) => (
-                <FormControlLabel
-                  key={scope.scope}
-                  control={
-                    <Checkbox
-                      checked={selected.includes(scope.scope)}
-                      onChange={() => toggle(scope.scope)}
-                      inputProps={{ "aria-label": scope.description }}
-                    />
-                  }
-                  label={scope.description}
-                />
-              ))}
+              {requestsManagerAccess && (
+                <Typography variant="body2" fontWeight={600}>
+                  {t("settings.aiAssistants.reviewChoices", "Only the permissions you select will be granted. Review sensitive access before approving.")}
+                </Typography>
+              )}
+              <ConsentChoices record={record} selected={selected} toggle={toggle} disabled={submitting} />
             </Stack>
             <FormControlLabel
               sx={{ mt: 1 }}
@@ -193,7 +279,7 @@ export default function AiAssistantConsentPage() {
                 <Checkbox
                   checked={consent}
                   onChange={(event) => setConsent(event.target.checked)}
-                  inputProps={{ "aria-label": t("settings.aiAssistants.consentCheck", "I approve this read access") }}
+                  inputProps={{ "aria-label": t("settings.aiAssistants.consentCheck", "I approve the selected access for the signed-in account and this business.") }}
                 />
               }
               label={t(

@@ -178,3 +178,19 @@ test("individual denial and team checkout are separate and the AI grant is hidde
   fireEvent.click(screen.getByRole("button", { name: "Confirm change" }));
   await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/manager/recruiters/12", { can_manage_team_checkout: true }));
 });
+
+
+test("shows only effective personal actions and explains AI revocation before saving", async () => {
+  const employee = { ...worker, can_use_employee_ai: true, employee_ai_enabled: true,
+    effective_permissions: { ...worker.effective_permissions, can_use_employee_ai: true,
+      can_create_availability: true, can_close_slots: false, can_edit_availability: false } };
+  api.patch.mockResolvedValue({ data: { can_use_employee_ai: false } });
+  render(<EmployeePermissionEditor employee={employee} onSaved={jest.fn()} />);
+  const actions = screen.getByText(/Booking changes this employee can authorize/);
+  expect(actions).toHaveTextContent("Create own availability");
+  expect(actions).not.toHaveTextContent("Close own day");
+  fireEvent.click(screen.getByRole("checkbox", { name: "Employee AI assistant" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent(/prevents pending changes/i);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm change" }));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/manager/recruiters/12", { can_use_employee_ai: false }));
+});

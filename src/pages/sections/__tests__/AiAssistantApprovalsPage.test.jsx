@@ -104,3 +104,44 @@ describe("AiAssistantApprovalsPage", () => {
     expect(screen.getByRole("link", { name: /Open logo upload/i }).getAttribute("href")).toBe("/manager/dashboard?view=settings");
   });
 });
+
+
+test("employee approvals show exact remaining times and exclude manager actions", async () => {
+  const interval = (start_time, end_time) => ({ date: "2027-01-08", start_time, end_time });
+  const action = pending({
+    id: "partial", tool_name: "employee_availability_close",
+    preview: {
+      action: "close", timezone: "America/Toronto",
+      changes: [{ slot_id: 7, before: interval("09:00", "17:00"),
+        after: [interval("09:00", "14:00"), interval("16:00", "17:00")] }],
+      skipped: [{ slot_id: 8, before: interval("17:00", "18:00"), reason: "appointment" }],
+    },
+  });
+  mockOperations.mockResolvedValue({ items: [pending(), action] });
+  mockDecide.mockResolvedValue({ ...action, state: "succeeded", result: { changed_slots: 1 } });
+  render(<AiAssistantApprovalsPage employeeOnly />);
+  expect(await screen.findByText("America/Toronto")).toBeVisible();
+  expect(screen.getByText(/09:00 – 14:00/)).toBeVisible();
+  expect(screen.getByText(/16:00 – 17:00/)).toBeVisible();
+  expect(screen.getByText(/17:00 – 18:00.*appointment/i)).toBeVisible();
+  expect(screen.queryByText(/Refund booking payment/i)).toBeNull();
+  expect(screen.queryByRole("link", { name: /booking #15/i })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(mockDecide).toHaveBeenCalledWith("partial", { decision: "approve" }));
+  expect(await screen.findByText(/Changed slots.*1/)).toBeVisible();
+});
+
+test("manager approvals show the effective access before and after a personal decision", async () => {
+  mockOperations.mockResolvedValue({ items: [pending({
+    tool_name: "employees_update_permissions",
+    target: { type: "employee_permissions", id: "8" },
+    preview: { action: "Update availability", employee: "Alex", effect: "Editing still allows single-slot removal.",
+      changes: [{ label: "Close availability", before: "Inherit", after: "Deny",
+        source_before: "business", source_after: "denied", effective_before: true, effective_after: false }] },
+  })] });
+  render(<AiAssistantApprovalsPage />);
+  expect(await screen.findByText("Alex")).toBeVisible();
+  expect(screen.getByText(/Inherit.*Allow/)).toBeVisible();
+  expect(screen.getByText(/Deny.*Off/)).toBeVisible();
+  expect(screen.getByText(/Editing still allows/)).toBeVisible();
+});

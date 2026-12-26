@@ -25,6 +25,7 @@ import { useSnackbar } from "notistack";
 import SecondEmployeeShiftView from "./pages/sections/SecondEmployeeShiftView";
 import MySetmoreCalendar from "./MySetmoreCalendar";
 import useEmployeePermissions from "./components/recruiter/useEmployeePermissions";
+import { useTranslation } from "react-i18next";
 import ManagementFrame from "./components/ui/ManagementFrame";
 import RecruiterTabs from "./components/recruiter/RecruiterTabs";
 import ThemedDateField, { ThemedTimeField } from "./components/ui/ThemedDateField";
@@ -32,6 +33,7 @@ const LOCAL_TABS = ["calendar", "availability"];
 const CALENDAR_ONLY = ["calendar"];
 
 const RecruiterDashboard = ({ token }) => {
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
@@ -194,7 +196,7 @@ const RecruiterDashboard = ({ token }) => {
   return (
     <ManagementFrame
       title="Employee Dashboard"
-      subtitle="Manage your availability, bookings, and invites."
+      subtitle={t("permissions.bookingAvailabilityHelp")}
       fullWidth
       sx={{ minHeight: "100vh", mt: { xs: 4, md: 0 }, px: { xs: 1, md: 2 } }}
       contentVariant={activeTab === "calendar" ? false : "outlined"}
@@ -257,6 +259,7 @@ const RecruiterDashboard = ({ token }) => {
         <Grid container spacing={2}>
           <Grid item xs={12}>
             <Box id="tab-availability" sx={{ scrollMarginTop: theme.spacing(10) }}>
+              <Typography variant="h6" sx={{ mb: 1 }}>{t("permissions.bookingAvailability")}</Typography>
               {/* One-Time Availability */}
               <Accordion defaultExpanded={false}>
                 <AccordionSummary expandIcon={<ExpandMoreIcon />}>

@@ -3,6 +3,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 import React, { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { Geolocation } from "@capacitor/geolocation";
 import {
   Box,
@@ -226,16 +227,14 @@ const mapLocationPermissionState = (state) => {
 
 /* eslint-disable react-hooks/exhaustive-deps */
 
-const SecondEmployeeShiftView = ({ employeePolish = false }) => {
+const SecondEmployeeShiftView = ({ employeePolish = false, isManager = false }) => {
+  const { t } = useTranslation();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
   const navigate = useNavigate();
   const location = useLocation();
   const userId = localStorage.getItem("userId");
   const token = localStorage.getItem("token");
-  const userRole = localStorage.getItem("userRole") || ""; // Example role storage
-
-  const isManager = userRole.toLowerCase() === "manager";
   const [optOut, setOptOut] = useState(false);
   const viewerTimezone = getUserTimezone();
   const employeeBasePath = location.pathname.startsWith("/recruiter") ? "/recruiter" : "/employee";
@@ -1967,7 +1966,7 @@ const polishedPanelSx = employeePolish
                   fontWeight: 700,
                 }}
               >
-                Availability
+                {t("permissions.shiftAvailability")}
               </Button>
             </Grid>
           )}
@@ -1988,7 +1987,7 @@ const polishedPanelSx = employeePolish
                 fontWeight: 700,
               }}
             >
-              My Shift
+              {t("permissions.assignedShifts")}
             </Button>
           </Grid>
           <Grid item xs={6}>
@@ -2045,7 +2044,7 @@ const polishedPanelSx = employeePolish
                 setDrawerOpen(true);
               }}
             >
-              Availability
+              {t("permissions.shiftAvailability")}
             </Button>
           )}
           <Button
@@ -2056,7 +2055,7 @@ const polishedPanelSx = employeePolish
               setDrawerOpen(true);
             }}
           >
-            My Shift
+            {t("permissions.assignedShifts")}
           </Button>
         </Stack>
       )}
@@ -2772,7 +2771,8 @@ const polishedPanelSx = employeePolish
         }}
       >
         <Typography variant="h6" fontWeight={700}>
-          {drawerPanel === "availability" && availabilityPolicyLoaded && !hideAvailabilityTab ? "Availability" : "My Shift"}
+          {t(drawerPanel === "availability" && availabilityPolicyLoaded && !hideAvailabilityTab
+            ? "permissions.shiftAvailability" : "permissions.assignedShifts")}
         </Typography>
         <IconButton onClick={() => setDrawerOpen(false)}>
           <CloseIcon />
@@ -2788,9 +2788,9 @@ const polishedPanelSx = employeePolish
           onChange={(_, v) => v && (!hideAvailabilityTab || v !== "availability") && setDrawerPanel(v)}
         >
           {availabilityPolicyLoaded && !hideAvailabilityTab && (
-            <ToggleButton value="availability">Availability</ToggleButton>
+            <ToggleButton value="availability">{t("permissions.shiftAvailability")}</ToggleButton>
           )}
-          <ToggleButton value="shifts">My Shift</ToggleButton>
+          <ToggleButton value="shifts">{t("permissions.assignedShifts")}</ToggleButton>
         </ToggleButtonGroup>
       </Box>
 
@@ -2842,8 +2842,8 @@ const polishedPanelSx = employeePolish
           }}
           fullWidth
         >
-          <ToggleButton value="shifts">Shifts</ToggleButton>
-          <ToggleButton value="leave-requests">Leave requests</ToggleButton>
+          <ToggleButton value="shifts">{t("permissions.assignedShifts")}</ToggleButton>
+          <ToggleButton value="leave-requests">{t("permissions.timeOffRequests")}</ToggleButton>
           <ToggleButton value="swaps">My swap requests</ToggleButton>
         </ToggleButtonGroup>
       </Box>

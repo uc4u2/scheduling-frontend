@@ -108,6 +108,10 @@ export default function EmployeePermissionEditor({ departments, employee, onSave
 
   function changeGrant(field, value) {
     const patch = { [field]: value };
+    if (field === "can_use_employee_ai" && !value) {
+      setPending({ patch, message: t("permissions.employeeAiRevoke") });
+      return;
+    }
     if (field === "can_manage_team_checkout" && value) {
       setPending({ patch, message: t("permissions.teamCheckoutHelp") });
       return;
@@ -129,6 +133,8 @@ export default function EmployeePermissionEditor({ departments, employee, onSave
   // These labels describe the server's answer. Only the stored flags control
   // the checkboxes, so editing one grant never copies inherited access.
   const accessLabel = field => t(`permissions.${employee.permission_sources?.[field] || "savedOnly"}`);
+  const availabilityFields = ["can_create_availability", "can_edit_availability", "can_close_slots"];
+  const availableActions = availabilityFields.filter(field => effective?.[field] === true);
 
   const roleName = value => t(value === "manager" ? "permissions.manager" : "permissions.employee");
   return (
@@ -159,12 +165,27 @@ export default function EmployeePermissionEditor({ departments, employee, onSave
         <CopyPermissionsDialog departments={departments} employee={employee} saving={saving} error={error} onSave={save}
           onClose={() => { setError(false); setCopying(false); }} />
       )}
-      {employee.employee_ai_enabled && !employee.is_manager && (
-        <Stack direction="row" alignItems="center">
-          <FormControlLabel control={<Checkbox checked={Boolean(employee.can_use_employee_ai)}
-            disabled={individualLocked} onChange={event => changeGrant("can_use_employee_ai", event.target.checked)} />}
-            label={t("permissions.employeeAi")} />
-          <PermissionHelp text={t("permissions.employeeAiHelp")} />
+      {(employee.employee_ai_enabled || employee.can_use_employee_ai) && !employee.is_manager && (
+        <Stack spacing={0.5}>
+          <Stack direction="row" alignItems="center">
+            <FormControlLabel control={<Checkbox checked={Boolean(employee.can_use_employee_ai)}
+              disabled={individualLocked} onChange={event => changeGrant("can_use_employee_ai", event.target.checked)} />}
+              label={t("permissions.employeeAi")} />
+            <PermissionHelp text={t("permissions.employeeAiRevoke")} />
+          </Stack>
+          <Typography variant="body2" color="text.secondary">
+            {t(employee.employee_ai_enabled ? "permissions.employeeAiManagerHelp" : "permissions.employeeAiInactive")}
+          </Typography>
+          {employee.employee_ai_enabled && effective?.can_use_employee_ai && (
+            <>
+              <Typography variant="body2">
+                {availableActions.length
+                  ? [t("permissions.employeeAiActions"), ...availableActions.map(field => t(`permissions.${field}`))].join(" · ")
+                  : t("permissions.employeeAiNoChanges")}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">{t("permissions.employeeAiPending")}</Typography>
+            </>
+          )}
         </Stack>
       )}
       {effective?.is_manager && <Alert severity="info">{t("permissions.managerInherited")}</Alert>}
@@ -212,13 +233,14 @@ export default function EmployeePermissionEditor({ departments, employee, onSave
         <Stack spacing={0.5}>
           <Typography variant="subtitle2">{t("permissions.availability")}</Typography>
           <Typography variant="body2" color="text.secondary">{t("permissions.availabilityHelp")}</Typography>
-          {["can_create_availability", "can_edit_availability", "can_close_slots"].map(field => (
+          {availabilityFields.map(field => (
             <Stack key={field} spacing={0.5} direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "center" }}>
               <Stack sx={{ flex: 1 }}>
                 <Typography variant="body2">{t(`permissions.${field}`)} · {accessLabel(field)}</Typography>
                 {employee.workspace_permissions && (
                   <Typography variant="caption" color="text.secondary">
                     {t("permissions.workspace")} · {t(employee.workspace_permissions[field] ? "permissions.allow" : "permissions.off")}
+                    {typeof effective?.[field] === "boolean" && ` · ${t("permissions.effectiveNow")} ${t(effective[field] ? "permissions.allow" : "permissions.off")}`}
                   </Typography>
                 )}
               </Stack>

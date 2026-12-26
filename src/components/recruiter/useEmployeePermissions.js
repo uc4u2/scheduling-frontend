@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import api from "../../utils/api";
 
+// Presentation only. Delegated staff can open the dashboard for their own modules.
+export function hasManagerWorkspaceAccess(permissions) {
+  return Boolean(permissions?.is_manager || permissions?.can_manage_onboarding ||
+    permissions?.can_manage_onboarding_limited || permissions?.can_manage_shifts ||
+    permissions?.can_manage_payroll || ["self", "all"].includes(permissions?.checkout_scope));
+}
+
 // Never reuse cached grants from a previous employee or tenant.
 export default function useEmployeePermissions(token) {
   const [result, setResult] = useState(null);

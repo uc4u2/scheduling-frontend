@@ -255,3 +255,16 @@ describe("SettingsAiAssistants", () => {
     expect(link.getAttribute("href")).toBe("/manager/ai-assistant-approvals");
   });
 });
+
+
+test("a new write option does not grant it to an existing read-only connection", async () => {
+  mockStatus.mockResolvedValue({
+    enabled: true, profile: "employee", eligible: true, mcp_url: "https://example.test/mcp/tenant",
+    scopes_offered: [{ scope: "employee.schedule.read" }, { scope: "employee.availability.write" }],
+    connections: [{ id: "own", status: "active", owned_by_self: true, scopes: ["employee.schedule.read"] }],
+  });
+  render(<SettingsAiAssistants employeeOnly />);
+  expect(await screen.findByText("settings.aiAssistants.employeeReadOnly")).toBeVisible();
+  expect(screen.queryByRole("link", { name: /Review booking availability/i })).toBeNull();
+  expect(mockActivity).not.toHaveBeenCalled();
+});

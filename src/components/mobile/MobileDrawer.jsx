@@ -1,4 +1,5 @@
 import React from "react";
+import useEmployeePermissions, { hasManagerWorkspaceAccess } from "../recruiter/useEmployeePermissions";
 import {
   Drawer,
   Box,
@@ -31,11 +32,9 @@ const employeeItems = [
 ];
 
 const MobileDrawer = ({ open, onClose, navigate }) => {
-  const role =
-    typeof window !== "undefined"
-      ? (localStorage.getItem("role") || "").toLowerCase()
-      : "";
-  const items = role === "employee" || role === "recruiter" ? employeeItems : managerItems;
+  const permissions = useEmployeePermissions(open ? localStorage.getItem("token") : null);
+  const items = permissions?.is_manager ? managerItems : employeeItems;
+  const workspaces = hasManagerWorkspaceAccess(permissions) ? workspaceItems : workspaceItems.slice(1);
 
   return (
     <Drawer anchor="right" open={open} onClose={onClose}>
@@ -50,7 +49,7 @@ const MobileDrawer = ({ open, onClose, navigate }) => {
           Switch Workspace
         </Typography>
         <List disablePadding sx={{ mb: 1.5 }}>
-          {workspaceItems.map((item) => (
+          {workspaces.map((item) => (
             <ListItemButton
               key={item.to}
               onClick={() => {

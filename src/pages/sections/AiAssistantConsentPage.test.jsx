@@ -37,3 +37,67 @@ test("employee approval is personal, read-only and requires explicit consent", a
   }));
   window.localStorage.removeItem("token");
 });
+
+
+test("an employee must explicitly choose write access and confirm again after a change", async () => {
+  window.localStorage.setItem("token", "employee-fixture");
+  tenantAssistant.authorization.mockResolvedValue({
+    profile: "employee", business: { name: "Salon" }, account: { display_name: "Sam" },
+    requested_scopes: [
+      { scope: "employee.schedule.read", description: "Read own schedule" },
+      { scope: "employee.availability.write", description: "Write availability", requires: ["employee.schedule.read"] },
+    ],
+  });
+  render(<AiAssistantConsentPage />);
+  const write = await screen.findByRole("checkbox", { name: /Propose booking availability changes/i });
+  const consent = screen.getByRole("checkbox", { name: /^I approve/i });
+  expect(write).not.toBeChecked();
+  fireEvent.click(consent);
+  fireEvent.click(write);
+  expect(consent).not.toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Read own schedule" }));
+  expect(write).toBeDisabled();
+  expect(write).not.toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Read own schedule" }));
+  fireEvent.click(write);
+  fireEvent.click(consent);
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(tenantAssistant.decide).toHaveBeenLastCalledWith("demo", {
+    decision: "approve", consent: true, confirm_write_access: true, scopes: ["employee.schedule.read", "employee.availability.write"],
+  }));
+  window.localStorage.removeItem("token");
+});
+
+test("manager choices start with limited read access and explain sensitive changes", async () => {
+  window.localStorage.setItem("token", "manager-fixture");
+  tenantAssistant.authorization.mockResolvedValue({
+    profile: "manager", business: { name: "Salon" }, account: { display_name: "Pat" },
+    requested_scopes: [
+      { scope: "assistant.whoami", description: "View the business" },
+      { scope: "customers.contact.read", description: "View phone and email", requires: ["customers.read"] },
+      { scope: "customers.read", description: "View names" },
+      { scope: "payroll.run", description: "Run payroll", requires: ["payroll.read"] },
+      { scope: "payroll.read", description: "Read payroll" },
+      { scope: "employees.read", description: "View staff" },
+      { scope: "employees.permissions.write", description: "Manage permissions", requires: ["employees.read"] },
+    ],
+  });
+  render(<AiAssistantConsentPage />);
+  fireEvent.click(await screen.findByRole("button", { name: /Team and permissions/i }));
+  const grant = await screen.findByRole("checkbox", { name: /Propose changes to employees/i });
+  expect(grant).not.toBeChecked();
+  expect(grant).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: "View staff" }));
+  fireEvent.click(grant);
+  expect(grant).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: /Payments, billing, payroll and tax/i }));
+  expect(screen.getByRole("checkbox", { name: "Run payroll" })).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Read payroll" })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: /I approve/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(tenantAssistant.decide).toHaveBeenLastCalledWith("demo", {
+    decision: "approve", consent: true, confirm_write_access: true,
+    scopes: ["assistant.whoami", "customers.read", "employees.read", "employees.permissions.write"],
+  }));
+  window.localStorage.removeItem("token");
+});

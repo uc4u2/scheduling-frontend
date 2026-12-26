@@ -48,6 +48,7 @@ import LanguageSelector from "../../components/LanguageSelector";
 import LogoImage from "../../logo/logo.png";
 import { buildMarketingUrl } from "../../config/origins";
 import { requestManagerNavigation } from "../../utils/managerNavigation";
+import useEmployeePermissions, { hasManagerWorkspaceAccess } from "../../components/recruiter/useEmployeePermissions";
 
 const productLeftLinks = [
   { label: "Features", href: buildMarketingUrl("/en/features"), desc: "See everything included", icon: <AutoAwesomeIcon fontSize="small" /> },
@@ -78,7 +79,7 @@ const resourceRightLinks = [
   { label: "Xero onboarding", href: buildMarketingUrl("/en/docs?topic=xero-onboarding"), icon: <AssessmentIcon fontSize="small" /> },
 ];
 
-const loggedInLinks = [
+const workspaceLinks = [
   { label: "Employee Dashboard", to: "/employee?tab=availability", icon: <DashboardIcon fontSize="small" /> },
   { label: "Manager Dashboard", to: "/manager/dashboard", icon: <WorkspacesIcon fontSize="small" /> },
 ];
@@ -99,6 +100,9 @@ const MainNav = ({ token, setToken }) => {
   const isEmployeeArea = location.pathname.startsWith("/employee");
   const isRecruiterArea = location.pathname.startsWith("/recruiter");
   const showOpsNav = isAuthenticated && (isManagerArea || isEmployeeArea || isRecruiterArea);
+  const permissions = useEmployeePermissions(showOpsNav ? token : null);
+  const loggedInLinks = workspaceLinks.filter(link => link.to !== "/manager/dashboard" ||
+    !showOpsNav || hasManagerWorkspaceAccess(permissions));
   const [productAnchor, setProductAnchor] = useState(null);
   const [resourcesAnchor, setResourcesAnchor] = useState(null);
   const [opsAnchor, setOpsAnchor] = useState(null);
@@ -159,7 +163,7 @@ const MainNav = ({ token, setToken }) => {
     { label: "Billing & Subscription", to: "/manager/dashboard?view=settings&tab=billing", view: "settings", tab: "billing" },
     { label: "Stripe Hub", to: "/manager/dashboard?view=settings&tab=stripe-hub", view: "settings", tab: "stripe-hub" },
     { label: "Checkout Pro & Payments", to: "/manager/dashboard?view=settings&tab=checkout", view: "settings", tab: "checkout" },
-  ]), []);
+  ].filter(link => permissions?.is_manager || (link.tab === "billing" && permissions?.can_manage_payroll))), [permissions]);
 
   const isOpsActive = (link) => {
     if (!link) return false;
@@ -441,7 +445,7 @@ const MainNav = ({ token, setToken }) => {
 
   const renderLoggedInCenter = () => (
     <>
-      {!isMobile && (
+      {!isMobile && opsLinks.length > 0 && (
         <Stack
           direction="row"
           spacing={0.75}
@@ -645,7 +649,7 @@ const MainNav = ({ token, setToken }) => {
           position: "relative",
         }}
       >
-        {isManagerArea && isAuthenticated ? (
+        {isManagerArea && isAuthenticated && hasManagerWorkspaceAccess(permissions) ? (
           <IconButton
             sx={{ display: { xs: "inline-flex", lg: "none" }, width: 40, height: 40, flexShrink: 0 }}
             onClick={requestManagerNavigation}

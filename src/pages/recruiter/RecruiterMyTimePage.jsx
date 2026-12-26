@@ -5,16 +5,16 @@ import RecruiterTabs from "../../components/recruiter/RecruiterTabs";
 import SecondEmployeeShiftView from "../sections/SecondEmployeeShiftView";
 import ManagementFrame from "../../components/ui/ManagementFrame";
 import useRecruiterTabsAccess from "../../components/recruiter/useRecruiterTabsAccess";
+import { useTranslation } from "react-i18next";
+import useEmployeePermissions from "../../components/recruiter/useEmployeePermissions";
 
 const RecruiterMyTimePage = ({ token }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const role =
-    typeof window !== "undefined"
-      ? (localStorage.getItem("role") || "").toLowerCase()
-      : "";
+  const { t } = useTranslation();
+  const permissions = useEmployeePermissions(token);
   const managerViewingEmployee =
-    role === "manager" && location.pathname.startsWith("/employee");
+    permissions?.is_manager && location.pathname.startsWith("/employee");
   const { allowHrAccess, isLoading } = useRecruiterTabsAccess();
   const handleLocalTabChange = (value) => {
     const basePath = location.pathname.startsWith("/recruiter")
@@ -26,7 +26,7 @@ const RecruiterMyTimePage = ({ token }) => {
   return (
     <ManagementFrame
       title="My Time"
-      subtitle="Review your time tracking and shift history."
+      subtitle={t("permissions.myTimeHelp")}
       fullWidth
       sx={{ minHeight: "100vh", px: { xs: 1, md: 2 } }}
       disableContentCard
@@ -38,6 +38,8 @@ const RecruiterMyTimePage = ({ token }) => {
         localTab="my-time"
         onLocalTabChange={handleLocalTabChange}
         allowHrAccess={allowHrAccess}
+        canCreateAvailability={permissions?.can_create_availability === true}
+        employeeAiEnabled={permissions?.employee_ai_enabled === true}
         isLoading={isLoading}
       />
       <Stack spacing={2} sx={{ mt: 2 }}>
@@ -57,7 +59,7 @@ const RecruiterMyTimePage = ({ token }) => {
             Viewing Employee Workspace (Manager Mode)
           </Alert>
         )}
-        <SecondEmployeeShiftView employeePolish />
+        <SecondEmployeeShiftView employeePolish isManager={permissions?.is_manager === true} />
       </Stack>
     </ManagementFrame>
   );

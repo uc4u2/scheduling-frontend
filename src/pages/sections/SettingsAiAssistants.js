@@ -304,7 +304,12 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
         </Button>
       </Stack>
       {showLink && <Box component="code" sx={{ display: "block", mt: 1, overflowWrap: "anywhere", userSelect: "all" }}>{status.mcp_url}</Box>}
-      {employee && <Typography sx={{ ...mutedTextSx, mt: 2 }}>{t("permissions.employeeAiHelp")}</Typography>}
+      {employee && (
+        <Typography sx={{ ...mutedTextSx, mt: 2 }}>
+          {t(status.scopes_offered?.some(item => item.scope === "employee.availability.write")
+            ? "permissions.employeeAiWriteHelp" : "permissions.employeeAiHelp")}
+        </Typography>
+      )}
       <Stack component="ol" spacing={0.75} sx={{ mt: 2, mb: 0, pl: 2.5 }}>
         <Typography component="li" variant="body2">{t("settings.aiAssistants.stepLink", "Paste the connection link into Grok or another compatible assistant.")}</Typography>
         <Typography component="li" variant="body2">{t("settings.aiAssistants.stepConsent", "Sign in to Schedulaa and approve the access you want to share.")}</Typography>
@@ -334,33 +339,63 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
 
   if (employee) {
     const connections = (status.connections || []).filter(item => item.owned_by_self && item.status === "active");
+    const canRequestWrites = status.scopes_offered?.some(item => item.scope === "employee.availability.write");
+    const pending = Number(status.pending_approval_count) > 0;
+    const personalActions = {
+      employee_availability_open: "can_create_availability",
+      employee_availability_edit: "can_edit_availability",
+      employee_availability_close: "can_close_slots",
+    };
     return (
       <Stack spacing={2} sx={{ maxWidth: 900, mx: "auto", minWidth: 0 }}>
         <Typography variant="h5" component="h1" fontWeight={700}>{t("permissions.employeeAi")}</Typography>
         {message && <Alert severity={message.severity}>{message.text}</Alert>}
         {canConnect ? setup : <Alert severity="info">{t("settings.aiAssistants.employeeUnavailable")}</Alert>}
+        {canConnect && (pending || connections.some(item => item.scopes?.includes("employee.availability.write"))) && (
+          <Button component="a" href="/employee/ai-assistant-approvals" variant={pending ? "contained" : "outlined"}>
+            {t("settings.aiAssistants.employeeReview")} {pending && `(${status.pending_approval_count})`}
+          </Button>
+        )}
         <Box sx={sectionSx}>
           <Typography component="h2" sx={sectionTitleSx}>{t("settings.aiAssistants.connected", "Connected assistants")}</Typography>
           {!connections.length && <Typography sx={{ ...mutedTextSx, mt: 1 }}>{t("settings.aiAssistants.noConnections")}</Typography>}
-          {connections.map(connection => (
-            <Stack key={connection.id} direction={{ xs: "column", sm: "row" }} spacing={1}
-              alignItems={{ sm: "center" }} justifyContent="space-between" sx={{ mt: 1.5 }}>
-              <Box sx={{ overflowWrap: "anywhere" }}>
-                <Typography>{connection.reported_client_name || t("settings.aiAssistants.unknownClient", "Unknown")}</Typography>
-                <Typography sx={mutedTextSx}>
-                  {!canConnect ? t("settings.aiAssistants.paused", "Paused")
-                    : connection.state === "expired" ? t("settings.aiAssistants.expired", "Expired")
-                    : t("settings.aiAssistants.authorized", "Authorized")}
-                </Typography>
-              </Box>
-              <Button color="warning" variant="outlined" disabled={!!busyId} onClick={() => disconnect(connection.id)}>
-                {t("settings.aiAssistants.disconnect", "Disconnect")}
-              </Button>
-            </Stack>
-          ))}
+          {connections.map(connection => {
+            const actions = (connection.usable_tools || []).filter(name => personalActions[name]);
+            const hasWriteScope = connection.scopes?.includes("employee.availability.write");
+            return (
+              <Stack key={connection.id} direction={{ xs: "column", sm: "row" }} spacing={1}
+                alignItems={{ sm: "center" }} justifyContent="space-between" sx={{ mt: 1.5 }}>
+                <Box sx={{ overflowWrap: "anywhere" }}>
+                  <Typography>{connection.reported_client_name || t("settings.aiAssistants.unknownClient", "Unknown")}</Typography>
+                  <Typography sx={mutedTextSx}>
+                    {!canConnect ? t("settings.aiAssistants.paused", "Paused")
+                      : connection.state === "expired" ? t("settings.aiAssistants.expired", "Expired")
+                      : t("settings.aiAssistants.authorized", "Authorized")}
+                  </Typography>
+                  {canConnect && connection.state !== "expired" && (
+                    <Typography variant="body2">
+                      {t(!hasWriteScope ? "settings.aiAssistants.employeeReadOnly"
+                        : actions.length ? "settings.aiAssistants.employeeWrites" : "settings.aiAssistants.employeeWritesUnavailable")}
+                      {hasWriteScope && actions.length > 0 && (
+                        <Typography component="span" variant="body2" display="block" color="text.secondary">
+                          {actions.map(name => t(`permissions.${personalActions[name]}`)).join(" · ")}
+                        </Typography>
+                      )}
+                    </Typography>
+                  )}
+                </Box>
+                <Button color="warning" variant="outlined" disabled={!!busyId} onClick={() => disconnect(connection.id)}>
+                  {t("settings.aiAssistants.disconnect", "Disconnect")}
+                </Button>
+              </Stack>
+            );
+          })}
         </Box>
         {canConnect && (
           <>
+            {canRequestWrites && connections.some(item => !item.scopes?.includes("employee.availability.write")) && (
+              <Typography variant="body2">{t("settings.aiAssistants.employeeNewConsent")}</Typography>
+            )}
             <Typography variant="body2">{t("settings.aiAssistants.employeeExample", "Try asking: What shifts do I have this week?")}</Typography>
             <Accordion disableGutters elevation={0} TransitionProps={{ unmountOnExit: true }} sx={{ border: 1, borderColor: "divider" }}>
               <AccordionSummary expandIcon={<ExpandMoreIcon />}>

@@ -13,6 +13,73 @@ import { tenantAssistant } from "../../utils/api";
 
 const scalar = (value) => value !== null && value !== undefined && typeof value !== "object";
 
+const employeeTools = new Set(["employee_availability_open", "employee_availability_edit", "employee_availability_close"]);
+const intervalText = ({ date, start_time, end_date, end_time }) =>
+  `${date} · ${start_time} – ${end_date && end_date !== date ? end_date + " · " : ""}${end_time}`;
+
+function AvailabilityPreview({ item }) {
+  const { t } = useTranslation();
+  const { changes, skipped, timezone } = item.preview;
+  return (
+    <Stack spacing={1} sx={{ mt: 1 }}>
+      <Typography variant="body2">{timezone}</Typography>
+      {changes.map(({ before, after, slot_id }, index) => (
+        <Box key={slot_id ?? `new-${index}`} sx={{ p: 1, borderRadius: 1, bgcolor: "action.hover" }}>
+          {before && <Typography variant="body2">
+            {t("settings.aiAssistants.approvalBefore", "Current")} · {intervalText(before)}
+          </Typography>}
+          <Typography variant="body2" fontWeight={600}>
+            {t("settings.aiAssistants.approvalAfter", "After approval")}
+            {!after.length && ` · ${t("settings.aiAssistants.approvalClosed", "Closed")}`}
+          </Typography>
+          {after.map(interval => (
+            <Typography key={interval.start_utc || intervalText(interval)} variant="body2">
+              {intervalText(interval)}
+            </Typography>
+          ))}
+        </Box>
+      ))}
+      {skipped.length > 0 && (
+        <Alert severity="info">
+          {t("settings.aiAssistants.approvalSkipped", "Protected times that will stay unchanged")}
+          {skipped.map(({ before, reason, slot_id }, index) => (
+            <Typography variant="body2" key={slot_id ?? `new-${index}`}>
+              {intervalText(before)} · {t(`settings.aiAssistants.approvalReasons.${reason}`, reason)}
+            </Typography>
+          ))}
+        </Alert>
+      )}
+      {item.state === "succeeded" && Number.isInteger(item.result?.changed_slots) && (
+        <Typography variant="body2">{t("settings.aiAssistants.approvalCount", "Changed slots")} · {item.result.changed_slots}</Typography>
+      )}
+    </Stack>
+  );
+}
+
+function PermissionPreview({ preview }) {
+  const { t } = useTranslation();
+  const describe = (value, source, enabled) => [
+    value, t(`permissions.${source}`, source), t(enabled ? "permissions.allow" : "permissions.off", enabled ? "Allow" : "Off"),
+  ].join(" · ");
+  return (
+    <Stack spacing={1} sx={{ mt: 1 }}>
+      <Typography variant="subtitle2">{preview.employee}</Typography>
+      {preview.changes.map(change => (
+        <Box key={change.label}>
+          <Typography variant="body2" fontWeight={600}>{change.label}</Typography>
+          <Typography variant="body2">
+            {t("settings.aiAssistants.approvalBefore", "Current")} · {describe(change.before, change.source_before, change.effective_before)}
+          </Typography>
+          <Typography variant="body2">
+            {t("settings.aiAssistants.approvalAfter", "After approval")} · {describe(change.after, change.source_after, change.effective_after)}
+          </Typography>
+        </Box>
+      ))}
+      <Typography variant="body2">{preview.effect}</Typography>
+    </Stack>
+  );
+}
+
 const previewLines = (preview) => {
   if (!preview || typeof preview !== "object") return [];
   const lines = [];
@@ -94,7 +161,7 @@ const completion = (item, t) => {
   };
 };
 
-export default function AiAssistantApprovalsPage() {
+export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
   const { t } = useTranslation();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -110,7 +177,7 @@ export default function AiAssistantApprovalsPage() {
     try {
       const payload = await tenantAssistant.operations();
       setUnavailable(false);
-      setItems(payload.items || []);
+      setItems((payload.items || []).filter(item => employeeTools.has(item.tool_name) === employeeOnly));
     } catch (error) {
       const code = error?.response?.status;
       setItems([]);
@@ -124,7 +191,7 @@ export default function AiAssistantApprovalsPage() {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, employeeOnly]);
 
   useEffect(() => {
     load();
@@ -168,7 +235,7 @@ export default function AiAssistantApprovalsPage() {
             "These actions were prepared by a connected assistant. Approving uses your Schedulaa sign-in. The assistant cannot approve them for you."
           )}
         </Typography>
-        <Button component="a" href="/manager/settings?tab=ai-assistants" variant="text">
+        <Button component="a" href={employeeOnly ? "/employee/ai-assistant" : "/manager/settings?tab=ai-assistants"} variant="text">
           {t("settings.aiAssistants.approvals.back", "Back to AI assistants")}
         </Button>
         {loading && <Typography variant="body2">{t("common.loading", "Loading...")}</Typography>}
@@ -182,24 +249,37 @@ export default function AiAssistantApprovalsPage() {
           <Alert severity="info">{t("settings.aiAssistants.approvals.empty", "Nothing is waiting for approval.")}</Alert>
         )}
         {items.map((item) => {
-          const href = recordHref(item);
-          const checkout = httpsUrl(item.result?.checkout_url);
-          const hosted = httpsUrl(item.result?.url);
-          const itemHandoffs = handoffs(item.preview);
-          const needsTransfer = item.state === "pending_approval" && item.preview?.requires_transfer_confirmation === true;
+          const href = employeeOnly ? null : recordHref(item);
+          const checkout = !employeeOnly && httpsUrl(item.result?.checkout_url);
+          const hosted = !employeeOnly && httpsUrl(item.result?.url);
+          const itemHandoffs = employeeOnly ? [] : handoffs(item.preview);
+          const needsTransfer = !employeeOnly && item.state === "pending_approval" && item.preview?.requires_transfer_confirmation === true;
+          const permissionChange = item.target?.type === "employee_permissions" && Array.isArray(item.preview?.changes);
+          const validPreview = !employeeOnly || (item.preview?.timezone && Array.isArray(item.preview?.changes) && item.preview.changes.length > 0 &&
+            item.preview.changes.every(row => Array.isArray(row.after)) && Array.isArray(item.preview.skipped));
           const transferReady = (confirmations[item.id] || "") === "TRANSFER" && Boolean(passwords[item.id]);
           return (
             <Box key={item.id} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 2 }}>
-              <Typography variant="subtitle1">{item.preview?.action || item.tool_name}</Typography>
-              <Typography variant="body2">{t("settings.aiAssistants.approvals.state", "Status")}: {item.state}</Typography>
-              <Stack component="ul" sx={{ m: 0, pl: 2 }}>
-                {previewLines(item.preview).map((line) => (
-                  <Typography component="li" variant="body2" key={line}>
-                    {line}
-                  </Typography>
-                ))}
-              </Stack>
-              {item.target?.type && (
+              <Typography variant="subtitle1">{employeeOnly
+                ? t(`settings.aiAssistants.approvalActions.${item.preview?.action}`, "Booking availability")
+                : item.preview?.action || item.tool_name}</Typography>
+              <Typography variant="body2">
+                {t("settings.aiAssistants.approvals.state", "Status")} · {t(`settings.aiAssistants.states.${item.state}`, item.state)}
+              </Typography>
+              {employeeOnly ? (
+                validPreview ? <AvailabilityPreview item={item} /> : (
+                  <Alert severity="error">{t("settings.aiAssistants.approvals.loadError", "This preview could not be loaded.")}</Alert>
+                )
+              ) : permissionChange ? <PermissionPreview preview={item.preview} /> : (
+                <Stack component="ul" sx={{ m: 0, pl: 2 }}>
+                  {previewLines(item.preview).map((line) => (
+                    <Typography component="li" variant="body2" key={line}>
+                      {line}
+                    </Typography>
+                  ))}
+                </Stack>
+              )}
+              {!employeeOnly && item.target?.type && (
                 <Typography variant="body2">
                   {href ? (
                     <a href={href}>
@@ -243,7 +323,7 @@ export default function AiAssistantApprovalsPage() {
               )}
               {item.state === "pending_approval" && (
                 <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                  <Button variant="contained" disabled={busyId === item.id || (needsTransfer && !transferReady)} onClick={() => decide(item, "approve")}>
+                  <Button variant="contained" disabled={!validPreview || busyId === item.id || (needsTransfer && !transferReady)} onClick={() => decide(item, "approve")}>
                     {t("settings.aiAssistants.approvals.approve", "Approve")}
                   </Button>
                   <Button variant="outlined" disabled={busyId === item.id} onClick={() => decide(item, "reject")}>

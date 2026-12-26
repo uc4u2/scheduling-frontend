@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Alert, Button, CircularProgress, Paper, Stack, Typography, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
@@ -33,6 +34,7 @@ const normalizeApiUrl = (url) => {
 };
 
 const RecruiterHomePage = () => {
+  const { t } = useTranslation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const navigate = useNavigate();
@@ -40,12 +42,8 @@ const RecruiterHomePage = () => {
   const { allowHrAccess, isLoading } = useRecruiterTabsAccess();
   const permissions = useEmployeePermissions(localStorage.getItem("token"));
   const canCreateAvailability = permissions?.can_create_availability === true;
-  const role =
-    typeof window !== "undefined"
-      ? (localStorage.getItem("role") || "").toLowerCase()
-      : "";
   const managerViewingEmployee =
-    role === "manager" && location.pathname.startsWith("/employee");
+    permissions?.is_manager === true && location.pathname.startsWith("/employee");
   const basePath = location.pathname.startsWith("/recruiter") ? "/recruiter" : "/employee";
   const [displayName, setDisplayName] = useState(getStoredDisplayName());
   const [profileImageUrl, setProfileImageUrl] = useState("");
@@ -179,7 +177,7 @@ const RecruiterHomePage = () => {
   };
 
   useEffect(() => {
-    if (managerViewingEmployee) {
+    if (!permissions || managerViewingEmployee) {
       setPayrollOnboarding(null);
       setPayrollOnboardingError("");
       setPayrollOnboardingLoading(false);
@@ -205,7 +203,7 @@ const RecruiterHomePage = () => {
     return () => {
       mounted = false;
     };
-  }, [managerViewingEmployee]);
+  }, [managerViewingEmployee, permissions]);
 
   const handlePayrollOnboardingStart = async () => {
     if (managerViewingEmployee) return;
@@ -225,19 +223,19 @@ const RecruiterHomePage = () => {
     { label: "My Time", icon: employeeShortcutIconMap["my-time"], onClick: () => navigate(`${basePath}/my-time`) },
     { label: "Calendar", icon: employeeShortcutIconMap.calendar, onClick: () => navigate(`${basePath}/dashboard?tab=calendar`) },
     ...(canCreateAvailability ? [{
-      label: "Availability",
+      label: t("permissions.bookingAvailability"),
       icon: employeeShortcutIconMap.availability,
       onClick: () => navigate(`${basePath}/dashboard?tab=availability`),
     }] : []),
-    { label: "My Shift", icon: employeeShortcutIconMap["my-shift"], onClick: () => navigate(`${basePath}/my-time`) },
-    { label: "Time Off", icon: employeeShortcutIconMap["time-off"], onClick: () => navigate(`${basePath}/my-time`) },
+    { label: t("permissions.assignedShifts"), icon: employeeShortcutIconMap["my-shift"], onClick: () => navigate(`${basePath}/my-time`) },
+    { label: t("permissions.timeOffRequests"), icon: employeeShortcutIconMap["time-off"], onClick: () => navigate(`${basePath}/my-time`) },
     { label: "Shift Swap", icon: employeeShortcutIconMap["shift-swap"], onClick: () => navigate(`${basePath}/my-time`) },
     { label: "My Work Orders", icon: employeeShortcutIconMap["work-orders"], onClick: () => navigate(`${basePath}/work-orders`) },
     { label: "Add Job Photo", icon: employeeShortcutIconMap["work-orders"], onClick: () => navigate(`${basePath}/work-orders`) },
     { label: "My Field Reports", icon: employeeShortcutIconMap["field-reports"], onClick: () => navigate(`${basePath}/field-reports`) },
     { label: "Training", icon: employeeShortcutIconMap.training, onClick: () => navigate(`${basePath}/my-training`) },
     { label: "Communications", icon: employeeShortcutIconMap.communications, onClick: () => navigate(`${basePath}/communications`) },
-  ], [canCreateAvailability, basePath, navigate]);
+  ], [canCreateAvailability, basePath, navigate, t]);
 
   if (!isMobile) {
     return <Navigate to={`${basePath}/my-time`} replace />;

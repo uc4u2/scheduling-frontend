@@ -5,10 +5,12 @@ import RecruiterTabs from "../../components/recruiter/RecruiterTabs";
 import SecondEmployeeShiftView from "../sections/SecondEmployeeShiftView";
 import ManagementFrame from "../../components/ui/ManagementFrame";
 import useRecruiterTabsAccess from "../../components/recruiter/useRecruiterTabsAccess";
+import useEmployeePermissions from "../../components/recruiter/useEmployeePermissions";
 
 const RecruiterMyShiftsPage = ({ token }) => {
   const navigate = useNavigate();
   const { allowHrAccess, isLoading } = useRecruiterTabsAccess();
+  const permissions = useEmployeePermissions(token);
   const handleLocalTabChange = (value) => {
     navigate(`/employee?tab=${value}`);
   };
@@ -25,6 +27,8 @@ const RecruiterMyShiftsPage = ({ token }) => {
         localTab="view-my-shift"
         onLocalTabChange={handleLocalTabChange}
         allowHrAccess={allowHrAccess}
+        canCreateAvailability={permissions?.can_create_availability === true}
+        employeeAiEnabled={permissions?.employee_ai_enabled === true}
         isLoading={isLoading}
       />
       <Paper sx={{ p: { xs: 2, md: 3 }, mt: 2 }} elevation={0}>
@@ -36,7 +40,7 @@ const RecruiterMyShiftsPage = ({ token }) => {
             Review your scheduled shifts, clock, and logged breaks. This mirrors the dashboard panel but
             gives you a dedicated workspace when you don't need the other widgets.
           </Typography>
-          <SecondEmployeeShiftView />
+          <SecondEmployeeShiftView isManager={permissions?.is_manager === true} />
         </Stack>
       </Paper>
     </ManagementFrame>
