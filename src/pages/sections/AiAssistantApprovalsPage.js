@@ -14,27 +14,67 @@ import { tenantAssistant } from "../../utils/api";
 const scalar = (value) => value !== null && value !== undefined && typeof value !== "object";
 
 const employeeTools = new Set(["employee_availability_open", "employee_availability_edit", "employee_availability_close"]);
-const intervalText = ({ date, start_time, end_date, end_time }) =>
-  `${date} · ${start_time} – ${end_date && end_date !== date ? end_date + " · " : ""}${end_time}`;
+function intervalText(interval, timezone, locale) {
+  const format = (edge) => {
+    const day = edge === "end" ? interval.end_date || interval.date : interval.date;
+    const utc = interval[edge + "_utc"];
+    const value = new Date(utc || `${day}T${interval[edge + "_time"]}:00Z`);
+    const options = { timeZone: utc ? timezone : "UTC" };
+    return {
+      date: value.toLocaleDateString(locale, { ...options, dateStyle: "medium" }),
+      time: value.toLocaleTimeString(locale, { ...options, hour: "numeric", minute: "2-digit" }),
+    };
+  };
+  const start = format("start");
+  const end = format("end");
+  return `${start.date} · ${start.time} – ${end.date === start.date ? "" : end.date + " · "}${end.time}`;
+}
+
+function duration(minutes, locale) {
+  const format = (value, unit) => new Intl.NumberFormat(locale, {
+    style: "unit", unit, unitDisplay: "short",
+  }).format(value);
+  const hours = Math.floor(minutes / 60);
+  return [hours && format(hours, "hour"), (!hours || minutes % 60) && format(minutes % 60, "minute")]
+    .filter(Boolean).join(" ");
+}
 
 function AvailabilityPreview({ item }) {
-  const { t } = useTranslation();
-  const { changes, skipped, timezone } = item.preview;
+  const { t, i18n } = useTranslation();
+  const { changes, skipped, timezone, summary } = item.preview;
+  const locale = i18n?.resolvedLanguage || "en-US";
+  const intervalLabel = interval => intervalText(interval, timezone, locale);
   return (
     <Stack spacing={1} sx={{ mt: 1 }}>
       <Typography variant="body2">{timezone}</Typography>
+      {summary && (
+        <Box sx={{ p: 1, bgcolor: "action.selected", borderRadius: 1 }}>
+          <Typography variant="body2" fontWeight={600}>
+            {t("settings.aiAssistants.affectedHours", "Available time in affected slots")}
+          </Typography>
+          <Typography variant="body2">
+            {duration(summary.before_minutes, locale)} → {duration(summary.after_minutes, locale)}
+          </Typography>
+          {summary.gaps.map(gap => (
+            <Typography variant="body2" key={gap.start_utc}>
+              {t("settings.aiAssistants.gap", "Gap")} · {intervalLabel(gap)}
+            </Typography>
+          ))}
+        </Box>
+      )}
       {changes.map(({ before, after, slot_id }, index) => (
         <Box key={slot_id ?? `new-${index}`} sx={{ p: 1, borderRadius: 1, bgcolor: "action.hover" }}>
           {before && <Typography variant="body2">
-            {t("settings.aiAssistants.approvalBefore", "Current")} · {intervalText(before)}
+            {t("settings.aiAssistants.previous", "Before")} · {intervalLabel(before)}
           </Typography>}
           <Typography variant="body2" fontWeight={600}>
-            {t("settings.aiAssistants.approvalAfter", "After approval")}
+            {item.state === "succeeded" ? t("settings.aiAssistants.applied", "Applied")
+            : t("settings.aiAssistants.approvalAfter", "After approval")}
             {!after.length && ` · ${t("settings.aiAssistants.approvalClosed", "Closed")}`}
           </Typography>
           {after.map(interval => (
-            <Typography key={interval.start_utc || intervalText(interval)} variant="body2">
-              {intervalText(interval)}
+            <Typography key={interval.start_utc || intervalLabel(interval)} variant="body2">
+              {intervalLabel(interval)}
             </Typography>
           ))}
         </Box>
@@ -44,7 +84,7 @@ function AvailabilityPreview({ item }) {
           {t("settings.aiAssistants.approvalSkipped", "Protected times that will stay unchanged")}
           {skipped.map(({ before, reason, slot_id }, index) => (
             <Typography variant="body2" key={slot_id ?? `new-${index}`}>
-              {intervalText(before)} · {t(`settings.aiAssistants.approvalReasons.${reason}`, reason)}
+              {intervalLabel(before)} · {t(`settings.aiAssistants.approvalReasons.${reason}`, reason)}
             </Typography>
           ))}
         </Alert>
@@ -133,36 +173,22 @@ const handoffs = (preview) => Object.entries(preview?.handoffs || (preview?.hand
   .map(([label, url]) => ({ label: label.replace(/_/g, " "), url: managerHref(url) }))
   .filter((item) => item.url);
 
-const completion = (item, t) => {
-  if (item.state === "succeeded") {
-    return { severity: "success", text: t("settings.aiAssistants.approvals.done", "Schedulaa finished that action.") };
+function decisionError(code, t) {
+  if (code === "stale_availability") {
+    return t("settings.aiAssistants.staleAvailability", "Your booking calendar changed. Nothing was applied. Request a fresh preview.");
   }
-  if (item.state === "failed") {
-    return {
-      severity: "error",
-      text: item.error_code || t("settings.aiAssistants.approvals.failedAction", "Schedulaa could not finish that action."),
-    };
+  if (code === "operation_not_pending" || code === "approval_already_used") {
+    return t("settings.aiAssistants.alreadyReviewed", "This request has already been processed. Refresh to see the outcome.");
   }
-  if (item.state === "ambiguous") {
-    return {
-      severity: "warning",
-      text: t("settings.aiAssistants.approvals.ambiguous", "Schedulaa could not confirm whether that action finished."),
-    };
+  if (code === "approval_expired") {
+    return t("settings.aiAssistants.expiredApproval", "This request expired. Ask for a new preview.");
   }
-  if (item.state === "rejected") {
-    return {
-      severity: "info",
-      text: t("settings.aiAssistants.approvals.rejected", "Schedulaa rejected that action. Nothing was changed."),
-    };
-  }
-  return {
-    severity: "info",
-    text: t("settings.aiAssistants.approvals.updated", "Schedulaa recorded your decision. The action was not left pending."),
-  };
-};
+  return t("settings.aiAssistants.approvals.failed", "That decision could not be saved. Refresh to check the status.");
+}
 
 export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
   const { t } = useTranslation();
+  const operationId = new URLSearchParams(window.location.search).get("operation");
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
@@ -175,9 +201,13 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
     setLoading(true);
     setMessage(null);
     try {
-      const payload = await tenantAssistant.operations();
+      const payload = operationId
+        ? { items: [await tenantAssistant.operation(operationId)] }
+        : await tenantAssistant.operations();
       setUnavailable(false);
-      setItems((payload.items || []).filter(item => employeeTools.has(item.tool_name) === employeeOnly));
+      setItems((payload.items || []).filter(item =>
+        employeeTools.has(item.tool_name) === employeeOnly && (!operationId || item.id === operationId)
+      ));
     } catch (error) {
       const code = error?.response?.status;
       setItems([]);
@@ -191,12 +221,11 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
     } finally {
       setLoading(false);
     }
-  }, [t, employeeOnly]);
+  }, [t, employeeOnly, operationId]);
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [load]);
 
   const decide = async (item, decision) => {
     const operationId = item.id;
@@ -212,11 +241,13 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
     try {
       const updated = await tenantAssistant.decideOperation(operationId, payload);
       setItems((current) => current.map((row) => (row.id === operationId ? updated : row)));
-      setMessage(completion(updated, t));
+      if (updated.state === "succeeded" && !employeeOnly) {
+        setMessage({ severity: "success", text: t("settings.aiAssistants.approvals.done", "Schedulaa finished that action.") });
+      }
     } catch (error) {
       setMessage({
         severity: "error",
-        text: error?.response?.data?.error || t("settings.aiAssistants.approvals.failed", "That decision could not be saved."),
+        text: decisionError(error?.response?.data?.error, t),
       });
     } finally {
       setPasswords((current) => ({ ...current, [operationId]: "" }));
@@ -238,6 +269,14 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
         <Button component="a" href={employeeOnly ? "/employee/ai-assistant" : "/manager/settings?tab=ai-assistants"} variant="text">
           {t("settings.aiAssistants.approvals.back", "Back to AI assistants")}
         </Button>
+        <Stack direction="row" spacing={1} flexWrap="wrap">
+          <Button disabled={loading || Boolean(busyId)} onClick={load}>
+            {t("settings.aiAssistants.refreshStatus", "Refresh status")}
+          </Button>
+          {operationId && <Button component="a" href={employeeOnly ? "/employee/ai-assistant-approvals" : "/manager/ai-assistant-approvals"}>
+            {t("settings.aiAssistants.allRequests", "All requests")}
+          </Button>}
+        </Stack>
         {loading && <Typography variant="body2">{t("common.loading", "Loading...")}</Typography>}
         {unavailable && (
           <Alert severity="info">
@@ -246,7 +285,9 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
         )}
         {message && <Alert severity={message.severity}>{message.text}</Alert>}
         {!loading && !unavailable && items.length === 0 && (
-          <Alert severity="info">{t("settings.aiAssistants.approvals.empty", "Nothing is waiting for approval.")}</Alert>
+          <Alert severity="info">{operationId
+            ? t("settings.aiAssistants.unknownRequest", "This request is unavailable for this account.")
+            : t("settings.aiAssistants.approvals.empty", "Nothing is waiting for approval.")}</Alert>
         )}
         {items.map((item) => {
           const href = employeeOnly ? null : recordHref(item);
@@ -263,9 +304,11 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
               <Typography variant="subtitle1">{employeeOnly
                 ? t(`settings.aiAssistants.approvalActions.${item.preview?.action}`, "Booking availability")
                 : item.preview?.action || item.tool_name}</Typography>
-              <Typography variant="body2">
-                {t("settings.aiAssistants.approvals.state", "Status")} · {t(`settings.aiAssistants.states.${item.state}`, item.state)}
-              </Typography>
+              {item.state !== "rejected" && (
+                <Typography variant="body2">
+                  {t("settings.aiAssistants.approvals.state", "Status")} · {t(`settings.aiAssistants.states.${item.state}`, item.state)}
+                </Typography>
+              )}
               {employeeOnly ? (
                 validPreview ? <AvailabilityPreview item={item} /> : (
                   <Alert severity="error">{t("settings.aiAssistants.approvals.loadError", "This preview could not be loaded.")}</Alert>
@@ -333,9 +376,10 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
               )}
               {item.state === "failed" && item.error_code && (
                 <Alert severity="error" sx={{ mt: 1 }}>
-                  {item.error_code}
+                  {item.error_code === "stale_availability" ? decisionError(item.error_code, t) : item.error_code}
                 </Alert>
               )}
+              {item.state === "expired" && <Alert severity="info">{decisionError("approval_expired", t)}</Alert>}
               {item.state === "ambiguous" && (
                 <Alert severity="warning" sx={{ mt: 1 }}>
                   {t("settings.aiAssistants.approvals.ambiguous", "Schedulaa could not confirm whether that action finished.")}
@@ -343,7 +387,7 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
               )}
               {item.state === "rejected" && (
                 <Alert severity="info" sx={{ mt: 1 }}>
-                  {t("settings.aiAssistants.approvals.rejected", "Schedulaa rejected that action. Nothing was changed.")}
+                  {t("settings.aiAssistants.declined", "You declined this request. Nothing changed.")}
                 </Alert>
               )}
             </Box>

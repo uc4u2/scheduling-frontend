@@ -28,6 +28,104 @@ const groups = [
 ];
 
 const defaultReads = ["assistant.whoami", "customers.read", "employee.schedule.read"];
+const writeScopes = ["employee.availability.write", "employees.permissions.write"];
+
+function accessLabel(item, t) {
+  const scope = item.scope.replaceAll(".", "_");
+  return t(`settings.aiAssistants.scopeLabels.${scope}`, item.description);
+}
+
+function AccessSummary({ record, selected }) {
+  const { t } = useTranslation();
+  const has = scope => selected.includes(scope);
+  const lines = [];
+  const add = (key, text) => lines.push(t(`settings.aiAssistants.summary.${key}`, text));
+  const summarized = new Set();
+  const include = (scope, key, text) => {
+    if (has(scope)) {
+      add(key, text);
+      summarized.add(scope);
+    }
+  };
+  if (record.profile === "employee") {
+    include("employee.schedule.read", "personal", "See your assigned appointments, booking availability and shifts.");
+    if (has("employee.availability.write")) {
+      const actions = record.employee_actions || [];
+      if (actions.length === 3) {
+        add("allTimes", "Propose opening, editing and closing your booking times.");
+      } else {
+        if (actions.includes("employee_availability_open")) add("open", "Propose opening your booking times.");
+        if (actions.includes("employee_availability_edit")) add("edit", "Propose edits to your free booking times.");
+        if (actions.includes("employee_availability_close")) add("close", "Propose closing your booking times.");
+      }
+      summarized.add("employee.availability.write");
+    }
+  } else {
+    include("assistant.whoami", "account", "See your account and past requests.");
+    if (has("customers.read") && has("services.read")) {
+      add("customersServices", "Find customers by name and see services and prices.");
+      summarized.add("customers.read");
+      summarized.add("services.read");
+    } else {
+      include("customers.read", "customers", "Find customers by name.");
+      include("services.read", "services", "See services, prices and assigned providers.");
+    }
+    if (has("bookings.manage") && has("bookings.write")) {
+      add("bookingsAll", "Review bookings and payments. Propose bookings, changes, cancellations or payment requests.");
+      summarized.add("bookings.manage");
+      summarized.add("bookings.write");
+    } else {
+      include("bookings.manage", "bookings", "Review bookings and payment summaries. Propose changes or cancellations.");
+      include("bookings.write", "newBooking", "Propose new bookings, including payment requests.");
+    }
+    if (has("availability.write")) {
+      add("availabilityChanges", "Check and propose changes to open times.");
+      summarized.add("availability.read");
+      summarized.add("availability.write");
+    } else {
+      include("availability.read", "availability", "See open booking times.");
+    }
+    if (has("employees.read") && has("employees.permissions.write")) {
+      add("staffAccess", "See staff profiles and contact details. Propose changes to booking permissions and AI access.");
+      summarized.add("employees.read");
+      summarized.add("employees.permissions.write");
+    } else {
+      include("employees.read", "team", "See staff profiles, addresses, contact details and permissions.");
+      include("employees.permissions.write", "teamChanges", "Propose changes to staff booking permissions and AI access.");
+    }
+    include("schedules.read", "shifts", "View shift rules and suggest schedules.");
+    if (has("website.read") && has("products.read")) {
+      add("shop", "View website, product and stock details.");
+      summarized.add("website.read");
+      summarized.add("products.read");
+    } else {
+      include("website.read", "website", "See website pages, media and domain status.");
+      include("products.read", "products", "See products, prices and stock.");
+    }
+    include("analytics.read", "reports", "View business reports.");
+  }
+  (record.requested_scopes || []).filter(item => has(item.scope) && !summarized.has(item.scope))
+    .forEach(item => lines.push(accessLabel(item, t)));
+  return (
+    <Box>
+      <Typography fontWeight={600}>{lines.length
+        ? t("settings.aiAssistants.canHelp", "Your assistant can help you")
+        : t("settings.aiAssistants.noAccess", "Choose access under Customize access to connect.")}</Typography>
+      <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+        {lines.map(line => <Typography key={line} component="li" variant="body2" sx={{ lineHeight: 1.4 }}>{line}</Typography>)}
+      </Box>
+      {record.profile === "employee" ? (
+        <Typography variant="body2">{has("employee.availability.write")
+          ? t("settings.aiAssistants.employeeApproval", "Your manager controls your access. You approve each change in Schedulaa.")
+          : t("settings.aiAssistants.employeeReadOnly", "Read only")}</Typography>
+      ) : selected.some(scope => !scope.endsWith(".read") && scope !== "assistant.whoami") && (
+        <Typography variant="body2" fontWeight={600}>
+          {t("settings.aiAssistants.managerApproval", "You approve booking, availability and permission changes separately.")}
+        </Typography>
+      )}
+    </Box>
+  );
+}
 
 function requirements(item) {
   if (item.requires) return item.requires;
@@ -55,7 +153,7 @@ function ConsentChoices({ record, selected, toggle, disabled }) {
   const requested = record.requested_scopes || [];
   const renderOption = item => {
     const missing = requirements(item).filter(scope => !selected.includes(scope));
-    const description = t(`settings.aiAssistants.scopeLabels.${item.scope.replaceAll(".", "_")}`, item.description);
+    const description = accessLabel(item, t);
     return (
       <Box key={item.scope}>
         <FormControlLabel
@@ -96,12 +194,6 @@ function ConsentChoices({ record, selected, toggle, disabled }) {
           <AccordionDetails>{items.map(renderOption)}</AccordionDetails>
         </Accordion>
       ))}
-      <Typography variant="subtitle2" sx={{ pt: 1 }}>{t("settings.aiAssistants.selectedAccess", "Your selected access")}</Typography>
-      <Stack component="ul" sx={{ pl: 2, mt: 0 }}>
-        {requested.filter(item => selected.includes(item.scope)).map(item => (
-          <Typography component="li" variant="body2" key={item.scope}>{item.description}</Typography>
-        ))}
-      </Stack>
     </>
   );
 }
@@ -143,7 +235,11 @@ export default function AiAssistantConsentPage() {
       .then((payload) => {
         if (!active) return;
         setRecord(payload);
-        setSelected((payload.requested_scopes || []).filter(item => defaultReads.includes(item.scope)).map(item => item.scope));
+        const choices = payload.recommended_scopes || defaultReads;
+        const requested = payload.requested_scopes || [];
+        const allowed = requested.filter(item => choices.includes(item.scope) &&
+          requirements(item).every(parent => choices.includes(parent)));
+        setSelected(allowed.map(item => item.scope));
       })
       .catch((requestError) => {
         if (!active) return;
@@ -193,7 +289,7 @@ export default function AiAssistantConsentPage() {
     try {
       const approved = decision === "approve" && consent;
       const scopes = approved ? selected : [];
-      const confirmWrites = scopes.includes("employee.availability.write") || scopes.includes("employees.permissions.write");
+      const confirmWrites = scopes.some(scope => writeScopes.includes(scope));
       const result = await tenantAssistant.decide(transactionId, {
         decision, consent: approved, scopes,
         ...(confirmWrites && { confirm_write_access: true }),
@@ -213,16 +309,17 @@ export default function AiAssistantConsentPage() {
   };
 
   const employeeAccess = record?.profile === "employee";
-  const employeeWrite = record?.requested_scopes?.some(item => item.scope === "employee.availability.write");
-  const requestsManagerAccess = !employeeAccess && (record?.requested_scopes || []).some(
-    (item) => !["assistant.whoami", "customers.read", "customers.contact.read"].includes(item.scope)
-  );
+  const name = record?.reported_client_name?.trim();
+  const assistant = name || t("settings.aiAssistants.assistantName", "assistant");
+  const employeeWrite = employeeAccess && record?.employee_actions?.length > 0;
+  const readOnly = employeeAccess && selected.includes("employee.schedule.read") && !selected.includes("employee.availability.write");
 
   return (
-    <Container maxWidth="sm" sx={{ py: 4 }}>
-      <Stack spacing={2}>
+    <Container maxWidth="sm" sx={{ py: 1.5, overflowWrap: "anywhere" }}>
+      <Stack spacing={1}>
         <Typography variant="h5" component="h1">
-          {t("settings.aiAssistants.consentTitle", "Approve assistant access")}
+          {record ? t("settings.aiAssistants.consentConnectTitle", "Connect {{name}} to Schedulaa", { name: assistant })
+            : t("settings.aiAssistants.consentTitle", "Connect assistant")}
         </Typography>
         {loading && (
           <Stack direction="row" spacing={1} alignItems="center" aria-busy="true">
@@ -238,60 +335,59 @@ export default function AiAssistantConsentPage() {
         {!loading && error && <Alert severity="error">{error}</Alert>}
         {!loading && record && (
           <Box>
-            <Typography variant="body1">
-              {record.business?.name} · {record.business?.timezone}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {t("settings.aiAssistants.account", "Signed in as")} {record.account?.display_name}
-            </Typography>
-            <Typography variant="body2" sx={{ mt: 1 }}>
-              {t("settings.aiAssistants.reportedName", "Name reported by the connector (not verified)")}:{" "}
-              {record.reported_client_name || t("settings.aiAssistants.unknownClient", "Unknown")}
-            </Typography>
-            <Alert severity={requestsManagerAccess ? "warning" : "info"} sx={{ mt: 2 }}>
-              {employeeAccess ? t(employeeWrite ? "permissions.employeeAiWriteHelp" : "permissions.employeeAiHelp") : requestsManagerAccess
-                ? t(
-                    "settings.aiAssistants.managerConsentExplanation",
-                    "This connector is requesting Manager access. Review every selected permission. Consequential actions still require a separate in-app human approval."
-                  )
-                : t(
-                    "settings.aiAssistants.readConsentExplanation",
-                    "This connector is requesting read-only access. It cannot change business data with these permissions."
-                  )}
-            </Alert>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              {t(
-                "settings.aiAssistants.newAuthorizationExplanation",
-                "Your approval applies only to this new connection."
-              )}
-            </Typography>
-            <Stack spacing={0.5} sx={{ mt: 2 }}>
-              {requestsManagerAccess && (
-                <Typography variant="body2" fontWeight={600}>
-                  {t("settings.aiAssistants.reviewChoices", "Only the permissions you select will be granted. Review sensitive access before approving.")}
+            <Stack spacing={1}>
+              <Box sx={{ overflowWrap: "anywhere" }}>
+                <Typography variant="body1" fontWeight={600}>{record.business?.name}</Typography>
+                <Typography variant="body2">
+                  {t("settings.aiAssistants.account", "Signed in as")} {record.account?.display_name}
+                  {" · "}{employeeAccess ? t("settings.aiAssistants.artist", "Employee") : t("settings.aiAssistants.manager", "Manager")}
                 </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {t("settings.aiAssistants.connectorDisclosure", "Connector name unverified")}
+                  {record.redirect_host && <> · {record.redirect_host}</>}
+                </Typography>
+              </Box>
+              <AccessSummary record={record} selected={selected} />
+              <Typography variant="body2" color="text.secondary">
+                {t("settings.aiAssistants.newAuthorizationExplanation", "This applies only to the new connection.")}
+              </Typography>
+              {(!employeeAccess || employeeWrite || !record.recommended_scopes) && (
+                <Accordion disableGutters elevation={0} TransitionProps={{ unmountOnExit: true }}
+                  sx={{ border: 1, borderColor: "divider" }}>
+                  <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                    {t("settings.aiAssistants.customize", "Customize access")}
+                    {employeeWrite && !readOnly && (
+                      <Typography component="span" color="text.secondary" sx={{ ml: 1 }} variant="body2">
+                        {t("settings.aiAssistants.readOnlyOption", "Read-only option")}
+                      </Typography>
+                    )}
+                  </AccordionSummary>
+                  <AccordionDetails>
+                    <ConsentChoices record={record} selected={selected} toggle={toggle} disabled={submitting} />
+                  </AccordionDetails>
+                </Accordion>
               )}
-              <ConsentChoices record={record} selected={selected} toggle={toggle} disabled={submitting} />
             </Stack>
             <FormControlLabel
-              sx={{ mt: 1 }}
+              sx={{ mt: 0.5, "& .MuiFormControlLabel-label": { fontSize: "0.92rem" } }}
               control={
                 <Checkbox
                   checked={consent}
+                  disabled={submitting || !selected.length}
                   onChange={(event) => setConsent(event.target.checked)}
-                  inputProps={{ "aria-label": t("settings.aiAssistants.consentCheck", "I approve the selected access for the signed-in account and this business.") }}
+                  inputProps={{ "aria-label": t("settings.aiAssistants.consentCheck", "I approve this access for my account and business.") }}
                 />
               }
               label={t(
                 "settings.aiAssistants.consentCheck",
-                "I approve the selected access for the signed-in account and this business."
+                "I approve this access for my account and business."
               )}
             />
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 2 }}>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1 }}>
               <Button variant="contained" disabled={!consent || submitting || selected.length === 0} onClick={() => decide("approve")}>
-                {t("settings.aiAssistants.approve", "Approve")}
+                {t("settings.aiAssistants.connectName", "Connect {{name}}", { name: assistant })}
               </Button>
-              <Button variant="outlined" color="warning" disabled={submitting} onClick={() => decide("deny")}>
+              <Button variant="text" color="inherit" disabled={submitting} onClick={() => decide("deny")}>
                 {t("settings.aiAssistants.deny", "Deny")}
               </Button>
               {employeeAccess ? (

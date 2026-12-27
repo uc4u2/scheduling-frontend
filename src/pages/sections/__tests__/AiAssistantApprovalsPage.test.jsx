@@ -4,16 +4,17 @@ import AiAssistantApprovalsPage from "../AiAssistantApprovalsPage";
 
 const mockOperations = jest.fn();
 const mockDecide = jest.fn();
+const mockOperation = jest.fn();
 
-jest.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (_key, fallback) => fallback || _key,
-  }),
-}));
+jest.mock("react-i18next", () => {
+  const t = (key, fallback) => fallback || key;
+  return { useTranslation: () => ({ t }) };
+});
 
 jest.mock("../../../utils/api", () => ({
   tenantAssistant: {
     operations: (...args) => mockOperations(...args),
+    operation: (...args) => mockOperation(...args),
     decideOperation: (...args) => mockDecide(...args),
   },
 }));
@@ -86,7 +87,7 @@ describe("AiAssistantApprovalsPage", () => {
     render(<AiAssistantApprovalsPage />);
     expect(await screen.findByRole("link", { name: /checkout page/i })).toBeTruthy();
     expect(screen.getByText("stale_invoice")).toBeTruthy();
-    expect(screen.getByText(/rejected that action/i)).toBeTruthy();
+    expect(screen.getByText(/You declined this request/i)).toBeTruthy();
     expect(screen.getByText(/could not confirm/i)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "http://evil.example/link" })).toBeNull();
   });
@@ -121,9 +122,9 @@ test("employee approvals show exact remaining times and exclude manager actions"
   mockDecide.mockResolvedValue({ ...action, state: "succeeded", result: { changed_slots: 1 } });
   render(<AiAssistantApprovalsPage employeeOnly />);
   expect(await screen.findByText("America/Toronto")).toBeVisible();
-  expect(screen.getByText(/09:00 – 14:00/)).toBeVisible();
-  expect(screen.getByText(/16:00 – 17:00/)).toBeVisible();
-  expect(screen.getByText(/17:00 – 18:00.*appointment/i)).toBeVisible();
+  expect(screen.getByText(/9:00 AM – 2:00 PM/)).toBeVisible();
+  expect(screen.getByText(/4:00 PM – 5:00 PM/)).toBeVisible();
+  expect(screen.getByText(/5:00 PM – 6:00 PM.*appointment/i)).toBeVisible();
   expect(screen.queryByText(/Refund booking payment/i)).toBeNull();
   expect(screen.queryByRole("link", { name: /booking #15/i })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Approve" }));
@@ -144,4 +145,42 @@ test("manager approvals show the effective access before and after a personal de
   expect(screen.getByText(/Inherit.*Allow/)).toBeVisible();
   expect(screen.getByText(/Deny.*Off/)).toBeVisible();
   expect(screen.getByText(/Editing still allows/)).toBeVisible();
+});
+
+
+test("deep links fetch only the named operation and refresh status without duplicate messages", async () => {
+  window.history.replaceState({}, "", "/employee/ai-assistant-approvals?operation=ta_op_123");
+  const action = pending({
+    id: "ta_op_123", tool_name: "employee_availability_open",
+    preview: {
+      action: "open", timezone: "America/Toronto", skipped: [],
+      changes: [{ before: null, after: [
+        { start_utc: "2027-01-08T14:00:00Z", end_utc: "2027-01-08T17:00:00Z" },
+        { start_utc: "2027-01-08T18:00:00Z", end_utc: "2027-01-08T22:00:00Z" },
+      ] }],
+      summary: { before_minutes: 0, after_minutes: 420,
+        gaps: [{ start_utc: "2027-01-08T17:00:00Z", end_utc: "2027-01-08T18:00:00Z" }] },
+    },
+  });
+  mockOperations.mockClear();
+  mockOperation.mockResolvedValueOnce(action).mockResolvedValueOnce({ ...action, state: "rejected" });
+  try {
+    render(<AiAssistantApprovalsPage employeeOnly />);
+    expect(await screen.findByText(/0 min → 7 hr/)).toBeVisible();
+    expect(screen.getByText(/Gap.*12:00 PM – 1:00 PM/)).toBeVisible();
+    expect(mockOperation).toHaveBeenCalledWith("ta_op_123");
+    expect(mockOperations).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
+    expect(await screen.findByText(/You declined this request/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  } finally {
+    window.history.replaceState({}, "", "/");
+  }
+});
+
+test("stale booking changes are explained once and do not show raw errors", async () => {
+  mockOperations.mockResolvedValue({ items: [pending({ state: "failed", error_code: "stale_availability" })] });
+  render(<AiAssistantApprovalsPage />);
+  expect(await screen.findByText(/calendar changed.*fresh preview/)).toBeVisible();
+  expect(screen.queryByText("stale_availability")).toBeNull();
 });

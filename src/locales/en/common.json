@@ -3868,6 +3868,10 @@
         "other": "Other requested access"
       },
       "scopeLabels": {
+        "finance_read": "View estimates, including the customer’s email, and financial summaries.",
+        "finance_drafts_write": "Create unsent estimates with customer email addresses. Drafts are saved immediately.",
+        "employees_read": "View employee profiles, addresses, contact details, roles and permissions.",
+        "customers_write": "Create or update customers, including email and phone. Archiving requires approval.",
         "employee_availability_write": "Propose booking availability changes for my own schedule. I approve each change.",
         "employees_permissions_write": "Propose changes to employees’ personal booking availability and AI access. A manager must approve each change."
       },
@@ -3875,7 +3879,7 @@
       "employeeWrites": "Can propose changes to your booking availability",
       "employeeWritesUnavailable": "Booking changes are currently unavailable.",
       "employeeReview": "Review booking availability requests",
-      "employeeNewConsent": "Existing read-only connections stay read-only. To allow proposals, reconnect and choose the optional permission.",
+      "employeeNewConsent": "Existing connections keep their access. Reconnect to review booking changes or choose read-only access.",
       "selected": "selected",
       "selectedAccess": "Your selected access",
       "requires": "Select this first",
