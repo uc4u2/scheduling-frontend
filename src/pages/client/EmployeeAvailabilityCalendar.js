@@ -104,6 +104,8 @@ export default function EmployeeAvailabilityCalendar({
   providerTimezone,
   onSlotSelect, // optional callback({ date, start_time, timezone })
   managerDraftItems = null, // local manager draft, never the customer basket
+  initialManagerSlot = null,
+  validateSlotOnly = false,
   renderSelectionActions,
   renderSelectionSummary,
   selectionCartKey = "",
@@ -120,16 +122,20 @@ export default function EmployeeAvailabilityCalendar({
   const departmentId = departmentIdProp || params.departmentId || "";
 
   /* ------------ state ------------ */
+  const preferred = managerDraftItems && initialManagerSlot;
   const [monthView, setMonthView] = useState(() => {
+    if (preferred) return new Date(preferred.localDate + "T12:00:00");
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), 1);
   });
-  const [selectedDate, setSelectedDate] = useState(() => ymd(new Date()));
-  const [debouncedDate, setDebouncedDate] = useState(() => ymd(new Date()));
+  const [selectedDate, setSelectedDate] = useState(() => preferred?.localDate || ymd(new Date()));
+  const [debouncedDate, setDebouncedDate] = useState(selectedDate);
+  const initialChoice = useRef(preferred);
   const [slots, setSlots] = useState([]); // availability for selected day
   const [loading, setLoading] = useState(true);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [err, setErr] = useState("");
+  const [slotWarning, setSlotWarning] = useState("");
   const [availableMap, setAvailableMap] = useState({});
   const cacheRef = useRef(new Map());
   const inflightRef = useRef(new Map());
@@ -290,7 +296,7 @@ export default function EmployeeAvailabilityCalendar({
         const daySlots = sourceSlots.filter((slot) => slotIsAvailable(slot));
 
         // Optional: pull simple pricing from your public service endpoint if you have it
-        if (!priceInfo) {
+        if (!priceInfo && !validateSlotOnly) {
           try {
             const svc = await api.get(`/public/${companySlug}/service/${serviceId}`, {
               noCompanyHeader: true,
@@ -342,7 +348,7 @@ export default function EmployeeAvailabilityCalendar({
         setHasLoadedOnce(true);
       });
     return () => { active = false; };
-  }, [companySlug, artistId, serviceId, departmentId, debouncedDate, userTz, selectionCartKey, priceKey]);
+  }, [companySlug, artistId, serviceId, departmentId, debouncedDate, userTz, selectionCartKey, priceKey, validateSlotOnly]);
 
   useEffect(() => {
     if (managerDraftItems) return;
@@ -379,8 +385,25 @@ export default function EmployeeAvailabilityCalendar({
         : "No slots for this day"
     );
 
-    if (loading || selectedDate !== debouncedDate || !slots.length) return;
+    if (loading || selectedDate !== debouncedDate) return;
 
+    if (initialChoice.current && typeof onSlotSelect === "function") {
+      const hint = initialChoice.current;
+      initialChoice.current = null;
+      const match = slots.find(slot => String(slot.availability_id ?? slot.id) === String(hint.availability_id) &&
+        Date.parse(slot.start_utc) === Date.parse(hint.startISO) && slot.timezone === hint.tz &&
+        slot.date === hint.localDate && !slotIsFullGroup(slot));
+      if (match) {
+        const key = slotSelectionKey(match);
+        setSelectedTime(key);
+        setExplicitTime(key);
+        openedTimeDateRef.current = selectedDate;
+        onSlotSelect(choiceFromSlot(match));
+        return;
+      }
+      setSlotWarning("The selected time is no longer available for this service. Choose another time.");
+    }
+    if (validateSlotOnly || !slots.length) return;
     if (autoSelectFirstTime && !selectedTime) {
       setSelectedTime(slotSelectionKey(slots[0]));
     }
@@ -402,7 +425,7 @@ export default function EmployeeAvailabilityCalendar({
         firstBtn?.focus({ preventScroll: true });
       });
     }
-  }, [slots, selectedDate, debouncedDate, loading, isMobile, selectedTime, autoSelectFirstTime, autoScrollToTimes]);
+  }, [slots, selectedDate, debouncedDate, loading, isMobile, selectedTime, autoSelectFirstTime, autoScrollToTimes, validateSlotOnly]);
 
   /* ------------ handlers ------------ */
   const goPrevMonth = () =>
@@ -412,6 +435,8 @@ export default function EmployeeAvailabilityCalendar({
 
   const handleDateSelect = useCallback(
     (ymdValue) => {
+      initialChoice.current = null;
+      setSlotWarning("");
       setSelectedDate(ymdValue);
       setSelectedTime("");
       setExplicitTime("");
@@ -488,9 +513,9 @@ export default function EmployeeAvailabilityCalendar({
   );
 
   useEffect(() => {
-    if (!monthView) return;
+    if (!monthView || validateSlotOnly) return;
     prefetchMonthAvailability(monthView);
-  }, [monthView, prefetchMonthAvailability]);
+  }, [monthView, prefetchMonthAvailability, validateSlotOnly]);
 
   useEffect(() => {
     monthCacheRef.current.clear();
@@ -607,6 +632,10 @@ export default function EmployeeAvailabilityCalendar({
   };
 
   /* ------------ UI guards ------------ */
+  if (validateSlotOnly) {
+    if (err || slotWarning) return <Alert severity="warning">{err || slotWarning}</Alert>;
+    return loading ? <Typography role="status" variant="body2">Checking availability…</Typography> : null;
+  }
   if (loading && !hasLoadedOnce)
     return (
       <Box p={3} textAlign="center">
@@ -883,6 +912,7 @@ export default function EmployeeAvailabilityCalendar({
         </Alert>
       )}
 
+      {slotWarning && <Alert severity="warning">{slotWarning}</Alert>}
       <Box ref={timesRef} sx={{ display: dayLoading ? "none" : "flex", justifyContent: "center" }}>
         <Box sx={{ maxWidth: 680 }}>{renderTimeButtons()}</Box>
       </Box>

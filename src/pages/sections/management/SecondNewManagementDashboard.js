@@ -563,7 +563,8 @@ const panels = useMemo(
 
       icon: <EventAvailableIcon />,
 
-      element: <AllEmployeeSlotsCalendar token={token} />,
+      element: <AllEmployeeSlotsCalendar token={token} expanded={fullScreen || dialogFullscreen}
+        onExpand={fullScreen ? undefined : () => setDialogFullscreen(value => !value)} />,
       hideDefaultActions: true,
       dialogScroll: "body",
 
@@ -727,7 +728,7 @@ const panels = useMemo(
     return items.filter((panel) => allowedPanels.has(panel.key));
   },
 
-  [token, connectContext, openAnalytics, supportCapabilities, supportMode, t]
+  [token, connectContext, openAnalytics, supportCapabilities, supportMode, t, fullScreen, dialogFullscreen]
 
 );
 
@@ -804,6 +805,7 @@ const panels = useMemo(
 
     dialogFullscreen && !fullScreen;
   const analyticsOpen = openIndex === "analytics";
+  const slotsOpen = activePanel?.key === "slots";
   const immersiveBodyScroll =
     activePanel?.dialogScroll === "body" && (fullScreen || analyticsImmersive);
   const dialogScrollMode = immersiveBodyScroll
@@ -1208,7 +1210,7 @@ const panels = useMemo(
 
         fullWidth
 
-        maxWidth={activePanel?.dialogMaxWidth || "xl"}
+        maxWidth={slotsOpen ? false : activePanel?.dialogMaxWidth || "xl"}
 
         PaperProps={{
 
@@ -1218,8 +1220,9 @@ const panels = useMemo(
 
             overflow: immersiveBodyScroll ? "auto" : "hidden",
             overflowY: immersiveBodyScroll ? "auto" : undefined,
-            width: analyticsImmersive ? "100vw" : undefined,
-            maxWidth: analyticsImmersive ? "100vw" : undefined,
+            width: analyticsImmersive ? "100vw" : slotsOpen && !fullScreen ? "calc(100vw - 32px)" : undefined,
+            maxWidth: analyticsImmersive ? "100vw" : slotsOpen ? "100vw" : undefined,
+            ...(slotsOpen && !fullScreen && !analyticsImmersive ? { m: 2 } : {}),
             height: analyticsOpen ? (analyticsImmersive ? "100vh" : "calc(100vh - 48px)") : undefined,
             maxHeight: analyticsOpen ? (analyticsImmersive ? "100vh" : "calc(100vh - 48px)") : undefined,
             display: analyticsOpen ? "flex" : undefined,
@@ -1382,7 +1385,7 @@ const panels = useMemo(
 
           sx={{
 
-            p: { xs: activePanel?.key === "slots" ? 0.5 : 1.5, sm: 2.5, md: 3 },
+            p: slotsOpen ? { xs: 0.5, sm: 1 } : { xs: 1.5, sm: 2.5, md: 3 },
 
             maxHeight:
               analyticsOpen

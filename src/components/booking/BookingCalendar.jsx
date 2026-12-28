@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import TeamCalendar from "./TeamCalendar";
+import { canBlockInterval, countBookings, groupOverlaps } from "./calendarPresentation";
 import FullCalendar from "@fullcalendar/react";
 import moment from "moment-timezone";
 import {
@@ -16,7 +18,7 @@ const customer = ({ extendedProps: p }) => p.__kind === "appointment" || p.slotK
 const available = ({ extendedProps: p }) => !p.booked && !p.protected &&
   (p.slotKind === "available" || p.__kind === "availability");
 
-export function EventLabel({ event, zone, artist }) {
+export function EventLabel({ event, zone, artist, compact }) {
   const p = event.extendedProps;
   const start = moment.tz(event.start, zone);
   const end = moment.tz(event.end, zone);
@@ -25,7 +27,14 @@ export function EventLabel({ event, zone, artist }) {
   const name = booked && !(p.appointment_ids?.length > 1) && (p.bookingMeta?.client?.full_name || p.candidate_name);
   const service = booked ? p.service_name || p.bookingMeta?.service?.name : "";
   const title = p.appointment_ids?.length > 1 ? `${p.appointment_ids.length} appointments` :
-    booked ? name || service || "Appointment" : event.title;
+    booked ? name || service || "Appointment" : p.slotKind === "meeting" ? p.meeting_title || event.title : event.title;
+  if (compact) {
+    const line = { whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" };
+    return <Box sx={{ px: 0.5, fontSize: 12, lineHeight: "14px" }}>
+      <Box sx={{ ...line, fontWeight: 700 }}>{title}</Box>
+      {compact === "double" && <Box sx={line}>{[name && service, time].filter(Boolean).join(" · ")}</Box>}
+    </Box>;
+  }
   return (
     <Box sx={{ minWidth: 0, py: 0.25, px: 0.5, lineHeight: 1.25, overflowWrap: "anywhere" }}>
       <Box sx={{ fontSize: 13, fontWeight: 700 }}>{title}</Box>
@@ -36,7 +45,7 @@ export function EventLabel({ event, zone, artist }) {
   );
 }
 
-export function useCalendarView(surface, permissions, mobile) {
+function useCalendarPreference(surface, permissions, valid, fallback) {
   const employee = permissions?.employee_id;
   const company = permissions?.company_id || getAuthedCompanyId({ allowQuery: false, devDefault: null });
   const key = employee && company ? `booking-calendar:${company}:${employee}:${surface}` : null;
@@ -47,10 +56,10 @@ export function useCalendarView(surface, permissions, mobile) {
   } catch {
     // Storage may be disabled in a private browser.
   }
-  const view = selection?.key === key ? selection.view :
-    Object.hasOwn(views, saved) ? saved : mobile ? "timeGridDay" : "dayGridMonth";
+  const preferred = selection?.key === key ? selection.view : saved;
+  const view = valid(preferred) ? preferred : fallback;
   const change = value => {
-    if (!value || !Object.hasOwn(views, value)) return;
+    if (!valid(value)) return;
     setSelection({ key, view: value });
     try {
       if (key) localStorage.setItem(key, value);
@@ -59,6 +68,12 @@ export function useCalendarView(surface, permissions, mobile) {
     }
   };
   return [view, change];
+}
+
+export function useCalendarView(surface, permissions, mobile) {
+  return useCalendarPreference(surface, permissions,
+    value => Object.hasOwn(views, value) || (surface === "team" && value === "team"),
+    mobile ? "timeGridDay" : "dayGridMonth");
 }
 
 export function initialScroll(events, date, zone, now = new Date(), workingStart = "08:00") {
@@ -93,20 +108,21 @@ export function CalendarPanel({ mobile, title, onClose, children }) {
   );
 }
 
-export function SlotActions({ slot, mobile, artist, onClose, onEdit, onDelete, onMeeting, onAdd, onBlock }) {
+export function SlotActions({ slot, mobile, artist, onClose, onEdit, onDelete, onMeeting, onAdd, onBlock, onBook }) {
   const [confirm, setConfirm] = useState(false);
   const displayTime = value => moment(value, "HH:mm").format("h:mm A");
   return (
-    <CalendarPanel mobile={mobile} title={slot.empty ? "Selected time" : slot.booked ? "Reserved time" : slot.protected ? "Protected slot" : "Available time"} onClose={onClose}>
+    <CalendarPanel mobile={mobile} title={slot.blocked ? "Blocked time" : slot.empty ? "Selected time" : slot.booked ? "Reserved time" : slot.protected ? "Protected slot" : "Available time"} onClose={onClose}>
       <Stack spacing={1.5}>
         {artist && <Typography fontWeight={700}>{artist}</Typography>}
         <Typography>{moment(slot.localDate).format("ddd, MMM D, YYYY")} · {displayTime(slot.startHH)}{slot.endHH && ` – ${displayTime(slot.endHH)}`}</Typography>
         <Typography variant="body2" color="text.secondary">{slot.tz}</Typography>
         {slot.booked && <Typography>{slot.service_name || slot.meeting_title || "This time is reserved."}</Typography>}
-        {slot.protected && <Typography>This slot is protected by a booking or a manager. Contact your manager to change it.</Typography>}
+        {slot.protected && !slot.blocked && <Typography>This slot is protected by a booking or a manager. Contact your manager to change it.</Typography>}
         {!slot.empty && !slot.booked && !slot.protected && !onEdit && <Typography>Editing this slot is unavailable.</Typography>}
-        {onEdit && <Button variant="contained" onClick={onEdit}>Edit availability</Button>}
-        {onBlock && slot.block_time_supported !== false && <Button variant="outlined" onClick={onBlock}>Block time</Button>}
+        {onBook && <Button variant="contained" onClick={onBook}>Book appointment</Button>}
+        {onEdit && <Button variant={onBook ? "outlined" : "contained"} onClick={onEdit}>Edit availability</Button>}
+        {onBlock && canBlockInterval(slot) && <Button variant="outlined" onClick={onBlock}>Block time</Button>}
         {onMeeting && <Button variant="outlined" onClick={onMeeting}>Add meeting</Button>}
         {onAdd && <Button variant="contained" onClick={onAdd}>Add availability</Button>}
         {onDelete && <Button color="error" onClick={() => setConfirm(true)}>Delete availability</Button>}
@@ -129,8 +145,23 @@ export function DeleteSlotDialog({ onClose, onDelete }) {
   );
 }
 
-export default function BookingCalendar({ calendarRef, props, mobile, view, changeView, date, selectDate, ready, workingStart, artist }) {
+export default function BookingCalendar({ calendarRef, props, mobile, view, changeView, date, selectDate, ready, workingStart, artist, team }) {
   const { events, timeZone: zone, eventClick, weekends } = props;
+  const teamView = Boolean(team && view === "team");
+  const [density, setDensity] = useCalendarPreference("team-density", team?.permissions,
+    value => ["Compact", "Standard", "Comfortable"].includes(value), "Standard");
+  const teamGrid = useRef(null);
+  const [overlap, setOverlap] = useState(null);
+  const calendarEvents = useMemo(() => mobile && view === "timeGridDay" ?
+    groupOverlaps(events) : events, [events, mobile, view]);
+  const openEvent = event => {
+    const group = event.extendedProps.overlapGroup;
+    if (group) setOverlap(group);
+    else {
+      setOverlap(null);
+      eventClick({ event: { ...event, start: new Date(event.start), end: new Date(event.end) } });
+    }
+  };
   const month = view === "dayGridMonth";
   const week = view === "timeGridWeek";
   const today = calendarDateKey(new Date(), zone);
@@ -155,7 +186,7 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
   const active = useRef(null);
   useEffect(() => {
     const api = calendarRef.current?.getApi?.();
-    if (mobile && week) {
+    if (teamView || (mobile && week)) {
       active.current = null;
       return;
     }
@@ -175,23 +206,14 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [calendarRef, date, events, mobile, month, position, ready, view, week, workingStart, zone]);
+  }, [calendarRef, date, events, mobile, month, position, ready, teamView, view, week, workingStart, zone]);
 
   const move = step => selectDate(day.clone().add(step, month ? "month" : week ? "week" : "day").format("YYYY-MM-DD"));
   const selectDay = key => {
     selectDate(key);
 
   };
-  const countBookings = items => {
-    const ids = new Set();
-    items.filter(customer).forEach(event => {
-      const appointments = event.extendedProps.appointment_ids;
-      (appointments?.length ? appointments : [event.id]).forEach(id => ids.add(String(id)));
-    });
-    return ids.size;
-  };
-  const renderList = key => {
-    const items = byDay.get(key) || [];
+  const renderList = items => {
     return (
       <Stack spacing={0.75}>
         {!items.length && <Typography variant="body2" color="text.secondary">No events</Typography>}
@@ -201,8 +223,7 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
               borderLeftWidth: 4, borderColor: event.borderColor, color: "text.primary", bgcolor: event.backgroundColor }}
             onClick={() => {
 
-              selectDate(key);
-              eventClick({ event: { ...event, start: new Date(event.start), end: new Date(event.end) } });
+              openEvent(event);
             }}>
             <Box>
               <EventLabel event={event} zone={zone} artist={artist?.(event.extendedProps)}/>
@@ -244,6 +265,8 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
       ".fc .fc-timegrid-slot": { height: mobile ? 36 : undefined },
       ".fc .fc-timegrid-col.fc-day-today": { backgroundColor: "background.paper" },
       ".fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-frame": { backgroundColor: "action.selected" },
+      ".fc .fc-timegrid-now-indicator-line": { zIndex: 1, pointerEvents: "none" },
+      ".fc .fc-timegrid-col-events": { zIndex: 2 },
       ".fc .fc-timegrid-event": { borderLeftWidth: 4, borderRadius: "5px" },
       ".fc .fc-timegrid-event .fc-event-main": { overflow: "hidden" },
       ".fc .fc-daygrid-day-frame": { minHeight: mobile ? "44px !important" : undefined, backgroundColor: "background.paper" },
@@ -253,8 +276,8 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
       ".fc .fc-timegrid-slot-label-cushion": { fontSize: 11, whiteSpace: "nowrap" } }}>
       <Stack direction={{ xs: "column", md: "row" }} alignItems="stretch" spacing={0.5} sx={{ mb: 0.75 }}>
         <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, value) => changeView(value)}
-          aria-label="Calendar view" sx={{ "& button": { flex: 1, minHeight: 40, px: 2, textTransform: "none" } }}>
-          {Object.entries(views).map(([key, label]) => <ToggleButton key={key} value={key}>{label}</ToggleButton>)}
+          aria-label="Calendar view" sx={{ "& button": { flex: 1, minHeight: 40, px: team ? 0.5 : 2, textTransform: "none" } }}>
+          {Object.entries(team ? { ...views, team: "Team" } : views).map(([key, label]) => <ToggleButton key={key} value={key}>{label}</ToggleButton>)}
         </ToggleButtonGroup>
         <Stack direction="row" alignItems="center" justifyContent="space-between" flex={1}>
           <IconButton aria-label="Previous" onClick={() => move(-1)}><ChevronLeft/></IconButton>
@@ -266,8 +289,11 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
           <IconButton aria-label="Choose date" aria-expanded={showPicker} onClick={() => setShowPicker(!showPicker)}>
             <CalendarToday fontSize="small" color="primary"/>
           </IconButton>
-          {!month && date === today && !(mobile && week) && <Button size="small" sx={{ minWidth: 0, px: 0.5 }}
-            onClick={() => calendarRef.current?.getApi()?.scrollToTime(moment.tz(zone).subtract(15, "minutes").format("HH:mm:ss"))}>Now</Button>}
+          {!month && date === today && !(mobile && week) && !(mobile && teamView) && <Button size="small" sx={{ minWidth: 0, px: 0.5 }}
+            onClick={() => {
+              if (teamView) teamGrid.current?.scrollToNow();
+              else calendarRef.current?.getApi()?.scrollToTime(moment.tz(zone).subtract(15, "minutes").format("HH:mm:ss"));
+            }}>Now</Button>}
         </Stack>
       </Stack>
       {showPicker && <Box component="input" type="date" aria-label="Calendar date" value={date}
@@ -276,7 +302,7 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
         }}
         sx={{ display: "block", mx: "auto", mb: 1, p: 1, border: "1px solid", borderColor: "divider",
           color: "text.primary", bgcolor: "background.paper", borderRadius: 1, fontSize: 16 }}/>}
-      {mobile && !month && !week && <Stack direction="row" spacing={0.25} sx={{ mb: 0.75 }}>
+      {mobile && !teamView && !month && !week && <Stack direction="row" spacing={0.25} sx={{ mb: 0.75 }}>
         {days.map(d => <Button key={d.format("YYYY-MM-DD")} size="small" aria-label={d.format("dddd, MMMM D")}
           aria-pressed={d.isSame(day, "day")} onClick={() => selectDate(d.format("YYYY-MM-DD"))}
           variant={d.isSame(day, "day") ? "contained" : "text"}
@@ -284,7 +310,12 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
           {d.format("ddd")}<strong>{d.format("D")}</strong>
         </Button>)}
       </Stack>}
-      {mobile && week ? (
+      {teamView ? (
+        <TeamCalendar date={date} zone={zone} events={team.events} team={team} mobile={mobile}
+          gridActions={teamGrid} density={density} setDensity={setDensity} ready={ready} initialScroll={initialScroll}
+          onSelect={team.onSelect} renderList={renderList} onEvent={openEvent}
+          renderLabel={(event, compact) => <EventLabel event={event} zone={zone} compact={compact}/>}/>
+      ) : mobile && week ? (
         <Stack spacing={1.25}>
           {days.map(d => {
             const key = d.format("YYYY-MM-DD");
@@ -297,7 +328,7 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
                 {entries.length ? `${count} appointment${count === 1 ? "" : "s"}` : "No events"}
               </Typography>
             </Button>
-            {entries.length > 0 && renderList(key)}
+            {entries.length > 0 && renderList(entries)}
           </Box>;
           })}
         </Stack>
@@ -309,16 +340,21 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
           expandRows={!(mobile && month)} eventMinHeight={mobile ? 30 : 24}
           dayHeaderFormat={mobile ? { weekday: "short" } : undefined}
           height={month ? (mobile ? "auto" : 540) : mobile ? "max(350px, calc(100dvh - 242px))" : 700}
-          events={mobile && month ? [] : events}
+          events={mobile && month ? [] : calendarEvents}
+          eventClick={info => info.event.extendedProps.overlapGroup ? openEvent(info.event) : eventClick(info)}
+          eventContent={info => info.event.extendedProps.overlapGroup ?
+            <EventLabel event={info.event} zone={zone}/> : props.eventContent(info)}
           dayCellContent={mobile && month ? monthCell : undefined}
           dayCellClassNames={info => calendarDateKey(info.date, zone) === date ? ["calendar-selected"] : []}
           dateClick={info => mobile && month ? selectDay(info.dateStr.slice(0, 10)) : props.dateClick(info)}/>
       )}
+      {overlap && <CalendarPanel mobile={mobile} title={countBookings(overlap) === overlap.length ? `${overlap.length} appointments` : `${overlap.length} events`}
+        onClose={() => setOverlap(null)}>{renderList(overlap)}</CalendarPanel>}
       {mobile && month && (
         <Box sx={{ mt: 1 }}>
           <Typography variant="caption" color="text.secondary">Number of appointments · Green dot for availability · Square for other events</Typography>
           <Typography fontWeight={700} sx={{ my: 1 }}>{day.format("dddd, MMM D")} · {countBookings(byDay.get(date) || [])} appointments</Typography>
-          {renderList(date)}
+          {renderList(byDay.get(date) || [])}
         </Box>
       )}
     </Box>

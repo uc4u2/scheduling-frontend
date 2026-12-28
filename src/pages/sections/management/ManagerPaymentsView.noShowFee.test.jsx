@@ -107,6 +107,15 @@ describe("ManagerPaymentsView no-show fee confirmation", () => {
     });
   });
 
+  it("opens payment history directly without opening a charge or issuing a payment", async () => {
+    mockLocationSearch = "?appointmentId=41&intent=view";
+    render(<ManagerPaymentsView />);
+    expect(await screen.findByText("Payment History")).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith("/api/payments/list/41");
+    expect(api.get).not.toHaveBeenCalledWith("/api/manager/clients/9/payment-methods");
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
   it("shows a separate explicit fee with no hard-coded fallback and sends its purpose", async () => {
     render(<ManagerPaymentsView />);
 

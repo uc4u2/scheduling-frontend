@@ -6,6 +6,7 @@ import {
   Stack, TextField, Typography,
 } from "@mui/material";
 import api from "../../utils/api";
+import { durationLabel } from "./calendarPresentation";
 import { DeleteSlotDialog } from "./BookingCalendar";
 
 const timeLabel = time => moment(time, "HH:mm").format("h:mm A");
@@ -46,6 +47,7 @@ export default function AvailabilityEditor({ slot, mobile, artist, blockUrl, onS
   const field = (key, label) => (
     <TextField fullWidth type={key === "date" ? "date" : "time"} label={label}
       value={values[key]} disabled={saving || Boolean(preview)}
+      inputProps={key === "date" ? undefined : { step: 60 }}
       InputLabelProps={{ shrink: true }}
       onChange={event => setValues({ ...values, [key]: event.target.value })}/>
   );
@@ -66,9 +68,9 @@ export default function AvailabilityEditor({ slot, mobile, artist, blockUrl, onS
             {field("start_time", "Start time")}
             {field("end_time", "End time")}
           </Stack>
-          {!blockUrl && duration > 0 && <Typography variant="body2">Duration · {duration} min</Typography>}
+          {!blockUrl && duration > 0 && <Typography variant="body2">Duration · {durationLabel(duration)}</Typography>}
           {preview && <Alert severity="info">
-            <strong>Remaining availability · {Math.floor(preview.remaining_minutes / 60)}h {preview.remaining_minutes % 60}m</strong>
+            <strong>Remaining availability · {durationLabel(preview.remaining_minutes)}</strong>
             {preview.after.map(part => <div key={part.start_utc}>
               {timeLabel(part.start_time)} – {timeLabel(part.end_time)}
             </div>)}

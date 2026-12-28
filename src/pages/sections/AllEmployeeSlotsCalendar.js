@@ -1,6 +1,9 @@
 // src/pages/sections/management/AllEmployeeSlotsCalendar.js
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { durationLabel, individualAppointments } from "../../components/booking/calendarPresentation";
 import AvailabilityEditor from "../../components/booking/AvailabilityEditor";
+import ClientBookingView from "./management/ClientBookingView";
+import ReassignBookingDialog from "./management/ReassignBookingDialog";
 import BookingCalendar, { SlotActions, DeleteSlotDialog, EventLabel, useCalendarView } from "../../components/booking/BookingCalendar";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
@@ -73,7 +76,84 @@ import {
   formatCalendarDateLabel,
 } from "../../utils/bookingCheckout";
 
-const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
+  const formatMoney = (amount, currency = "CAD") => {
+    const numeric = Number(amount || 0);
+    try {
+      return new Intl.NumberFormat(undefined, {
+        style: "currency",
+        currency: String(currency || "CAD").toUpperCase(),
+        maximumFractionDigits: 2,
+      }).format(numeric);
+    } catch {
+      return `${numeric.toFixed(2)} ${currency || "CAD"}`;
+    }
+  };
+
+const BookingDetails = ({ slot, artist }) => {
+  const booking = slot.bookingMeta || {};
+  const name = booking.client?.full_name || slot.candidate_name;
+  const zone = booking.appointment_timezone || slot.tz;
+  const start = moment.tz(booking.start_iso_local || slot.startISO, zone);
+  const end = moment.tz(booking.end_iso_local || slot.endISO, zone);
+  const payments = booking.payments || [];
+  const status = booking.payment_status || "";
+  const captured = payments.some(item => ["paid", "captured", "succeeded", "completed"].includes(item.status) &&
+    item.type !== "refund" && item.type !== "tip" && item.provider !== "package" && Number(item.amount) > 0);
+  const paid = status !== "refunded" && (captured || ["paid", "deposit", "partial_payment", "partially_paid", "partial", "partially_refunded"].includes(status));
+  const startLabel = start.format("ddd, MMM D, YYYY · h:mm A");
+  const endLabel = end.format(start.isSame(end, "day") ? "h:mm A" : "MMM D, h:mm A");
+  return (
+    <Stack spacing={1.25}>
+      {name && <Typography variant="h6" fontWeight={700}>{name}</Typography>}
+      <Typography fontWeight={600}>{booking.service?.name || slot.service_name || slot.meeting_title || "Reserved time"}</Typography>
+      <Typography variant="body2">{artist}</Typography>
+      <Box>
+        <Typography fontWeight={600}>{startLabel} – {endLabel}</Typography>
+        <Typography variant="body2" color="text.secondary">{zone} · {durationLabel(end.diff(start, "minutes"))}</Typography>
+      </Box>
+      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+        <Chip label={`Booking · ${(booking.status || "booked").replaceAll("_", " ")}`} />
+        {slot.primaryAppointmentId && <Chip label={`Payment · ${status ? status.replaceAll("_", " ") : "Unavailable"}`} />}
+      </Stack>
+      {slot.primaryAppointmentId && (!booking.status || booking.status === "booked") && paid &&
+        <Alert severity="warning">Cancelling does not issue a refund. Review payments separately.</Alert>}
+      {!slot.primaryAppointmentId && <Typography variant="body2">Closing availability preserves this booking.</Typography>}
+      <Box component="details" sx={{ "& summary": { cursor: "pointer", py: 1, color: "primary.main" } }}>
+        <summary>More details</summary>
+        <Stack spacing={1} sx={{ overflowWrap: "anywhere" }}>
+          {slot.primaryAppointmentId && <Typography variant="body2">Booking ID: {slot.primaryAppointmentId}</Typography>}
+          {booking.client?.email && <a href={`mailto:${booking.client.email}`}>{booking.client.email}</a>}
+          {booking.client?.phone && <a href={`tel:${booking.client.phone}`}>{booking.client.phone}</a>}
+          {payments.map((p, i) => <Typography key={i} variant="body2">
+            {p.status || p.type} {p.amount != null && (p.currency || booking.currency)
+              ? formatMoney(p.amount, p.currency || booking.currency) : ""}
+          </Typography>)}
+          {booking.manager_note && <Typography variant="body2">{booking.manager_note}</Typography>}
+          {(booking.meeting_link || slot.meeting_link) && <Typography variant="body2">{booking.meeting_link || slot.meeting_link}</Typography>}
+        </Stack>
+      </Box>
+    </Stack>
+  );
+};
+
+function bookingPaymentAction(booking, permissions) {
+  if (!permissions?.can_manage_team_checkout || !booking?.id) return null;
+  const status = booking.payment_status;
+  const due = booking.amount_contract;
+  const canCollect = booking.status === "completed" && booking.client?.id && due?.status === "resolved" &&
+    booking.currency_contract?.status === "resolved" && due.remaining_cents > 0;
+  if (canCollect && ["unpaid", "partial_payment", "partially_paid", "partial", "deposit"].includes(status)) {
+    const partial = status !== "unpaid" || due.net_service_paid_cents > 0;
+    return { intent: "collect", label: partial ? "Collect remaining balance" : "Proceed to checkout" };
+  }
+  if (["paid", "partially_refunded", "refunded", "partial_payment", "partially_paid", "partial", "deposit"].includes(status) ||
+      due?.net_service_paid_cents > 0) {
+    return { intent: "view", label: "Manage payments", refundable: ["paid", "partially_refunded"].includes(status) };
+  }
+  return null;
+}
+
+const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onExpand, initialDate }) => {
   const { t } = useTranslation();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
@@ -150,9 +230,8 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   };
 
   /* ------------------------------ state ------------------------------ */
-  const [reassignOpen, setReassignOpen] = useState(false);
-  const [reassignFor, setReassignFor] = useState(null);          // the clicked booked event
-  const [reassignRecruiterId, setReassignRecruiterId] = useState("");
+  const [reassignFor, setReassignFor] = useState(null);
+  const [bookingSlot, setBookingSlot] = useState(null);
 
   const [departments, setDepartments] = useState([]);
   const [departmentFilter, setDepartmentFilter] = useState("all");
@@ -167,7 +246,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
 
   // “Setmore-style” day rail: which day is selected in the grid?
   const [selectedDate, setSelectedDate] = useState(() =>
-    requestedDate || calendarDateKey(new Date(), viewerTimezone)
+    requestedDate || initialDate || calendarDateKey(new Date(), viewerTimezone)
   );
 
   // modal + form for creating/editing meetings (unchanged)
@@ -234,6 +313,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   const availabilityMutationContextRef = useRef(0);
   const [bookingCatalog, setBookingCatalog] = useState([]);
   const [bookedSlotOpen, setBookedSlotOpen] = useState(false);
+  const [confirmCancellation, setConfirmCancellation] = useState(false);
   const [bookingOptions, setBookingOptions] = useState(null);
   const [bookedSlotLoading, setBookedSlotLoading] = useState(false);
   const [selectedBookedSlot, setSelectedBookedSlot] = useState(null);
@@ -365,12 +445,8 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
     ) {
       setSelectedRecruiter(requestedRecruiterId);
     }
-    if (requestedDate) {
-      setSelectedDate(requestedDate);
-
-    }
     focusedDaySlotsRef.current = false;
-  }, [recruiters, requestedDate, requestedRecruiterId]);
+  }, [recruiters, requestedRecruiterId]);
 
   /* --------------------------- derived & helpers --------------------------- */
 
@@ -426,6 +502,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   }, [bookingCatalog]);
 
   const getSlotKind = (raw) => {
+    if (raw.blocked) return "blocked";
     if (!raw.booked) return "available";
     if (Array.isArray(raw.appointment_ids) && raw.appointment_ids.length) return "client_booking";
     if (Array.isArray(raw.booking_ids) && raw.booking_ids.length) return "candidate_booking";
@@ -445,18 +522,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
     }
   };
 
-  const formatMoney = (amount, currency = "CAD") => {
-    const numeric = Number(amount || 0);
-    try {
-      return new Intl.NumberFormat(undefined, {
-        style: "currency",
-        currency: String(currency || "CAD").toUpperCase(),
-        maximumFractionDigits: 2,
-      }).format(numeric);
-    } catch {
-      return `${numeric.toFixed(2)} ${currency || "CAD"}`;
-    }
-  };
+
 
   const getSlotVisuals = (slotLike) => {
     switch (getSlotKind(slotLike)) {
@@ -586,6 +652,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   };
 
   const closeBookedSlotDialog = () => {
+    setConfirmCancellation(false);
     setBookedSlotOpen(false);
     setSelectedBookedSlot(null);
   };
@@ -635,7 +702,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         { headers: { Authorization: `Bearer ${token}` } }
       );
       closeBookedSlotDialog();
-      setSuccessMessage("Booking cancelled. Check the calendar for remaining availability. Refunds are handled separately.");
+      setSuccessMessage("Booking cancelled. Check the calendar for remaining availability.");
       window.dispatchEvent(new Event("slots:refresh"));
       await Promise.all([fetchEvents(), fetchBookingCatalog()]);
     } catch (e) {
@@ -671,15 +738,19 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
     }
   };
 
-  const openRefundHub = () => {
+  const paymentAction = bookingPaymentAction(selectedBookedSlot?.bookingMeta, permissions);
+  const openPaymentHub = (intent) => {
     if (!selectedBookedSlot?.primaryAppointmentId) return;
     const params = new URLSearchParams({
       appointmentId: String(selectedBookedSlot.primaryAppointmentId),
       clientId: String(selectedBookedSlot.bookingMeta?.client?.id || ""),
-      email: selectedBookedSlot.bookingMeta?.client?.email || "",
-      company: window.location.hostname || "",
-      intent: "refund",
+      intent,
     });
+    if (intent === "collect") {
+      const booking = selectedBookedSlot.bookingMeta;
+      params.set("amount", (booking.amount_contract.remaining_cents / 100).toFixed(2));
+      params.set("currency", booking.currency_contract.currency);
+    }
     window.location.href = `/manager/payments?${params.toString()}`;
   };
 
@@ -705,14 +776,18 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
     }
   };
 
-  const canEditSlot = slot => !slot.booked && !slot.protected &&
+  const canEditSlot = slot => !slot.booked && !slot.protected && !slot.blocked &&
     (!slot.created_by_manager || isManagerUser) && canManageTeam &&
     !deniedForSelf(slot.recruiter_id, "can_edit_availability") &&
     Boolean(slot.recruiter_id && availabilityIdFromEvent(slot));
 
   const onEventClick = ({ event }) => {
     const slot = toUiSlot(event.extendedProps);
-    setSelectedDate(calendarDateKey(event.start, calendarTimezone));
+    if (calendarView !== "team") setSelectedDate(calendarDateKey(event.start, calendarTimezone));
+    if (slot.blocked) {
+      setActionSlot({ ...slot, protected: true });
+      return;
+    }
     if (slot.booked) {
       handleChipClick(slot);
       return;
@@ -977,13 +1052,19 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   const calendarEvents = filteredEvents.map((e) => {
     const empColor = getEmpAccent(e.recruiter_id);
     const visuals = getSlotVisuals(e);
+    const kind = getSlotKind(e);
+    const protectedTime = !e.booked && (e.protected || (e.created_by_manager && !isManagerUser));
+    const color = kind === "blocked" ? theme.palette.grey[600] :
+      protectedTime ? theme.palette.warning.main :
+        kind === "meeting" ? theme.palette.secondary.main :
+          e.booked ? theme.palette.primary.main : theme.palette.success.main;
     return {
       id: e.id,
-      title: e.protected && !e.booked ? "Protected slot" : visuals.label,
+      title: kind === "blocked" ? "Blocked time" : protectedTime ? "Protected slot" : visuals.label,
       start: e.start,
       end: e.end,
-      backgroundColor: alpha(e.booked ? theme.palette.primary.main : theme.palette.success.main, 0.09),
-      borderColor: e.booked ? theme.palette.primary.main : theme.palette.success.main,
+      backgroundColor: alpha(color, 0.13),
+      borderColor: color,
       textColor: visuals.text,
       classNames: [e.booked ? "slot-booked" : "slot-available", `slot-${getSlotKind(e)}`],
       extendedProps: { ...e, protected: e.protected || (e.created_by_manager && !isManagerUser), status: e.__status, _empColor: empColor, slotKind: getSlotKind(e), bookingMeta: e.appointment_ids?.length ? bookingCatalogById.get(String(e.appointment_ids[0])) || null : null },
@@ -991,6 +1072,15 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   });
 
   // Common props
+  const team = isManagerUser ? {
+    permissions, expanded, showFree: !statusFilter.length,
+    artists: recruiters.filter(r => departmentFilter === "all" || String(r.department_id) === String(departmentFilter))
+      .map(r => ({ id: r.id, name: recruiterDisplayName(r) })),
+    selected: selectedRecruiter,
+    onSelect: setSelectedRecruiter,
+    events: calendarView === "team" ? individualAppointments(calendarEvents, bookingCatalogById) : [],
+  } : undefined;
+
   const baseCalProps = {
     plugins: [dayGridPlugin, timeGridPlugin, interactionPlugin, luxonPlugin],
     timeZone: calendarTimezone,
@@ -1081,13 +1171,13 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   return (
     <Box
       sx={{
-        my: { xs: 0, sm: 4 },
+        my: calendarView === "team" ? 0 : { xs: 0, sm: 4 },
         minWidth: 0,
         ...vars,
         display: "flex",
         flexDirection: "column",
-        minHeight: { xs: "auto", md: "calc(100vh - 220px)" },
-        gap: { xs: 0.5, sm: 2 },
+        minHeight: calendarView === "team" ? 0 : { xs: "auto", md: "calc(100vh - 220px)" },
+        gap: calendarView === "team" ? 0.5 : { xs: 0.5, sm: 2 },
       }}
     >
       {/* Scoped FullCalendar polish for this surface only. */}
@@ -1156,20 +1246,23 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         alignItems={{ xs: "flex-start", md: "center" }}
         justifyContent="space-between"
         spacing={2}
-        sx={{ mb: { xs: 0, sm: 2 } }}
+        sx={{ mb: calendarView === "team" ? 0 : { xs: 0, sm: 2 } }}
       >
         <Box>
-          <Typography sx={{ display: { xs: "none", sm: "block" } }} variant="h5" fontWeight={700}>
+          {calendarView !== "team" && <Typography sx={{ display: { xs: "none", sm: "block" } }} variant="h5" fontWeight={700}>
             Team Availability
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ display: { xs: "none", sm: "block" } }}>
+          </Typography>}
+          {calendarView !== "team" && <Typography variant="body2" color="text.secondary" sx={{ display: { xs: "none", sm: "block" } }}>
             Manage bookable slots for employees.
-          </Typography>
+          </Typography>}
           <Typography variant="caption" color="text.secondary">
             Calendar timezone: {tzLabel}
           </Typography>
         </Box>
-        {!isSmDown && meetingControls}
+        {calendarView === "team" && onExpand && <Button size="small" onClick={onExpand}>
+          {expanded ? "Exit expanded view" : "Expand calendar"}
+        </Button>}
+        {!isSmDown && calendarView !== "team" && meetingControls}
       </Stack>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -1183,7 +1276,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         defaultExpanded={false}
         disableGutters
         sx={{
-          mb: { xs: 0, sm: 2 },
+          mb: calendarView === "team" ? 0 : { xs: 0, sm: 2 },
           borderRadius: 1,
           border: `1px solid ${theme.palette.divider}`,
           backgroundColor: theme.palette.background.paper,
@@ -1206,7 +1299,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
           </Box>
         </AccordionSummary>
         <AccordionDetails id="team-availability-filter-options" sx={{ pt: 0 }}>
-          {isSmDown && meetingControls}
+          {(isSmDown || calendarView === "team") && meetingControls}
         <Stack direction={{ xs: "column", md: "row" }} spacing={2} alignItems={{ xs: "stretch", md: "center" }} useFlexGap flexWrap="wrap">
         <FormControl sx={{ minWidth: 200, flex: 1 }}>
           <InputLabel id="team-availability-department-label">Department</InputLabel>
@@ -1312,11 +1405,11 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         <Paper
           className="team-availability-calendar"
           sx={{
-            p: { xs: 0.75, sm: compactDensity ? 1 : 2 },
+            p: calendarView === "team" ? 0.5 : { xs: 0.75, sm: compactDensity ? 1 : 2 },
             minHeight: 0,
             borderRadius: 1,
             border: `1px solid ${theme.palette.divider}`,
-            overflowX: "auto",
+            overflowX: calendarView === "team" ? "visible" : "auto",
             overflowY: "visible",
             width: "100%",
             maxWidth: "100%",
@@ -1325,10 +1418,10 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         >
           <BookingCalendar calendarRef={calRef} props={baseCalProps} mobile={isSmDown}
             view={calendarView} changeView={setCalendarView} date={selectedDate} selectDate={setSelectedDate}
-            ready={eventsReady} artist={getEmployeeName}/>
+            ready={eventsReady} artist={getEmployeeName} team={team}/>
         </Paper>
 
-        <Paper ref={daySlotsRef} sx={{ p: 2, scrollMarginTop: 72, display: { xs: focusDaySlots ? "block" : "none", sm: "block" } }} elevation={0} variant="outlined">
+        {calendarView !== "team" && <Paper ref={daySlotsRef} sx={{ p: 2, scrollMarginTop: 72, display: { xs: focusDaySlots ? "block" : "none", sm: "block" } }} elevation={0} variant="outlined">
         <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-start", sm: "center" }} spacing={1} sx={{ mb: 1 }}>
           <Typography variant="subtitle1" fontWeight={700}>
             {formatCalendarDateLabel(selectedDate, undefined, calendarTimezone)} — {daySlots.length} slot(s)
@@ -1490,7 +1583,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
             ))}
           </Stack>
         )}
-      </Paper>
+      </Paper>}
       </Box>
 
       {/* Create/Edit modal (unchanged core) */}
@@ -1582,92 +1675,43 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         </DialogContent>
         <DialogActions><Button onClick={() => setBookingOptions(null)}>Close</Button></DialogActions>
       </Dialog>}
-      {bookedSlotOpen && <Dialog open onClose={closeBookedSlotDialog} maxWidth="sm" fullWidth>
-        <DialogTitle>{selectedBookedSlot ? getSlotKindLabel(selectedBookedSlot) : "Booked Slot"}</DialogTitle>
+      {bookedSlotOpen && selectedBookedSlot && <Dialog open onClose={closeBookedSlotDialog} maxWidth="sm" fullWidth
+        PaperProps={{ sx: { m: { xs: 1, sm: 4 }, width: { xs: "calc(100% - 16px)", sm: "100%" } } }}>
+        <DialogTitle>{confirmCancellation ? "Cancel this appointment?" : getSlotKindLabel(selectedBookedSlot)}</DialogTitle>
         <DialogContent dividers>
-          <Stack spacing={2}>
-            {selectedBookedSlot && (
-              <>
-                <Alert severity="info">
-                  {selectedBookedSlot.bookingMeta?.local_start_time || selectedBookedSlot.startHH}–
-                  {selectedBookedSlot.bookingMeta?.local_end_time || selectedBookedSlot.endHH} on {selectedBookedSlot.bookingMeta?.local_date || selectedBookedSlot.localDate}
-                  { ` • ${selectedBookedSlot.bookingMeta?.appointment_timezone || selectedBookedSlot.tz}` }
-                </Alert>
-                <Stack spacing={1}>
-                  {selectedBookedSlot.primaryAppointmentId ? (
-                    <Typography variant="body2"><strong>Booking ID:</strong> {selectedBookedSlot.primaryAppointmentId}</Typography>
-                  ) : null}
-                  <Typography variant="body2"><strong>Employee:</strong> {getEmployeeName(selectedBookedSlot)}</Typography>
-                  <Typography variant="body2"><strong>Service:</strong> {selectedBookedSlot.service_name || selectedBookedSlot.bookingMeta?.service?.name || "—"}</Typography>
-                  <Typography variant="body2"><strong>Client:</strong> {selectedBookedSlot.bookingMeta?.client?.full_name || selectedBookedSlot.candidate_name || "—"}</Typography>
-                  {selectedBookedSlot.bookingMeta?.client?.email ? (
-                    <Typography variant="body2"><strong>Email:</strong> <a href={`mailto:${selectedBookedSlot.bookingMeta.client.email}`}>{selectedBookedSlot.bookingMeta.client.email}</a></Typography>
-                  ) : null}
-                  {selectedBookedSlot.bookingMeta?.client?.phone ? (
-                    <Typography variant="body2"><strong>Phone:</strong> <a href={`tel:${selectedBookedSlot.bookingMeta.client.phone}`}>{selectedBookedSlot.bookingMeta.client.phone}</a></Typography>
-                  ) : null}
-                  <Typography variant="body2"><strong>Status:</strong> {selectedBookedSlot.bookingMeta?.status || "booked"}</Typography>
-                  {selectedBookedSlot.primaryAppointmentId ? (
-                    <Typography variant="body2"><strong>Payment:</strong> {selectedBookedSlot.bookingMeta?.payment_status || "unpaid"}</Typography>
-                  ) : null}
-                  {Array.isArray(selectedBookedSlot.bookingMeta?.payments) && selectedBookedSlot.bookingMeta.payments.length ? (
-                    <Typography variant="body2">
-                      <strong>Payments:</strong> {selectedBookedSlot.bookingMeta.payments.map((p) => `${p.status || p.type || "txn"} ${p.amount != null ? formatMoney(p.amount, p.currency || selectedBookedSlot.bookingMeta?.currency || "CAD") : ""}`.trim()).join(" • ")}
-                    </Typography>
-                  ) : null}
-                  {selectedBookedSlot.bookingMeta?.manager_note ? (
-                    <Typography variant="body2"><strong>Manager note:</strong> {selectedBookedSlot.bookingMeta.manager_note}</Typography>
-                  ) : null}
-                  {(selectedBookedSlot.bookingMeta?.meeting_link || selectedBookedSlot.meeting_link) ? (
-                    <Typography variant="body2" sx={{ wordBreak: "break-all" }}>
-                      <strong>Meeting link:</strong> {selectedBookedSlot.bookingMeta?.meeting_link || selectedBookedSlot.meeting_link}
-                    </Typography>
-                  ) : null}
-                </Stack>
-                {selectedBookedSlot.primaryAppointmentId ? (
-                  <Alert severity="warning">
-                    If this booking was paid, canceling will free the slot but refund must be handled separately from the refund/payment page.
-                  </Alert>
-                ) : (
-                  <Alert severity="info">
-                    This booked time is preserved by Close day. Availability can be closed around it, but the booking itself must be managed separately.
-                  </Alert>
-                )}
-              </>
-            )}
-          </Stack>
+          <BookingDetails slot={selectedBookedSlot} artist={getEmployeeName(selectedBookedSlot)} />
+          {confirmCancellation && <Alert severity="warning">This will cancel the selected appointment.</Alert>}
         </DialogContent>
-        <DialogActions sx={{ flexWrap: "wrap", gap: 0.5 }}>
+        <DialogActions sx={{ p: 1.5, gap: 1, flexWrap: "wrap", "& button": {
+          minHeight: 44, textTransform: "none", flex: { xs: "1 1 42%", sm: "1 1 auto" },
+        } }}>
+          {confirmCancellation ? <>
+            <Button disabled={bookedSlotLoading} onClick={() => setConfirmCancellation(false)}>Keep appointment</Button>
+            <Button color="error" variant="contained" onClick={handleCancelBookedSlot} disabled={bookedSlotLoading}>
+              Confirm cancellation
+            </Button>
+          </> : <>
+          {isManagerUser && selectedBookedSlot.primaryAppointmentId && paymentAction &&
+            <Button variant="contained" onClick={() => openPaymentHub(paymentAction.intent)}>{paymentAction.label}</Button>}
+          {(selectedBookedSlot.bookingMeta?.meeting_link || selectedBookedSlot.meeting_link) &&
+            <Button variant="outlined" onClick={openMeetingLink}>Join meeting</Button>}
+          {isManagerUser && selectedBookedSlot.primaryAppointmentId && <>
+            {permissions.can_view_clients && selectedBookedSlot.bookingMeta?.client?.id &&
+              <Button onClick={() => { window.location.href = "/manager/clients/" + encodeURIComponent(selectedBookedSlot.bookingMeta.client.id); }}>
+                View client
+              </Button>}
+            {selectedBookedSlot.bookingMeta?.id && selectedBookedSlot.bookingMeta.status === "booked" &&
+              <Button variant="outlined" onClick={() => setReassignFor(selectedBookedSlot.bookingMeta)}>Reassign artist</Button>}
+            {paymentAction?.refundable && <Button variant="outlined" onClick={() => openPaymentHub("refund")}>Refund</Button>}
+            <Button variant="outlined" onClick={openBookingRescheduleDialog} disabled={bookedSlotLoading}>
+              Reschedule
+            </Button>
+            <Button color="error" onClick={() => setConfirmCancellation(true)} disabled={bookedSlotLoading}>
+              Cancel booking
+            </Button>
+          </>}
           <Button onClick={closeBookedSlotDialog}>Close</Button>
-          <Button
-            variant="outlined"
-            onClick={openMeetingLink}
-            disabled={!(selectedBookedSlot?.bookingMeta?.meeting_link || selectedBookedSlot?.meeting_link)}
-          >
-            Join meeting
-          </Button>
-          <Button
-            variant="outlined"
-            onClick={openRefundHub}
-            disabled={!isManagerUser || !selectedBookedSlot?.primaryAppointmentId}
-          >
-            Payments / refund
-          </Button>
-          <Button
-            variant="outlined"
-            onClick={openBookingRescheduleDialog}
-            disabled={!isManagerUser || !selectedBookedSlot?.primaryAppointmentId || bookedSlotLoading}
-          >
-            Reschedule
-          </Button>
-          <Button
-            color="error"
-            variant="contained"
-            onClick={handleCancelBookedSlot}
-            disabled={!isManagerUser || !selectedBookedSlot?.primaryAppointmentId || bookedSlotLoading}
-          >
-            Cancel booking
-          </Button>
+          </>}
         </DialogActions>
       </Dialog>}
 
@@ -1698,7 +1742,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
               />
             </Stack>
             <Alert severity="info">
-              Rescheduling keeps the booking active and updates the occupied slot. Paid bookings are not refunded automatically.
+              Rescheduling keeps the booking active and updates the occupied slot.
             </Alert>
           </Stack>
         </DialogContent>
@@ -1710,13 +1754,28 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         </DialogActions>
       </Dialog>
 
+      {reassignFor && isManagerUser && <ReassignBookingDialog booking={reassignFor} recruiters={recruiters} departments={departments}
+        onClose={() => setReassignFor(null)} onSuccess={() => {
+          closeBookedSlotDialog();
+          setSuccessMessage("Artist reassigned.");
+          refreshAll();
+        }}/>}
+      {bookingSlot && isManagerUser && <Dialog open fullWidth maxWidth="sm" fullScreen={isSmDown}
+        onClose={() => setBookingSlot(null)} aria-labelledby="calendar-booking-title">
+        <DialogContent><ClientBookingView token={token} initialSlot={bookingSlot} calendarTimezone={calendarTimezone} onCreated={refreshAll}/></DialogContent>
+        <DialogActions><Button onClick={() => setBookingSlot(null)}>Close</Button></DialogActions>
+      </Dialog>}
       {actionSlot && <SlotActions slot={actionSlot} mobile={isSmDown} artist={getEmployeeName(actionSlot)}
         onClose={() => setActionSlot(null)}
+        onBook={isManagerUser && actionSlot.availability_id && !actionSlot.booked && !actionSlot.protected &&
+          !actionSlot.blocked && actionSlot.recruiter_id && Date.parse(actionSlot.startISO) > Date.now() &&
+          (actionSlot.mode !== "group" || actionSlot.seats_left > 0)
+          ? () => { setBookingSlot(actionSlot); setActionSlot(null); } : undefined}
         onBlock={canEditSlot(actionSlot) && !deniedForSelf(actionSlot.recruiter_id, "can_close_slots")
           ? () => openSlotEditor(actionSlot, true) : undefined}
         onEdit={canEditSlot(actionSlot) ? () => openSlotEditor(actionSlot) : undefined}
         onDelete={canEditSlot(actionSlot) ? () => { setChipSlot(actionSlot); setActionSlot(null); setConfirmDelete(true); } : undefined}
-        onMeeting={canManageTeam && !actionSlot.protected && actionSlot.recruiter_id &&
+        onMeeting={canManageTeam && !actionSlot.protected && !actionSlot.blocked && actionSlot.recruiter_id &&
           !deniedForSelf(actionSlot.recruiter_id, "can_edit_availability") ?
           () => { setActionSlot(null); handleChipClick(actionSlot); } : undefined}/>}
       {confirmDelete && <DeleteSlotDialog onClose={() => setConfirmDelete(false)}

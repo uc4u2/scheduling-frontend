@@ -12,6 +12,8 @@ import { getBookingBlockedDisplayMessage } from "../../../utils/bookingErrors";
 import EmployeeAvailabilityCalendar from "../../client/EmployeeAvailabilityCalendar";
 import ManagerRecurringPanel from "./ManagerRecurringPanel";
 import { slotOccurrenceLabel } from "../../../utils/bookingSlots";
+import { durationLabel } from "../../../components/booking/calendarPresentation";
+import moment from "moment-timezone";
 
 const sameSlot = (a, b) => String(a.service_id) === String(b.service_id)
   && String(a.artist_id) === String(b.artist_id) && a.start_utc === b.start_utc;
@@ -22,7 +24,7 @@ const customerName = client => client.full_name || [client.first_name, client.la
 const money = (value, currency) => currency && value != null
   ? new Intl.NumberFormat(undefined, { style: "currency", currency }).format(Number(value)) : "—";
 
-export default function ClientBookingView({ token: propToken = null, slug: propSlug = "" }) {
+export default function ClientBookingView({ token: propToken = null, slug: propSlug = "", initialSlot = null, calendarTimezone, onCreated }) {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up("md"));
   const token = propToken || localStorage.getItem("token") || "";
@@ -47,6 +49,9 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
   const [department, setDepartment] = useState("");
   const [svcId, setSvcId] = useState("");
   const [empId, setEmpId] = useState("");
+  const [slotHint, setSlotHint] = useState(initialSlot);
+  const [changingTime, setChangingTime] = useState(false);
+  const [created, setCreated] = useState(false);
   const [draft, setDraft] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [repeat, setRepeat] = useState(false);
@@ -138,11 +143,34 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
     return () => { current = false; clearTimeout(timer); };
   }, [previewPayload, token]);
 
+  const initialArtist = recruiters.find(r => String(r.id) === String(slotHint?.recruiter_id));
+  const eligibleServices = slotHint ? services.filter(s => initialArtist &&
+    (!slotHint.service_id || String(s.id) === String(slotHint.service_id)) &&
+    links.some(l => String(l.service?.id) === String(s.id) && String(l.recruiter?.id) === String(initialArtist.id))
+  ) : services;
+  useEffect(() => {
+    if (!slotHint || !managerCompanySlug || !initialArtist || !eligibleServices.length) return;
+    setEmpId(initialArtist.id);
+    if (eligibleServices.length === 1) setSvcId(eligibleServices[0].id);
+  }, [slotHint, managerCompanySlug, initialArtist, services, links]);
   const employees = recruiters.filter(r => (!department || String(r.department_id) === department)
     && links.some(l => String(l.service?.id) === String(svcId) && String(l.recruiter?.id) === String(r.id)));
   const departments = [...new Map(recruiters.filter(r => r.department_id && (r.department_name || r.department?.name))
     .map(r => [String(r.department_id), r.department_name || r.department?.name])).entries()];
   const activeItem = draft.find(item => item.id === activeId);
+  const contextual = Boolean(slotHint);
+  const selectedInstant = activeItem?.start_utc || slotHint?.startISO;
+  const providerZone = activeItem?.timezone || slotHint?.tz;
+  const slotTime = (zone, includeDate = true) =>
+    moment.tz(selectedInstant, zone).format(includeDate ? "ddd, MMM D, YYYY · h:mm A" : "h:mm A") +
+    slotOccurrenceLabel(selectedInstant, zone);
+  const differentDate = contextual && calendarTimezone &&
+    moment.tz(selectedInstant, calendarTimezone).format("YYYY-MM-DD") !==
+    moment.tz(selectedInstant, providerZone).format("YYYY-MM-DD");
+  const line = quote?.items?.[0];
+  const contextualReady = !contextual || (line && !line.error && !quoteBusy && !quoteError && !quote.errors?.length &&
+    Date.parse(line.start_utc) === Date.parse(selectedInstant) && line.timezone === providerZone &&
+    String(line.availability_id) === String(activeItem?.availability_id));
   const otherSelections = draft.filter(item => item.id !== activeId).map(selectionPayload);
   const hasPackage = draft.some(item => item.client_package_id);
   const grouped = draft.length > 1 || hasPackage;
@@ -160,8 +188,12 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
 
   function selectClient(value) {
     if (locked) return;
-    if (draft.length && (client || clientName || clientEmail) && !window.confirm("Changing the client clears the selected appointments. Continue?")) return;
-    if (draft.length && (client || clientName || clientEmail)) clearDraft();
+    if (contextual) {
+      setDraft(old => old.map(item => ({ ...item, client_package_id: null })));
+    } else if (draft.length && (client || clientName || clientEmail)) {
+      if (!window.confirm("Changing the client clears the selected appointments. Continue?")) return;
+      clearDraft();
+    }
     setClient(value); setNewClientMode(false);
     setClientName(value ? customerName(value) : "");
     setClientEmail(value?.email || ""); setClientPhone(value?.phone || "");
@@ -169,12 +201,17 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
   }
 
   function clearDraft() {
+    setSlotHint(null);
     setDraft([]); setActiveId(null); setRepeat(false); setSvcId(""); setEmpId("");
     setPayLater(false); setUncertain(false); operation.current = null;
   }
 
   function chooseService(value) {
-    setSvcId(value); setEmpId(""); setRepeat(false);
+    if (contextual && String(value) !== String(svcId)) {
+      setDraft([]); setActiveId(null); setQuote(null); setQuoteError(""); setChangingTime(false);
+      setMsg({ type: "", text: "" });
+    }
+    setSvcId(value); setEmpId(initialArtist?.id || ""); setRepeat(false);
   }
 
   function chooseSlot(slot) {
@@ -191,15 +228,22 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
       setMsg({ type: "warning", text: "That appointment is already selected." }); return;
     }
     setDraft(old => old.some(value => value.id === item.id) ? old.map(value => value.id === item.id ? item : value) : [...old, item]);
+    if (contextual && changingTime) {
+      setSlotHint({ recruiter_id: employee.id, availability_id: slot.availability_id,
+        startISO: slot.start_utc, localDate: slot.date, tz: slot.timezone });
+      setChangingTime(false);
+    }
     setActiveId(item.id); setRepeat(false); setMsg({ type: "", text: "" });
   }
 
   function addAnother() {
+    setSlotHint(null);
     setActiveId(null); setSvcId(""); setEmpId(""); setRepeat(false);
     setCalendarNonce(n => n + 1);
   }
 
   function edit(item) {
+    setSlotHint(null);
     setActiveId(item.id); setSvcId(item.service_id); setEmpId(item.artist_id);
     setDepartment(""); setRepeat(false); setCalendarNonce(n => n + 1);
   }
@@ -219,7 +263,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
   }
 
   async function handleSubmit() {
-    if (!clientReady || !draft.length || loading) return;
+    if (!clientReady || !draft.length || loading || (!uncertain && !contextualReady)) return;
     setLoading(true); setMsg({ type: "", text: "" }); setPaymentLinkState({ url: "", invoiceId: null, appointmentId: null });
     const identity = client ? { client_id: client.id } : { client_name: clientName, client_email: clientEmail, client_phone: clientPhone };
     try {
@@ -233,6 +277,8 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
         setMsg({ type: attention ? "warning" : "success",
           text: `${data.appointment_ids.length} appointment${data.appointment_ids.length === 1 ? "" : "s"} created.${attention ? " Confirmation delivery status requires attention." : ""}` });
         clearDraft();
+        setCreated(true);
+        onCreated?.();
       } else {
         const item = draft[0];
         const { data } = await api.post("/api/manager/book-client", {
@@ -240,6 +286,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
           client_name: clientName, client_email: clientEmail, client_phone: clientPhone, require_payment: requirePay
         }, auth);
         const appointmentId = data?.appointment_id || null;
+        onCreated?.();
         let url = data?.payment_url || "", invoiceId = null;
         let type = "success", text = requirePay ? "Payment request sent. A secure payment link is also ready to copy." : "Booking created!";
         if (!requirePay && createHostedLink && appointmentId) {
@@ -263,6 +310,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
         }
         setPaymentLinkState({ url, invoiceId, appointmentId });
         setMsg({ type, text }); clearDraft();
+        setCreated(true);
       }
     } catch (e) {
       const status = e.response?.status, data = e.response?.data;
@@ -276,10 +324,26 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
   }
 
   return <Box sx={cssVars}>
-    <Typography variant="h4" fontWeight={700} gutterBottom>Book a Service for Client</Typography>
+    <Typography id={initialSlot ? "calendar-booking-title" : undefined} variant={initialSlot ? "h5" : "h4"} fontWeight={700} gutterBottom>
+      {initialSlot ? (created ? "Appointment details" : "New appointment") : "Book a Service for Client"}
+    </Typography>
     {msg.text && <Alert severity={msg.type} sx={{ mb: 2 }}>{msg.text}</Alert>}
-    <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-      <Typography variant="h6" gutterBottom>Client</Typography>
+    {!(initialSlot && created) && <>
+    {contextual && <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "start", sm: "center" }}
+      justifyContent="space-between" gap={0.5} sx={{ mb: 1.5 }}>
+      <Box>
+        <Typography fontWeight={700}>{initialArtist ? customerName(initialArtist) : slotHint.artistName}</Typography>
+        <Typography variant="body2">{slotTime(providerZone)} · {providerZone}</Typography>
+        {calendarTimezone && calendarTimezone !== providerZone &&
+          <Typography variant="body2" color="text.secondary">
+            Calendar · {slotTime(calendarTimezone, differentDate)} · {calendarTimezone}
+          </Typography>}
+      </Box>
+      <Button sx={{ flexShrink: 0, textTransform: "none" }} disabled={locked || !svcId}
+        onClick={() => setChangingTime(!changingTime)}>{changingTime ? "Hide times" : "Change time"}</Button>
+    </Stack>}
+    <Paper variant="outlined" sx={{ p: contextual ? 1.5 : 2, mb: 2 }}>
+      {!contextual && <Typography variant="h6" gutterBottom>Client</Typography>}
       {client ? <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" gap={1}>
         <Box><Typography fontWeight={600}>{customerName(client)}</Typography>
           <Typography variant="body2">{client.email}</Typography>
@@ -307,42 +371,50 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
     </Paper>
 
     <Grid container spacing={2}>
-      <Grid item xs={12} md={7}>
+      <Grid item xs={12} md={contextual ? 12 : 7}>
         <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
           <Stack spacing={1.5}>
-            <Typography variant="h6">{activeItem ? "Current appointment" : "Select appointment"}</Typography>
-            {activeItem && <Alert severity="info">Selecting a different time updates this appointment.</Alert>}
-            <Grid container spacing={1.5}>
-              <Grid item xs={12} sm={6}>
+            {!contextual && <Typography variant="h6">{activeItem ? "Current appointment" : "Select appointment"}</Typography>}
+            {contextual && recruiters.length > 0 && !eligibleServices.length &&
+              <Alert severity="warning">No eligible service is available for this artist and time.</Alert>}
+            {!contextual && activeItem && <Alert severity="info">Selecting a different time updates this appointment.</Alert>}
+            <Grid container spacing={contextual ? 0 : 1.5}>
+              <Grid item xs={12} sm={contextual ? 12 : 6}>
                 <FormControl fullWidth size="small" disabled={locked}><InputLabel>Service</InputLabel>
                   <Select value={svcId} label="Service" onChange={e => chooseService(e.target.value)}>
-                    {services.map(s => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
+                    {eligibleServices.map(s => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
                   </Select>
                 </FormControl>
               </Grid>
-              {departments.length > 1 && <Grid item xs={12} sm={6}>
+              {!slotHint && departments.length > 1 && <Grid item xs={12} sm={6}>
                 <FormControl fullWidth size="small" disabled={locked}><InputLabel>Department</InputLabel>
                   <Select value={department} label="Department" onChange={e => { setDepartment(e.target.value); setEmpId(""); }}>
                     <MenuItem value="">All departments</MenuItem>{departments.map(([id, name]) => <MenuItem key={id} value={id}>{name}</MenuItem>)}
                   </Select>
                 </FormControl>
               </Grid>}
-              <Grid item xs={12} sm={6}>
-                <FormControl fullWidth size="small" disabled={!svcId || locked}><InputLabel>Employee</InputLabel>
+              {!contextual && <Grid item xs={12} sm={6}>
+                <FormControl fullWidth size="small" disabled={!svcId || locked || !!slotHint}><InputLabel>Employee</InputLabel>
                   <Select value={empId} label="Employee" onChange={e => { setEmpId(e.target.value); setRepeat(false); }}>
                     {employees.map(r => <MenuItem key={r.id} value={r.id}>{r.full_name || customerName(r)}</MenuItem>)}
                   </Select>
                 </FormControl>
-              </Grid>
+              </Grid>}
             </Grid>
-            {token && <FormControlLabel control={<Checkbox size="small" checked={includeArchived} disabled={locked}
+            {token && !slotHint && <FormControlLabel control={<Checkbox size="small" checked={includeArchived} disabled={locked}
               onChange={e => { setIncludeArchived(e.target.checked); setEmpId(""); }} />} label="Show archived employees" />}
             {svcId && empId && managerCompanySlug && !locked && <EmployeeAvailabilityCalendar
               key={`${managerCompanySlug}:${svcId}:${empId}:${calendarNonce}`}
               companySlug={managerCompanySlug} artistId={empId} serviceId={svcId}
+              initialManagerSlot={slotHint}
+              validateSlotOnly={contextual && !changingTime}
               autoSelectFirstTime={false} autoScrollToTimes={false} onSlotSelect={chooseSlot}
               managerDraftItems={otherSelections} selectionCartKey={JSON.stringify(otherSelections)} />}
-            {activeItem && <Stack direction={{xs:"column", sm:"row"}} spacing={1}>
+            {contextual && line && <Typography fontWeight={600}>
+              {line.duration ? durationLabel(line.duration) + " · " : ""}{money(line.price, quote.currency)}
+            </Typography>}
+            {activeItem && <Stack direction={{xs:"column", sm:"row"}} spacing={1}
+              sx={contextual ? { "& button": { textTransform: "none" } } : undefined}>
               <Button variant="outlined" onClick={addAnother} disabled={locked}>+ Add Another Service</Button>
               <Button variant="outlined" onClick={() => setRepeat(true)} disabled={locked}>Repeat Appointment</Button>
             </Stack>}
@@ -353,9 +425,9 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
           clientId={client?.id} auth={auth} onAdd={addSeries} onClose={() => setRepeat(false)} /></Box>}
       </Grid>
 
-      <Grid item xs={12} md={5}>
+      <Grid item xs={12} md={contextual ? 12 : 5}>
         <Stack spacing={2}>
-          <Accordion defaultExpanded={desktop} disableGutters variant="outlined" sx={{ "&:before": { display: "none" } }}>
+          {(!contextual || line?.packages?.length > 0 || hasPackage) && <Accordion defaultExpanded={desktop} disableGutters variant="outlined" sx={{ "&:before": { display: "none" } }}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
               <Stack width="100%" pr={1} spacing={0.5}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -405,12 +477,12 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
                 })}
               </Stack>
             </AccordionDetails>
-          </Accordion>
+          </Accordion>}
           <Paper variant="outlined" sx={{ p: 2 }}>
             <Stack spacing={1}>
-              <Typography variant="h6">Booking summary</Typography>
-              <Typography variant="body2">{draft.length} appointment{draft.length === 1 ? "" : "s"}</Typography>
-              {quote && <>
+              {!contextual && <Typography variant="h6">Booking summary</Typography>}
+              {!contextual && <Typography variant="body2">{draft.length} appointment{draft.length === 1 ? "" : "s"}</Typography>}
+              {quote && (!contextual || hasPackage) && <>
                 <Stack direction="row" justifyContent="space-between"><Typography>Services</Typography><Typography>{money(quote.total, quote.currency)}</Typography></Stack>
                 {quote.package_credits > 0 && <Stack direction="row" justifyContent="space-between"><Typography>Package coverage ({quote.package_credits} credits)</Typography><Typography>{money(quote.covered, quote.currency)}</Typography></Stack>}
                 {selectedPackages.map(pkg => <Typography key={pkg.id} variant="caption" color="text.secondary">{pkg.name} · {pkg.remaining_after_booking} credits remaining after booking</Typography>)}
@@ -418,6 +490,9 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
                 <Typography variant="caption" color="text.secondary">Service amount before any applicable adjustments or taxes.</Typography>
               </>}
               {quoteError && draft.length > 0 && <Alert severity="warning">{quoteError}</Alert>}
+              {contextual && line && !quoteBusy && !contextualReady && <Alert severity="warning">
+                {line.error || quote.errors?.[0]?.error || "The appointment details changed. Choose a time again."}
+              </Alert>}
               <Typography variant="subtitle2">Payment</Typography>
               {grouped ? <>
                 {allCovered ? <Alert severity="info">Selected packages cover these appointments.</Alert> :
@@ -428,9 +503,9 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
                 <FormControlLabel control={<Checkbox checked={requirePay} disabled={locked} onChange={e => setRequirePay(e.target.checked)} />} label="Require payment before confirming booking" />
                 {!requirePay && <FormControlLabel control={<Checkbox checked={createHostedLink} disabled={locked} onChange={e => setCreateHostedLink(e.target.checked)} />} label="Create hosted payment link after booking" />}
               </>}
-              <Button variant="contained" fullWidth onClick={handleSubmit} disabled={loading || !clientReady || !draft.length || (grouped && !groupReady && !uncertain)}
+              <Button variant="contained" fullWidth onClick={handleSubmit} disabled={loading || !clientReady || !draft.length || (!uncertain && (!contextualReady || (grouped && !groupReady)))}
                 startIcon={loading && <CircularProgress size={18} />}>
-                {loading ? "Creating…" : uncertain ? "Retry booking" : draft.length > 1 ? `Create ${draft.length} Appointments` : "Create Appointment"}
+                {loading ? "Creating…" : uncertain ? "Retry booking" : draft.length > 1 ? `Create ${draft.length} Appointments` : contextual ? "Book appointment" : "Create Appointment"}
               </Button>
               {quoteBusy && <Typography variant="caption" color="text.secondary">Checking selections…</Typography>}
             </Stack>
@@ -438,6 +513,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
         </Stack>
       </Grid>
     </Grid>
+    </>}
     {paymentLinkState.url && <Alert severity="success" sx={{ mt: 2 }}><Stack spacing={1}>
       <Typography variant="body2" fontWeight={700}>Payment link ready</Typography>
       <Typography variant="body2">Appointment #{paymentLinkState.appointmentId}{paymentLinkState.invoiceId ? ` · Invoice #${paymentLinkState.invoiceId}` : ""}</Typography>

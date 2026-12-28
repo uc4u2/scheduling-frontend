@@ -1537,6 +1537,8 @@ export default function ManagerPaymentsView({ connect }) {
       }
       if (presetIntent === "refund") {
         openRefund(booking);
+      } else if (presetIntent === "view") {
+        onViewPayments(booking);
       } else {
         openCharge(booking, {
           amount: presetAmt || "",

@@ -40,6 +40,7 @@ import { api } from "../../../utils/api";
 import { DateTime } from "luxon";
 import { managerAppointmentTimes, managerWallTimeChoices, managerEndTimeChoices } from "./managerAppointmentTime";
 import { getUserTimezone } from "../../../utils/timezone";
+import ReassignBookingDialog from "./ReassignBookingDialog";
 import LinearProgress from "@mui/material/LinearProgress";
 
 /* ---------------------------------------------------------
@@ -176,7 +177,7 @@ const ManagerBookings = ({ slug, connect }) => {
 
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [editDialog, setEditDialog] = useState(false);
-  const [reassignDialog, setReassignDialog] = useState(false);
+  const [reassignBooking, setReassignBooking] = useState(null);
   const [paymentDialog, setPaymentDialog] = useState(false);
   const [payments, setPayments] = useState([]);
   const [collectOpen, setCollectOpen] = useState(false);
@@ -202,8 +203,6 @@ const ManagerBookings = ({ slug, connect }) => {
   const [loadingServices, setLoadingServices] = useState(false);
 
   // Reassign dialog - local filters
-  const [reassignDept, setReassignDept] = useState("");
-  const [reassignRecruiterId, setReassignRecruiterId] = useState("");
 
   // Edit dialog - local time fields
   const [editLocalDate, setEditLocalDate] = useState("");
@@ -574,40 +573,6 @@ const handleEditSave = async () => {
 
 /* -- REASSIGN: department filter inside dialog --------- */
 
-  const reassignFiltered = useMemo(() => {
-    return reassignDept
-      ? recruiters.filter((r) => String(r.department_id) === String(reassignDept))
-      : recruiters;
-  }, [recruiters, reassignDept]);
-
-  const handleReassignOpen = (row) => {
-    setSelectedBooking(row);
-    const deptId = String(row?.recruiter?.department_id ?? row?.department_id ?? "");
-    setReassignDept(deptId || "");
-    setReassignRecruiterId("");
-    setReassignDialog(true);
-  };
-
-  const handleReassignSave = async () => {
-    if (!selectedBooking || !reassignRecruiterId) return;
-    try {
-      setSaving(true);
-      await api.post(`/api/manager/bookings/${selectedBooking.id}/reassign`, { recruiter_id: reassignRecruiterId });
-      setSnackbar({ open: true, message: t("manager.bookings.snackbar.reassigned"), severity: "success" });
-      setReassignDialog(false);
-      fetchBookings();
-      window.dispatchEvent(new Event("slots:refresh"));
-    } catch (e) {
-      setSnackbar({
-        open: true,
-        message: e?.response?.data?.error || t("manager.bookings.snackbar.reassignFailed"),
-        severity: "error",
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const loadPayments = async (id) => {
     try {
       const { data } = await api.get(`/api/payments/list/${id}`);
@@ -936,7 +901,7 @@ const RowActions = ({ row }) => {
 
         <MenuItem
           onClick={() => {
-            handleReassignOpen(row);
+            setReassignBooking(row);
             handleClose();
           }}
         >
@@ -1441,68 +1406,13 @@ const RowActions = ({ row }) => {
             </DialogActions>
           </Dialog>
 
-          {/* Reassign Dialog */}
-          <Dialog
-            open={reassignDialog}
-            onClose={() => (!saving ? setReassignDialog(false) : null)}
-            maxWidth="sm"
-            fullWidth
-          >
-            <DialogTitle>{t("manager.bookings.dialog.reassign.title")}</DialogTitle>
-            <DialogContent>
-              {saving && <LinearProgress sx={{ mb: 2 }} />}
-              <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    select
-                    fullWidth
-                    label={t("manager.bookings.filters.department")}
-                    value={reassignDept}
-                    onChange={(e) => setReassignDept(e.target.value)}
-                    disabled={saving}
-                  >
-                    <MenuItem value="">
-                      <em>{t("manager.bookings.filters.allDepartments")}</em>
-                    </MenuItem>
-                    {departments.map((d) => (
-                      <MenuItem key={d.id} value={String(d.id)}>
-                        {d.name}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    select
-                    fullWidth
-                    label={t("manager.bookings.filters.employee")}
-                    value={reassignRecruiterId}
-                    onChange={(e) => setReassignRecruiterId(e.target.value)}
-                    disabled={saving}
-                  >
-                    {reassignFiltered.map((r) => (
-                      <MenuItem key={r.id} value={String(r.id)}>
-                        {r.full_name ||
-                          r.name ||
-                          `${r.first_name || ""} ${r.last_name || ""}`.trim()}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                </Grid>
-              </Grid>
-            </DialogContent>
-            <DialogActions>
-              <Button onClick={() => setReassignDialog(false)} disabled={saving}>{t("manager.bookings.dialog.reassign.cancel")}</Button>
-              <Button
-                variant="contained"
-                onClick={handleReassignSave}
-                disabled={!reassignRecruiterId || saving}
-                startIcon={saving ? <CircularProgress size={16} /> : null}
-              >
-                {t("manager.bookings.dialog.reassign.confirm")}
-              </Button>
-            </DialogActions>
-          </Dialog>
+          {reassignBooking && <ReassignBookingDialog booking={reassignBooking}
+            recruiters={recruiters} departments={departments} onClose={() => setReassignBooking(null)}
+            onSuccess={() => {
+              setSnackbar({ open: true, message: t("manager.bookings.snackbar.reassigned"), severity: "success" });
+              fetchBookings();
+              window.dispatchEvent(new Event("slots:refresh"));
+            }}/>}
 
           {/* Collect Payment Dialog */}
           <Dialog

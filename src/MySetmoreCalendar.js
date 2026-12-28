@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import luxonPlugin from "@fullcalendar/luxon3";
 import AvailabilityEditor from "./components/booking/AvailabilityEditor";
+import { durationLabel } from "./components/booking/calendarPresentation";
 import BookingCalendar, { SlotActions, EventLabel, useCalendarView } from "./components/booking/BookingCalendar";
 import { calendarDateKey } from "./utils/bookingCheckout";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -658,7 +659,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
           {row("Phone", detail.candidate_phone)}
           {row("Position", detail.candidate_position)}
           {row("Service", detail.service_name)}
-          {row("Duration", detail.service_duration_minutes ? `${detail.service_duration_minutes} min` : null)}
+          {row("Duration", detail.service_duration_minutes ? durationLabel(detail.service_duration_minutes) : null)}
           {row("Price", detail.service_price != null ? `$${Number(detail.service_price).toFixed(2)}` : null)}
           {row("Payment", detail.payment_status)}
           {row("Paid", detail.paid_amount != null ? `$${Number(detail.paid_amount).toFixed(2)}` : null)}

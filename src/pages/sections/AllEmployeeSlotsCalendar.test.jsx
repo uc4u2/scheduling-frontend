@@ -6,6 +6,11 @@ import "../../i18n";
 import api from "../../utils/api";
 import AllEmployeeSlotsCalendar from "./AllEmployeeSlotsCalendar";
 
+jest.mock("react-router-dom", () => ({
+  useParams: () => ({}),
+  useNavigate: () => jest.fn(),
+}), { virtual: true });
+
 let mockFullCalendarProps;
 
 jest.mock("../../utils/api", () => ({
@@ -104,6 +109,38 @@ describe("AllEmployeeSlotsCalendar presentation", () => {
       if (url === "/api/employee/permissions") return Promise.resolve({ data: { is_manager: true, can_manage_team_availability: true, can_close_slots: true, can_edit_availability: true } });
       return Promise.resolve({ data: {} });
     });
+  });
+
+  it.each([
+    ["unpaid", "completed", true, "Proceed to checkout"],
+    ["partial_payment", "completed", true, "Collect remaining balance"],
+    ["paid", "booked", true, "Manage payments"],
+    ["paid", "booked", false, null],
+    ["unpaid", "booked", true, null],
+  ])("limits payment actions for %s, %s, team checkout %s", async (payment_status, status, allowed, action) => {
+    const original = api.get.getMockImplementation();
+    const booking = { id: 42, status, payment_status, client: { id: 2 },
+      amount_contract: { status: "resolved", remaining_cents: 2500 },
+      currency_contract: { status: "resolved", currency: "CAD" } };
+    api.get.mockImplementation(url => {
+      if (url === "/api/manager/bookings") return Promise.resolve({ data: [booking] });
+      if (url === "/api/employee/permissions") return Promise.resolve({ data: { is_manager: true, can_manage_team_checkout: allowed } });
+      return original(url);
+    });
+    render(<ThemeProvider theme={createTheme()}><AllEmployeeSlotsCalendar token="fixture"/></ThemeProvider>);
+    await screen.findByTestId("team-calendar");
+    const event = mockFullCalendarProps.events[0];
+    act(() => mockFullCalendarProps.eventClick({ event: { ...event,
+      extendedProps: { ...event.extendedProps, booked: true, appointment_ids: [42] } } }));
+    await screen.findByRole("dialog", { name: "Client Booking" });
+    for (const name of ["Proceed to checkout", "Collect remaining balance", "Manage payments"]) {
+      expect(!!screen.queryByRole("button", { name })).toBe(action === name);
+    }
+    expect(!!screen.queryByRole("button", { name: "Refund" })).toBe(allowed && payment_status === "paid");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
+    expect(screen.getByRole("button", { name: "Confirm cancellation" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep appointment" }));
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it("a personal grant never enables team close or edit actions", async () => {

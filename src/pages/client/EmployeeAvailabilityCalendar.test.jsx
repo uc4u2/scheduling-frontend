@@ -33,6 +33,25 @@ describe("EmployeeAvailabilityCalendar", () => {
     api.get.mockReset();
   });
 
+  it.each([true, false])("prefills only the exact available occurrence for a manager (%s)", async matches => {
+    const selected = jest.fn();
+    const row = { date: "2027-11-07", start_time: "01:30", end_time: "02:30",
+      timezone: "America/Toronto", availability_id: 42, start_utc: "2027-11-07T06:30:00Z",
+      end_utc: "2027-11-07T07:30:00Z", type: "available" };
+    api.get.mockImplementation(url => Promise.resolve({ data: { slots: url.endsWith("/availability") ? [row] : [] } }));
+    render(<EmployeeAvailabilityCalendar companySlug="studio" artistId="2" serviceId="1"
+      autoSelectFirstTime={false} onSlotSelect={selected} managerDraftItems={[]}
+      initialManagerSlot={{ localDate: row.date, tz: row.timezone, availability_id: 42,
+        startISO: matches ? "2027-11-07T01:30:00-05:00" : "2027-11-07T01:30:00-04:00" }}/>);
+    if (matches) {
+      await waitFor(() => expect(selected).toHaveBeenCalledWith(expect.objectContaining({ start_utc: row.start_utc })));
+      expect(selected).toHaveBeenCalledTimes(1);
+    } else {
+      expect(await screen.findByText(/no longer available for this service/)).toBeInTheDocument();
+      expect(selected).not.toHaveBeenCalled();
+    }
+  });
+
   const mockAvailability = ({ timezone }) => {
     const todayKey = ymd(new Date());
     api.get.mockImplementation((url) => {

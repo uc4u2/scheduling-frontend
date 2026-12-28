@@ -17,6 +17,50 @@ jest.mock("../../client/EmployeeAvailabilityCalendar", () => function Calendar({
   })}>Select second occurrence</button>;
 });
 
+it.each([
+  ["2027-01-13T06:30:00Z", "America/Vancouver", "Jan 12, 2027 · 11:30 PM", "Jan 13, 2027 · 1:30 AM"],
+  ["2027-11-07T05:30:00Z", "America/Toronto", "1:30 AM (UTC-04:00)", null],
+  ["2027-11-07T06:30:00Z", "America/Toronto", "1:30 AM (UTC-05:00)", null],
+])("shows the correct calendar date and repeated hour for %s", async (startISO, tz, artistTime, calendarTime) => {
+  api.get.mockImplementation(url => Promise.resolve({ data: {
+    "/booking/services": [], "/manager/recruiters": [{ id: 2, full_name: "Fixture provider" }],
+    "/booking/employee-services": [],
+  }[url] }));
+  render(<ClientBookingView token="fixture" slug="studio" calendarTimezone="America/Toronto"
+    initialSlot={{ recruiter_id: 2, tz, startISO, availability_id: 42 }}/>);
+  expect(await screen.findByText("Fixture provider")).toBeInTheDocument();
+  expect(screen.getByText((text) => text.includes(artistTime))).toBeInTheDocument();
+  if (calendarTime) expect(screen.getByText((text) => text.includes(calendarTime))).toBeInTheDocument();
+  else expect(screen.queryByText(/Calendar ·/)).not.toBeInTheDocument();
+});
+
+it("keeps the selected calendar instant visible in both timezones and requires a matching preview", async () => {
+  jest.clearAllMocks();
+  api.get.mockImplementation(url => Promise.resolve({ data: {
+    "/booking/services": [{ id: 1, name: "Fixture service", base_price: 50 }],
+    "/manager/recruiters": [{ id: 2, full_name: "Fixture provider" }],
+    "/booking/employee-services": [{ service: { id: 1 }, recruiter: { id: 2 } }],
+    "/booking/clients": [{ id: 9, full_name: "Client One", email: "one@example.test" }],
+  }[url] }));
+  api.post.mockImplementation((url, payload) => Promise.resolve({ data: {
+    items: payload.items.map(item => ({ ...item, start_utc: "2027-11-07T08:30:00Z", price: 50, duration: 60 })),
+    errors: [], currency: "CAD",
+  } }));
+  render(<ClientBookingView token="fixture" slug="studio" calendarTimezone="America/Toronto"
+    initialSlot={{ recruiter_id: 2, tz: "America/Vancouver", localDate: "2027-11-07",
+      startISO: "2027-11-07T09:30:00Z", availability_id: 42 }}/>);
+  expect(await screen.findByText("Fixture provider")).toBeInTheDocument();
+  expect(screen.getByText(/2:30 AM · America\/Vancouver/)).toBeInTheDocument();
+  expect(screen.getByText(/4:30 AM · America\/Toronto/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Search existing clients"), { target: { value: "Client" } });
+  fireEvent.click(await screen.findByRole("button", { name: /Client One/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Select second occurrence" }));
+  expect(await screen.findByText(/appointment details changed/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Book appointment" })).toBeDisabled();
+  expect(screen.queryByText("Current appointment")).not.toBeInTheDocument();
+  expect(api.post.mock.calls.every(([url]) => url === "/api/manager/booking-draft/preview")).toBe(true);
+});
+
 it.each([true, false])("submits the selected repeated-hour occurrence with require_payment=%s", async requirePayment => {
   jest.clearAllMocks();
   api.get.mockImplementation(url => Promise.resolve({ data: {
