@@ -1,5 +1,5 @@
 // src/pages/sections/management/AllEmployeeSlotsCalendar.js
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { durationLabel, individualAppointments } from "../../components/booking/calendarPresentation";
 import AvailabilityEditor from "../../components/booking/AvailabilityEditor";
 import ClientBookingView from "./management/ClientBookingView";
@@ -317,12 +317,23 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
   const [bookingOptions, setBookingOptions] = useState(null);
   const [bookedSlotLoading, setBookedSlotLoading] = useState(false);
   const [selectedBookedSlot, setSelectedBookedSlot] = useState(null);
+  const pendingBookingDetails = useRef(null);
   const [bookingRescheduleOpen, setBookingRescheduleOpen] = useState(false);
   const [bookingRescheduleForm, setBookingRescheduleForm] = useState({
     date: "",
     start: "",
     end: "",
   });
+
+  // A delayed detail response belongs only to the selection that requested it.
+  useLayoutEffect(() => () => {
+    pendingBookingDetails.current = null;
+  }, [token, calendarView, selectedRecruiter, departmentFilter, statusFilter, includeArchived]);
+
+  const selectCalendarDate = date => {
+    pendingBookingDetails.current = null;
+    setSelectedDate(date);
+  };
 
   /* ------------------------- data-fetch helpers ------------------------ */
   const fetchDepartments = async () => {
@@ -763,7 +774,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
   const handleDateClick = (arg) => {
     const dateKey = calendarDateKey(arg.dateStr || arg.date, calendarTimezone);
     if (!dateKey) return;
-    setSelectedDate(dateKey);
+    selectCalendarDate(dateKey);
     if (arg.allDay === false && arg.dateStr?.includes("T") && canManageTeam && selectedEmployee &&
       !events.some(event => String(event.recruiter_id) === String(selectedEmployee.id) &&
         Date.parse(event.start) <= +arg.date && +arg.date < Date.parse(event.end))) {
@@ -782,6 +793,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
     Boolean(slot.recruiter_id && availabilityIdFromEvent(slot));
 
   const onEventClick = ({ event }) => {
+    pendingBookingDetails.current = null;
     const slot = toUiSlot(event.extendedProps);
     if (calendarView !== "team") setSelectedDate(calendarDateKey(event.start, calendarTimezone));
     if (slot.blocked) {
@@ -796,16 +808,18 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
   };
 
   const handleChipClick = async (slot) => {
+    pendingBookingDetails.current = null;
     if (slot.booked) {
       if (slot.appointment_ids?.length > 1) {
         setBookingOptions(slot);
         return;
       }
-      setBookedSlotLoading(true);
+      pendingBookingDetails.current = slot;
       const hydrated = await hydrateBookedSlotDetails(slot);
+      if (pendingBookingDetails.current !== slot) return;
+      pendingBookingDetails.current = null;
       setSelectedBookedSlot(hydrated);
       setBookedSlotOpen(true);
-      setBookedSlotLoading(false);
     } else {
       setEditingEvent(null);
       setForm((p) => ({
@@ -1417,7 +1431,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
           elevation={0}
         >
           <BookingCalendar calendarRef={calRef} props={baseCalProps} mobile={isSmDown}
-            view={calendarView} changeView={setCalendarView} date={selectedDate} selectDate={setSelectedDate}
+            view={calendarView} changeView={setCalendarView} date={selectedDate} selectDate={selectCalendarDate}
             ready={eventsReady} artist={getEmployeeName} team={team}/>
         </Paper>
 

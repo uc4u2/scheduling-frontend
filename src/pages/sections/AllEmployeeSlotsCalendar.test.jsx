@@ -143,6 +143,39 @@ describe("AllEmployeeSlotsCalendar presentation", () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
+  it.each(["free slot", "different appointment", "changed filter"])(
+    "discards an old appointment response after selecting a %s", async next => {
+      const original = api.get.getMockImplementation();
+      let finish;
+      const pending = new Promise(resolve => { finish = resolve; });
+      api.get.mockImplementation(url => url === "/api/appointments/1002/details" ? pending : original(url));
+      render(<ThemeProvider theme={createTheme()}><AllEmployeeSlotsCalendar token="fixture"/></ThemeProvider>);
+      await screen.findByTestId("team-calendar");
+      const event = mockFullCalendarProps.events[0];
+      const clickAppointment = id => mockFullCalendarProps.eventClick({ event: {
+        ...event, extendedProps: { ...event.extendedProps, booked: true, appointment_ids: [id] },
+      } });
+      act(() => clickAppointment(1002));
+      expect(api.get).toHaveBeenCalledWith("/api/appointments/1002/details", expect.any(Object));
+      if (next === "free slot") {
+        act(() => mockFullCalendarProps.eventClick({ event }));
+        await screen.findByRole("dialog", { name: "Available time" });
+      } else if (next === "different appointment") {
+        act(() => clickAppointment(1003));
+        await screen.findByText("Booking ID: 1003");
+      } else {
+        fireEvent.click(screen.getByText("Filters & calendar options"));
+        fireEvent.mouseDown(screen.getByLabelText("Employee"));
+        fireEvent.click(await screen.findByRole("option", { name: "Lily Rahjoo" }));
+      }
+      await act(async () => finish({ data: { client: { full_name: "Old booking" } } }));
+      expect(screen.queryByText("Old booking")).not.toBeInTheDocument();
+      expect(screen.queryByText("Booking ID: 1002")).not.toBeInTheDocument();
+      expect(screen.queryAllByRole("dialog")).toHaveLength(next === "changed filter" ? 0 : 1);
+      expect(api.post).not.toHaveBeenCalled();
+    },
+  );
+
   it("a personal grant never enables team close or edit actions", async () => {
     const implementation = api.get.getMockImplementation();
     api.get.mockImplementation((url) => url === "/api/employee/permissions"

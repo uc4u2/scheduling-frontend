@@ -38,6 +38,17 @@
   library support. Do not truncate an ISO timestamp or reinterpret it as a
   browser-local wall time to derive an employee-local date.
 
+### Advanced Management → Slots and Team
+
+Use the viewer's calendar zone for the team display and the selected provider's
+effective zone for a single artist. An individual event retains its original
+offset-bearing instant, provider-local action date and availability identity.
+Changing the display zone never changes that instant. The contextual booking
+form shows both zones when different, with both dates when they cross midnight.
+Use the shared occurrence label for repeated hours and the bundled IANA rules
+for Vancouver. The booking preview must match the selected UTC start, zone
+and availability ID before confirmation.
+
 ### Defaults
 - Default to browser-detected TZ when available, otherwise stored user/company TZ, otherwise UTC. Never auto-change existing stored TZ.
 

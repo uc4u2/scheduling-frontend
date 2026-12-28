@@ -13,6 +13,49 @@ For the calendar and payment workflow, open:
 
 Manager Portal → Services & Bookings → Booking Checkout
 
+## Advanced Management → Slots and Team Calendar
+
+The Phase 5.5 release candidate uses `AllEmployeeSlotsCalendar` for manager
+slots and `MySetmoreCalendar` for employees. Both use `BookingCalendar` for
+Day, Week and Month. Managers also have Team, with artist columns on desktop
+and a searchable agenda on mobile. Calendar preferences are account and
+tenant specific. Team density changes the scale without changing event times.
+
+Each event carries the provider, availability and appointment identifiers from
+the server. Merged appointments require an explicit choice unless the authorized
+booking catalogue supplies individual intervals. Short appointments preserve
+their actual positions. Hover, keyboard focus and selection provide details.
+The latest selection owns the dialog. A late appointment response is discarded
+after a different selection, filter change, calendar navigation or unmount.
+
+For a free interval, **Book appointment** opens `ClientBookingView` with the
+provider and local date. It checks the availability ID, provider zone and exact
+UTC instant against the offered slot, then verifies the booking preview. The
+manager can change time using the same picker. Payment review requires effective
+checkout access and a resolved balance. Refund and cancellation remain separate.
+
+Employee availability actions follow effective workspace and personal grants.
+Create adds intervals. Edit can shorten or delete an eligible free slot. Close
+controls day and range closure. Block time requires Edit and Close, previews
+remaining intervals and revalidates before saving. Protected, booked, shift-linked
+and group-capacity intervals retain server protection. Individual team actions use
+the event owner. Bulk actions require an explicit artist.
+
+### Booking delivery and privacy
+
+The backend [transactional email contract](https://github.com/uc4u2/scheduling-application/blob/7b8572d4fe6e4fac390285da1ecec733270bd126/docs/TRANSACTIONAL_EMAIL_SOURCE_OF_TRUTH.md)
+governs both previews and delivery. Existing recipients retain their defaults.
+Artist and manager event choices are personal and remain subject to assignment,
+manager sharing and Artist Visibility. Restricted staff prices are withheld in
+HTML, plain text and preview data. Delivery rechecks current access. Supplemental
+updates and AI approval notices require opt-in. Review links require authentication
+and explicit approval. Customer reminders remain independently controlled.
+
+The [Google Calendar contract](https://github.com/uc4u2/scheduling-application/blob/7b8572d4fe6e4fac390285da1ecec733270bd126/docs/GOOGLE_CALENDAR_SOURCE_OF_TRUTH.md)
+uses mapped events and current assignment. Reassignment removes the old managed
+event and synchronizes the eligible new artist. Recovery uses the existing export
+log. External artist events exclude sensitive customer details and management links.
+
 ## Booking Checkout calendar
 
 - The calendar opens with today selected.
