@@ -42,13 +42,19 @@ function Detail({ service, close, range }) {
   const points = service.series.map(p => ({ at: p.at, memory: p.memory == null ? null : p.memory / 1048576, cpu: p.cpu }));
 
   return (
-    <Drawer anchor="right" open onClose={close} PaperProps={{ sx: { width: "min(560px, 100vw)", bgcolor: "#fff", backgroundImage: "none" } }}>
-      <Stack sx={{ p: 3, color: "#183447" }} spacing={2}>
+    <Drawer anchor="right" open onClose={close} sx={{ zIndex: theme => theme.zIndex.modal + 1 }}
+      PaperProps={{ sx: { width: "min(560px, 100vw)", bgcolor: "#fff", backgroundImage: "none" } }}>
+      <Stack sx={{ p: { xs: 2, md: 3 }, color: "#183447" }} spacing={2}>
         <Stack direction="row" alignItems="center" justifyContent="space-between">
           <Typography variant="h6">{service.label}</Typography>
           <IconButton aria-label="Close service details" onClick={close}><CloseIcon /></IconButton>
         </Stack>
         <Typography variant="body2">{service.name} · {service.region || "Region unknown"} · {service.plan || "Plan unknown"}</Typography>
+        <Select value={metric} onChange={e => setMetric(e.target.value)} size="small" inputProps={{ "aria-label": "Chart metric" }}>
+          <MenuItem value="memory">Memory · MiB</MenuItem><MenuItem value="cpu">CPU · cores</MenuItem>
+        </Select>
+        <Trend points={points} range={range} label={service.label + " performance"}
+          lines={[metric === "memory" ? ["memory", "Memory", "MiB"] : ["cpu", "CPU", "cores"]]} />
         <Metrics items={[
           ["Instance state", service.status], ["Last deployment", service.deployment || "Unknown"],
           ["Live revision", service.revision || "Unknown"], ["Deployed", when(service.deployed_at)],
@@ -58,11 +64,6 @@ function Detail({ service, close, range }) {
           ["Storage limit", mib(service.disk_limit)], ["Database connections", value(service.connections)],
           ["Restarts", value(service.restarts)], ["Memory-limit exits", value(service.oom)],
         ]} />
-        <Select value={metric} onChange={e => setMetric(e.target.value)} size="small" inputProps={{ "aria-label": "Chart metric" }}>
-          <MenuItem value="memory">Memory · MiB</MenuItem><MenuItem value="cpu">CPU · cores</MenuItem>
-        </Select>
-        <Trend points={points} range={range} label={service.label + " performance"}
-          lines={[metric === "memory" ? ["memory", "Memory", "MiB"] : ["cpu", "CPU", "cores"]]} />
         {service.events.map(event => <Alert key={event.at + event.kind} severity="warning">{event.kind.replaceAll("_", " ")} · {when(event.at)}</Alert>)}
       </Stack>
     </Drawer>

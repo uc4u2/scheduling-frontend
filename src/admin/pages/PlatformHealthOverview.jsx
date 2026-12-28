@@ -48,7 +48,7 @@ export function Overview({ snapshot, active, status, email, changeTab, range }) 
           {list.map(([name, current]) => <Stack key={name} direction="row" justifyContent="space-between" gap={1}
             sx={{ py: 1, borderBottom: "1px solid #edf0f3" }}>
             <Typography fontSize={14}>{name}</Typography>
-            <Typography fontSize={14} fontWeight={600} sx={{ textTransform: "capitalize" }}>{current || "Unknown"}</Typography>
+            <Typography fontSize={14} fontWeight={600} sx={{ textTransform: tab === 1 ? "capitalize" : "none" }}>{current || "Unknown"}</Typography>
           </Stack>)}
           <Button onClick={() => changeTab(tab)} sx={{ mt: 1, textTransform: "none", color: "#aa3e0e" }}>View {tab === 1 ? "infrastructure" : "customer experience"}</Button>
         </Panel>)}
