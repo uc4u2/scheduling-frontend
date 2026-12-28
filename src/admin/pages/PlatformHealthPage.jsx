@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Alert, Box, Button, Chip, MenuItem, Paper, Select, Skeleton, Stack,
+  Alert, Box, Button, MenuItem, Paper, Select, Skeleton, Stack,
   Tab, Tabs, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from "@mui/material";
 import { Navigate, useOutletContext } from "react-router-dom";
 import { Costs, Experience, Infrastructure, Incidents, Metrics, value, when } from "./PlatformHealthDetails";
+import { Overview } from "./PlatformHealthOverview";
+import { Trend, Panel } from "./PlatformHealthCharts";
 import platformAdminApi from "../../api/platformAdminApi";
 
 const sections = [
@@ -25,6 +27,10 @@ function Runtime({ snapshot }) {
         ["Worker restarts", value(worker?.restarts)], ["Memory-limit exits", value(worker?.oom)],
         ["Pending managed recipients", value(snapshot.experience?.managed_pending)],
       ]} />
+      <Panel title="Isolated historical backlog" note="Historical entries remain separate from managed delivery.">
+        <Typography sx={{ mt: 1, fontWeight: 650 }}>{value(snapshot.queues.find(q => q.name === "tenant-marketing")?.depth)} entries
+          {snapshot.marketing.historical_growth ? " · Unexpected growth" : ""}</Typography>
+      </Panel>
       <Paper variant="outlined" sx={{ overflowX: "auto", bgcolor: "#fff", backgroundImage: "none" }}>
         <Table size="small" aria-label="Broker queue depths" sx={{
           "@media (max-width: 720px)": {
@@ -40,7 +46,7 @@ function Runtime({ snapshot }) {
             <TableCell>Queue</TableCell><TableCell>Consumer</TableCell><TableCell>Oldest email</TableCell><TableCell align="right">Depth</TableCell>
             <TableCell align="right">Change since last sample</TableCell>
           </TableRow></TableHead>
-          <TableBody>{snapshot.queues.map((q) => (
+          <TableBody>{snapshot.queues.filter(q => q.name !== "tenant-marketing").map((q) => (
             <TableRow key={q.name}>
               <TableCell>{q.name}{q.name === "tenant-marketing" ? " · Historical" : ""}</TableCell>
               <TableCell data-label="Consumer">{q.consumer?.replaceAll("_", " ") || "Unknown"}</TableCell>
@@ -52,7 +58,10 @@ function Runtime({ snapshot }) {
         </Table>
       </Paper>
       <Typography variant="body2">
-        {snapshot.marketing.worker === "active" ? "Marketing Worker heartbeat present. Verify delivery readiness." : "Marketing Worker intentionally inactive. Managed delivery requires activation."}
+        {snapshot.marketing.worker === "active" ? "Marketing Worker heartbeat present. Verify delivery readiness." :
+          snapshot.marketing.worker === "intentionally_inactive" ? "Marketing Worker intentionally inactive. Managed delivery requires activation." :
+          "Marketing Worker availability unknown."}
+        {" "}Managed intake protection is unverified.
         {" "}Historical backlog is isolated. Depth includes priority bands. Oldest email uses pending application records, not broker payloads.
       </Typography>
     </Stack>
@@ -62,6 +71,8 @@ function Runtime({ snapshot }) {
 function Dashboard({ emailHealth, setHealthIndicator }) {
   const [tab, setTab] = useState(0);
   const [windowKey, setWindowKey] = useState("1h");
+  const [providerWindow, setProviderWindow] = useState("1h");
+  const selectedWindow = tab === 1 ? providerWindow : windowKey;
   const [seconds, setSeconds] = useState(60);
   const [snapshot, setSnapshot] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -74,7 +85,7 @@ function Dashboard({ emailHealth, setHealthIndicator }) {
     setBusy(true);
     try {
       const { data } = await platformAdminApi.get("/operations/platform-health", {
-        params: { window: windowKey }, timeout: 8000, signal: controller.signal,
+        params: { window: selectedWindow }, timeout: 8000, signal: controller.signal,
       });
       if (!data?.jobs || !Array.isArray(data.queues) || !data.marketing) throw new Error("Missing snapshot");
       setSnapshot(data);
@@ -87,7 +98,7 @@ function Dashboard({ emailHealth, setHealthIndicator }) {
         setBusy(false);
       }
     }
-  }, [windowKey]);
+  }, [selectedWindow]);
 
   useEffect(() => {
     refresh();
@@ -106,21 +117,25 @@ function Dashboard({ emailHealth, setHealthIndicator }) {
   if (snapshot?.marketing.isolated_pending) issues.push("Managed campaign work is waiting. Verify intake and consumer availability.");
   if (snapshot?.jobs.worker.status === "stale" && !snapshot.incidents) issues.push("Worker heartbeat is stale. Check the active instance.");
   if (snapshot?.jobs.beat.status === "stale" && !snapshot.incidents) issues.push("Beat heartbeat is stale. Check scheduler ownership.");
-  if (emailHealth?.operational_alert) issues.push(emailHealth.operational_alert.title);
+  if (snapshot?.monitoring === "stale") issues.push("Collection is stale. Check the web collector and database.");
   const email = emailHealth?.enabled === false ? "Disabled" : emailHealth?.operational_status || "Unknown";
   const incidents = snapshot?.incidents || [];
-  const active = incidents.filter(x => !x.resolved);
-  const warning = issues.length > 0 || active.length > 0;
-  const unknown = failed || !snapshot || !emailHealth || snapshot.infrastructure?.status !== "available" || snapshot.unavailable?.length > 0 || snapshot.queues.some(q => q.depth == null)
-    || Object.values(snapshot.jobs).some(x => x.status === "unknown" || x.status === "missing");
-  const status = active.some(x => x.severity === "critical") ? "Critical" : warning ? "Needs attention" : unknown ? "Unknown" : "Operational checks clear";
+  const active = incidents.filter(x => !x.resolved).sort((a, b) =>
+    Number(b.severity === "critical") - Number(a.severity === "critical"));
+  const warning = issues.length > 0 || active.length > 0 || !!emailHealth?.operational_alert;
+  const unknown = failed || !snapshot || !emailHealth || snapshot.monitoring !== "available" ||
+    snapshot.database !== "available" || snapshot.redis !== "available" || snapshot.infrastructure?.status !== "available" || snapshot.unavailable?.length > 0 || snapshot.queues.some(q => q.depth == null)
+    || Object.values(snapshot.jobs).some(x => x.status !== "healthy")
+    || snapshot.infrastructure?.services?.some(s => s.status === "unknown" || s.status === "suspended");
+  const status = active.some(x => x.severity === "critical") ? "Critical" : warning ? "Needs attention" : unknown ? "Unknown" : "Healthy";
   useEffect(() => {
     setHealthIndicator?.(warning ? status : null);
     return () => setHealthIndicator?.(null);
   }, [setHealthIndicator, status, warning]);
 
   return (
-    <Stack spacing={2} sx={{ color: "#183447", minWidth: 0, maxWidth: "100%" }}>
+    <Stack spacing={2} sx={{ color: "#183447", minWidth: 0, maxWidth: "100%",
+      "& .MuiTab-root": { fontSize: 14, fontWeight: 600, minHeight: 44, px: 1.5 } }}>
       <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" gap={2}>
         <Box>
           <Typography variant="h5" component="h1" fontWeight={700}>Platform Health</Typography>
@@ -143,25 +158,27 @@ function Dashboard({ emailHealth, setHealthIndicator }) {
         sx={{ "& .MuiTabs-indicator": { bgcolor: "#ed6b2c" }, "& .MuiTab-root.Mui-selected": { color: "#b84310" } }}>
         {sections.map(title => <Tab key={title} label={title} sx={{ textTransform: "none" }} />)}
       </Tabs>
+      {busy && !snapshot && <Skeleton height={120} />}
+      {snapshot?.monitoring && !["available", "stale"].includes(snapshot.monitoring) &&
+        <Alert severity="info">Monitoring {snapshot.monitoring}. Check the web collector and storage.</Alert>}
       {failed && <Alert severity="warning">{snapshot ? "Refresh failed. Showing the last sample." : "Operational data unavailable."}</Alert>}
-      {tab === 0 && (
-        <Metrics items={[
-          ["Health", <Chip size="small" label={status} color={status === "Critical" ? "error" : warning ? "warning" : "default"} />],
-          ["Operational Worker", snapshot?.jobs.worker.status || "Unknown"],
-          ["Transactional email", email],
-          ["Pending outbox", value(emailHealth?.pending_outbox_count)],
-          ["Stale processing", value(emailHealth?.stale_processing_count)],
-          ["Active incidents", snapshot?.incidents ? active.length : "Unknown"],
-          ["Monthly cost", snapshot?.costs?.forecast == null ? "Unknown" : `USD ${snapshot.costs.forecast.toFixed(2)} estimated`],
-          ["Affected tenants", value(snapshot?.experience?.affected_tenants)],
-          ["Database", snapshot?.database || "Unknown"], ["Redis", snapshot?.redis || "Unknown"],
-        ]} />
-      )}
+      {[0, 3, 4].includes(tab) && <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+        <Typography variant="body2">History</Typography>
+        {["1h", "24h", "7d", "30d"].map(key => <Button key={key} size="small" aria-pressed={key === windowKey}
+          sx={{ color: key === windowKey ? "#a23c0c" : "#4a5f72", bgcolor: key === windowKey ? "#ffede4" : "transparent" }}
+          onClick={() => setWindowKey(key)}>{key}</Button>)}
+      </Stack>}
+      {tab === 0 && <Overview snapshot={snapshot} active={active} status={status} email={email} changeTab={setTab} range={windowKey} />}
       {tab === 0 && issues.map(text => <Alert key={text} severity="warning">{text}</Alert>)}
-      {tab === 0 && active.slice(0, 3).map(x => <Alert key={x.code} severity={x.severity === "critical" ? "error" : "warning"}>{x.service} · {x.detail} {x.action}</Alert>)}
-      {tab === 6 && <Incidents data={incidents} />}
+      {tab === 0 && snapshot?.marketing.worker === "intentionally_inactive" &&
+        <Typography variant="body2">Marketing Worker intentionally inactive. Managed delivery requires activation.</Typography>}
+      {tab === 6 && <Incidents data={[...active, ...incidents.filter(x => x.resolved)]} />}
       {tab === 6 && !warning && <Typography>{unknown ? "Incident status unavailable." : "No current alerts in the sampled checks."}</Typography>}
-      {(tab === 0 || tab === 2) && (snapshot ? <Runtime snapshot={snapshot} /> : busy && <Skeleton height={160} />)}
+      {tab === 2 && (snapshot ? <Runtime snapshot={snapshot} /> : busy && <Skeleton height={160} />)}
+      {tab === 3 && <Panel title="Outbox and provider acceptance" note="Pending and processing messages · provider acceptance in seconds">
+        <Trend range={windowKey} label="Outbox history" points={snapshot?.series}
+          lines={[["pending", "Pending", "messages"], ["processing", "Processing", "messages"], ["acceptance", "Acceptance", "s"]]} />
+      </Panel>}
       {tab === 3 && <Metrics items={[
         ["Pending outbox", value(emailHealth?.pending_outbox_count)],
         ["Processing", value(emailHealth?.processing_count)],
@@ -175,9 +192,11 @@ function Dashboard({ emailHealth, setHealthIndicator }) {
         ["Overdue messages", value(snapshot?.experience?.overdue_email)],
         ["Booking confirmation emails · 24h", value(snapshot?.experience?.confirmation_emails)],
       ]} />}
-      {tab === 1 && <Infrastructure data={snapshot?.infrastructure} window={windowKey} changeWindow={setWindowKey} />}
-      {tab === 4 && <Experience data={snapshot?.experience} infrastructure={snapshot?.infrastructure} />}
-      {tab === 5 && <Costs data={snapshot?.costs} services={snapshot?.infrastructure?.services || []} />}
+      {tab === 1 && <Infrastructure data={snapshot?.infrastructure} window={providerWindow} changeWindow={setProviderWindow}
+        costs={snapshot?.costs} incidents={active} />}
+      {tab === 4 && <Experience data={snapshot?.experience} infrastructure={snapshot?.infrastructure}
+        series={snapshot?.series} range={windowKey} />}
+      {tab === 5 && <Costs data={snapshot?.costs} services={snapshot?.infrastructure?.services || []} at={snapshot?.observed_at} />}
       {!!snapshot?.unavailable?.length && <Alert severity="warning">Unavailable checks · {snapshot.unavailable.join(", ")}</Alert>}
     </Stack>
   );
