@@ -33,7 +33,7 @@ describe("EmployeeAvailabilityCalendar", () => {
     api.get.mockReset();
   });
 
-  it.each([true, false])("prefills only the exact available occurrence for a manager (%s)", async matches => {
+  function renderManagerSlot(startISO) {
     const selected = jest.fn();
     const row = { date: "2027-11-07", start_time: "01:30", end_time: "02:30",
       timezone: "America/Toronto", availability_id: 42, start_utc: "2027-11-07T06:30:00Z",
@@ -42,14 +42,20 @@ describe("EmployeeAvailabilityCalendar", () => {
     render(<EmployeeAvailabilityCalendar companySlug="studio" artistId="2" serviceId="1"
       autoSelectFirstTime={false} onSlotSelect={selected} managerDraftItems={[]}
       initialManagerSlot={{ localDate: row.date, tz: row.timezone, availability_id: 42,
-        startISO: matches ? "2027-11-07T01:30:00-05:00" : "2027-11-07T01:30:00-04:00" }}/>);
-    if (matches) {
-      await waitFor(() => expect(selected).toHaveBeenCalledWith(expect.objectContaining({ start_utc: row.start_utc })));
-      expect(selected).toHaveBeenCalledTimes(1);
-    } else {
-      expect(await screen.findByText(/no longer available for this service/)).toBeInTheDocument();
-      expect(selected).not.toHaveBeenCalled();
-    }
+        startISO }}/>);
+    return { selected, row };
+  }
+
+  it("prefills the exact available occurrence for a manager", async () => {
+    const { selected, row } = renderManagerSlot("2027-11-07T01:30:00-05:00");
+    await waitFor(() => expect(selected).toHaveBeenCalledWith(expect.objectContaining({ start_utc: row.start_utc })));
+    expect(selected).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects the other occurrence of the same local time", async () => {
+    const { selected } = renderManagerSlot("2027-11-07T01:30:00-04:00");
+    expect(await screen.findByText(/no longer available for this service/)).toBeInTheDocument();
+    expect(selected).not.toHaveBeenCalled();
   });
 
   const mockAvailability = ({ timezone }) => {
@@ -225,15 +231,14 @@ describe("EmployeeAvailabilityCalendar", () => {
       const { rerender } = render(<EmployeeAvailabilityCalendar companySlug="test-studio" artistId="7" serviceId="12"
         providerTimezone="America/Los_Angeles" renderSelectionActions={() => <button>Continue selected appointment</button>} />);
       await screen.findByText("Select a time");
-      const drawer = document.querySelector(".MuiDrawer-paper");
-      await waitFor(() => expect(drawer.closest(".MuiDrawer-root")).not.toHaveAttribute("aria-hidden", "true"));
-      fireEvent.click(Array.from(drawer.querySelectorAll("button")).find(button => button.textContent === "09:00"));
-      await waitFor(() => expect(drawer.closest(".MuiDrawer-root")).toHaveAttribute("aria-hidden", "true"));
-      expect(screen.getByRole("button", { name: "Continue selected appointment" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Close available times" })).toBeVisible();
+      fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Close available times" })).not.toBeInTheDocument());
+      expect(await screen.findByRole("button", { name: "Continue selected appointment" })).toBeInTheDocument();
       rerender(<EmployeeAvailabilityCalendar companySlug="test-studio" artistId="7" serviceId="12" selectionCartKey="updated"
         providerTimezone="America/Los_Angeles" renderSelectionActions={() => <button>Continue selected appointment</button>} />);
-      await waitFor(() => expect(screen.getByRole("button", { name: "Continue selected appointment" })).toBeInTheDocument());
-      expect(drawer.closest(".MuiDrawer-root")).toHaveAttribute("aria-hidden", "true");
+      expect(await screen.findByRole("button", { name: "Continue selected appointment" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Close available times" })).not.toBeInTheDocument();
     } finally { window.matchMedia = original; }
   });
 

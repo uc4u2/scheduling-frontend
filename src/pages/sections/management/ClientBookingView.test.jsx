@@ -30,8 +30,8 @@ it.each([
     initialSlot={{ recruiter_id: 2, tz, startISO, availability_id: 42 }}/>);
   expect(await screen.findByText("Fixture provider")).toBeInTheDocument();
   expect(screen.getByText((text) => text.includes(artistTime))).toBeInTheDocument();
-  if (calendarTime) expect(screen.getByText((text) => text.includes(calendarTime))).toBeInTheDocument();
-  else expect(screen.queryByText(/Calendar ·/)).not.toBeInTheDocument();
+  const calendarLabel = screen.queryByText(/Calendar ·/);
+  expect(calendarLabel?.textContent ?? null).toEqual(calendarTime ? expect.stringContaining(calendarTime) : null);
 });
 
 it("keeps the selected calendar instant visible in both timezones and requires a matching preview", async () => {
@@ -61,7 +61,7 @@ it("keeps the selected calendar instant visible in both timezones and requires a
   expect(api.post.mock.calls.every(([url]) => url === "/api/manager/booking-draft/preview")).toBe(true);
 });
 
-it.each([true, false])("submits the selected repeated-hour occurrence with require_payment=%s", async requirePayment => {
+async function submitRepeatedHour(requirePayment) {
   jest.clearAllMocks();
   api.get.mockImplementation(url => Promise.resolve({ data: {
     "/booking/services": [{ id: 1, name: "Fixture service", base_price: 50 }],
@@ -92,16 +92,21 @@ it.each([true, false])("submits the selected repeated-hour occurrence with requi
     start_utc: "2027-11-07T09:30:00Z", end_utc: "2027-11-07T10:30:00Z", availability_id: 42,
     timezone: "America/Vancouver", require_payment: requirePayment
   }), expect.any(Object)));
-  if (requirePayment) {
-    expect(await screen.findByText(/payment request sent/i)).toBeInTheDocument();
-    expect(api.post.mock.calls.filter(([url]) => url !== "/api/manager/booking-draft/preview")).toHaveLength(1);
-  } else {
-    expect(await screen.findByText(/booking created and hosted payment link is ready/i)).toBeInTheDocument();
-    expect(api.post).toHaveBeenCalledWith("/api/manager/manual-payments", expect.objectContaining({
-      appointment_id: 9, amount_cents: 5000, idempotency_key: "booking:9:booking_payment:1"
-    }), expect.any(Object));
-    expect(api.post.mock.calls.filter(([url]) => url !== "/api/manager/booking-draft/preview")).toHaveLength(2);
-  }
+}
+
+it("submits the selected repeated-hour occurrence with a payment request", async () => {
+  await submitRepeatedHour(true);
+  expect(await screen.findByText(/payment request sent/i)).toBeInTheDocument();
+  expect(api.post.mock.calls.filter(([url]) => url !== "/api/manager/booking-draft/preview")).toHaveLength(1);
+});
+
+it("submits the selected repeated-hour occurrence with a hosted payment link", async () => {
+  await submitRepeatedHour(false);
+  expect(await screen.findByText(/booking created and hosted payment link is ready/i)).toBeInTheDocument();
+  expect(api.post).toHaveBeenCalledWith("/api/manager/manual-payments", expect.objectContaining({
+    appointment_id: 9, amount_cents: 5000, idempotency_key: "booking:9:booking_payment:1"
+  }), expect.any(Object));
+  expect(api.post.mock.calls.filter(([url]) => url !== "/api/manager/booking-draft/preview")).toHaveLength(2);
 });
 
 it("selects an existing client and creates two draft appointments through one final request", async () => {
