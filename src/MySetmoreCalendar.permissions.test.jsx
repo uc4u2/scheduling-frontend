@@ -1,13 +1,17 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import MySetmoreCalendar from "./MySetmoreCalendar";
 import api from "./utils/api";
 import "./i18n";
 
 jest.mock("./utils/api", () => ({ get: jest.fn(), put: jest.fn(), post: jest.fn(), delete: jest.fn() }));
+let mockCalendar;
 jest.mock("@fullcalendar/react", () => {
   const ReactModule = require("react");
-  return ReactModule.forwardRef(() => <div>Calendar</div>);
+  return ReactModule.forwardRef((props, ref) => {
+    mockCalendar = props;
+    return <div ref={ref}>Calendar</div>;
+  });
 });
 
 function renderCalendar(permissions) {
@@ -52,4 +56,35 @@ test("day access cannot edit individual slots and reports both kinds of protecte
   expect(await screen.findByText(/No availability slots were closed.*skipped: 1.*protected: 2/)).toBeInTheDocument();
   expect(api.post).toHaveBeenCalledTimes(1);
   expect(api.post).toHaveBeenCalledWith("/api/employee/availability/close-day", { date: "2026-12-24", recruiter_id: 7 });
+});
+
+test("direct deletion requires confirmation and uses Edit alone for a free slot", async () => {
+  renderCalendar({ can_edit_availability: true, can_close_slots: false });
+  await screen.findByRole("button", { name: /10:00/ });
+  act(() => mockCalendar.eventClick({ event: mockCalendar.events[0] }));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete availability" }));
+  expect(api.delete).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "Delete slot" }));
+  await waitFor(() => expect(api.delete).toHaveBeenCalledWith("/api/employee/availability/10"));
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+test("appointment details stay masked and only offer granted actions", async () => {
+  renderCalendar({ can_cancel_bookings: true, can_mark_no_show: false });
+  await screen.findByText(/10:00/);
+  const event = {
+    title: "Client Booking",
+    start: new Date("2026-12-24T15:00:00Z"),
+    end: new Date("2026-12-24T16:00:00Z"),
+    extendedProps: { __kind: "appointment", appointment_id: "10" },
+  };
+  act(() => mockCalendar.eventClick({ event }));
+  expect(await screen.findByRole("button", { name: "Cancel appointment" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Mark as no-show" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Email")).not.toBeInTheDocument();
+  expect(api.get).not.toHaveBeenCalledWith("/api/appointments/10/details");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel appointment" }));
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "Confirm cancellation" }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/employee/bookings/10/cancel", {}));
 });

@@ -47,7 +47,7 @@ The Manager Portal sidebar (`menuConfig` in `NewManagementDashboard.js`) groups 
 ## Shifts & Availability Group
 
 - **Available Shifts (`AvailableShiftsPanel.js`)** – view assigned shifts, approve swaps, and open a fullscreen calendar.
-- **Available Slots (`AllEmployeeSlotsCalendar.js`)** – real-time booking grid across providers; supports timezone filters and slot editing.
+- **Available Slots (`AllEmployeeSlotsCalendar.js`)** – real-time booking grid across providers; supports timezone filters and slot editing. In Advanced Management → Slots, select an individual event to act on its artist's calendar. Block time previews the remaining free intervals before saving. Day-wide operations still require a selected artist.
 - **Shift Management (`Team.js`)** – assign shifts, edit teams, enforce break templates, and manage coverage.
 - **Time Tracking (`TimeEntriesPanel.js`)** – review clock-ins/outs, approve timesheets, and push anomalies to payroll.
 - **Shift Monitoring** – live shift status and coverage view.

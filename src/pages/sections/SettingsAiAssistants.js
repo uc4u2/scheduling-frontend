@@ -18,6 +18,7 @@ import {
   IconButton,
   Radio,
   Stack,
+  Switch,
   Typography,
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -337,6 +338,23 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
     </Box>
   );
 
+  const approvalEmail = canConnect && typeof status.approval_notifications === "boolean" && (
+    <FormControlLabel label="Email me when my assistant prepares a request for approval"
+      control={<Switch checked={status.approval_notifications} disabled={Boolean(busyId)}
+        onChange={async event => {
+          const approval = event.target.checked;
+          setBusyId("approval-email");
+          try {
+            const result = await tenantAssistant.approvalNotifications(approval);
+            setStatus(current => ({ ...current, approval_notifications: result.approval }));
+          } catch {
+            setMessage({ severity: "error", text: "Could not save your approval email preference." });
+          } finally {
+            setBusyId("");
+          }
+        }}/>}/>
+  );
+
   if (employee) {
     const connections = (status.connections || []).filter(item => item.owned_by_self && item.status === "active");
     const canRequestWrites = status.scopes_offered?.some(item => item.scope === "employee.availability.write");
@@ -350,6 +368,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
       <Stack spacing={2} sx={{ maxWidth: 900, mx: "auto", minWidth: 0 }}>
         <Typography variant="h5" component="h1" fontWeight={700}>{t("permissions.employeeAi")}</Typography>
         {message && <Alert severity={message.severity}>{message.text}</Alert>}
+        {approvalEmail}
         {canConnect ? setup : <Alert severity="info">{t("settings.aiAssistants.employeeUnavailable")}</Alert>}
         {canConnect && (pending || connections.some(item => item.scopes?.includes("employee.availability.write"))) && (
           <Button component="a" href="/employee/ai-assistant-approvals" variant={pending ? "contained" : "outlined"}>
@@ -556,6 +575,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
         </Alert>
       )}
       {setup}
+      {approvalEmail}
       {canConnect && Number(status.pending_approval_count) > 0 && <Button component="a" href="/manager/ai-assistant-approvals" variant="contained" size="small" sx={{ alignSelf: "flex-start" }}>{`Review ${status.pending_approval_count} action${Number(status.pending_approval_count) === 1 ? "" : "s"} waiting for you`}</Button>}
       {canManageConnections && (
         <Stack spacing={1.25} sx={sectionSx}>

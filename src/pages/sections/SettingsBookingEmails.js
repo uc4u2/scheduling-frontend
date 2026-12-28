@@ -21,6 +21,7 @@ import {
   Typography,
 } from "@mui/material";
 import api from "../../utils/api";
+import BookingNotificationPreferences from "../../components/booking/BookingNotificationPreferences";
 
 const EMPTY_SETTINGS = {
   customer_opening_message: "",
@@ -86,6 +87,8 @@ const normalizeSettings = (value = {}) => ({
   show_company_logo: Boolean(value?.show_company_logo),
 });
 
+const contactValues = ({ call, text, email }) => ({ call, text, email });
+
 const settingsEqual = (left, right) =>
   Object.keys(EMPTY_SETTINGS).every((key) => left?.[key] === right?.[key]);
 
@@ -93,6 +96,8 @@ export default function SettingsBookingEmails() {
   const token = useMemo(() => localStorage.getItem("token") || "", []);
   const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
   const [settings, setSettings] = useState(EMPTY_SETTINGS);
+  const [contacts, setContacts] = useState(null);
+  const [savedContacts, setSavedContacts] = useState(null);
   const [savedSettings, setSavedSettings] = useState(EMPTY_SETTINGS);
   const [limits, setLimits] = useState(DEFAULT_LIMITS);
   const [editable, setEditable] = useState(false);
@@ -111,13 +116,15 @@ export default function SettingsBookingEmails() {
   });
 
   const dirty = useMemo(
-    () => !settingsEqual(settings, savedSettings),
-    [savedSettings, settings]
+    () => !settingsEqual(settings, savedSettings) || (contacts && ["call", "text", "email"].some(key => contacts[key] !== savedContacts?.[key])),
+    [savedSettings, settings, contacts, savedContacts]
   );
 
   const applyResponseMetadata = (data) => {
     setLimits({ ...DEFAULT_LIMITS, ...(data?.limits || {}) });
     setEditable(Boolean(data?.editable));
+    setContacts(data?.contacts || null);
+    setSavedContacts(data?.contacts || null);
     setResolvedLogo((current) => ({ ...current, ...(data?.resolved_logo || {}) }));
   };
 
@@ -139,6 +146,8 @@ export default function SettingsBookingEmails() {
           setSavedSettings(next);
           setLimits({ ...DEFAULT_LIMITS, ...(data?.limits || {}) });
           setEditable(Boolean(data?.editable));
+          setContacts(data?.contacts || null);
+          setSavedContacts(data?.contacts || null);
           setResolvedLogo((current) => ({ ...current, ...(data?.resolved_logo || {}) }));
         }
       } catch (error) {
@@ -158,7 +167,7 @@ export default function SettingsBookingEmails() {
       try {
         const { data } = await api.post(
           "/api/manager/booking-email-settings/preview",
-          { audience, settings },
+          { audience, settings, ...(contacts && { contacts: contactValues(contacts) }) },
           { headers }
         );
         if (!cancelled) setPreview(data);
@@ -175,7 +184,7 @@ export default function SettingsBookingEmails() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [audience, headers, loading, settings]);
+  }, [audience, headers, loading, settings, contacts]);
 
   const updateField = (key, value) => {
     setSettings((current) => ({ ...current, [key]: value }));
@@ -187,7 +196,7 @@ export default function SettingsBookingEmails() {
     try {
       const { data } = await api.put(
         "/api/manager/booking-email-settings",
-        submitted,
+        contacts !== savedContacts ? { ...submitted, contacts: contactValues(contacts) } : submitted,
         { headers }
       );
       const saved = normalizeSettings(data?.settings);
@@ -240,8 +249,8 @@ export default function SettingsBookingEmails() {
         </Typography>
       </Box>
 
-      <Grid container spacing={3}>
-        <Grid item xs={12} lg={5}>
+      <Grid container spacing={{ xs: 0, lg: 3 }} sx={{ rowGap: { xs: 2, lg: 0 } }}>
+        <Grid item xs={12} lg={5} sx={{ minWidth: 0 }}>
           <Stack spacing={2}>
             {FIELDS.filter((field) => field.audience === audience).map((field) => {
               const limit = limits[field.key] || DEFAULT_LIMITS[field.key];
@@ -250,6 +259,7 @@ export default function SettingsBookingEmails() {
                 <TextField
                   key={field.key}
                   label={field.label}
+                  InputLabelProps={{ shrink: true }}
                   value={value}
                   onChange={(event) => updateField(field.key, event.target.value)}
                   multiline
@@ -304,6 +314,23 @@ export default function SettingsBookingEmails() {
                 </Stack>
               </Stack>
             </Paper>
+            {contacts && <Paper variant="outlined" sx={{ p: 2 }}>
+              <Typography fontWeight={600}>Contact business</Typography>
+              <Typography variant="body2" color="text.secondary">
+                Use the public business phone and email from your published website.
+              </Typography>
+              {contacts.phone && <Typography variant="body2">{contacts.phone}</Typography>}
+              {contacts.address && <Typography variant="body2">{contacts.address}</Typography>}
+              {["call", "text", "email"].map(key => (
+                <FormControlLabel key={key} label={`${key[0].toUpperCase() + key.slice(1)} business`}
+                  control={<Switch checked={Boolean(contacts[key])}
+                    disabled={!editable || saving || !(key === "email" ? contacts.address : contacts.phone)}
+                    onChange={e => setContacts({ ...contacts, [key]: e.target.checked })}/>}/>
+              ))}
+              <Typography variant="caption" display="block" color="text.secondary">
+                Enable Text only if this number accepts SMS. Customers use their own messaging app.
+              </Typography>
+            </Paper>}
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
               <Button variant="contained" onClick={save} disabled={!editable || saving || !dirty}>
                 {saving ? "Saving…" : "Save changes"}
@@ -315,7 +342,7 @@ export default function SettingsBookingEmails() {
           </Stack>
         </Grid>
 
-        <Grid item xs={12} lg={7}>
+        <Grid item xs={12} lg={7} sx={{ minWidth: 0 }}>
           <Paper variant="outlined" sx={{ overflow: "hidden" }}>
             <Box sx={{ px: 2, pt: 1.5 }}>
               <Typography variant="subtitle1">Preview</Typography>
@@ -323,8 +350,8 @@ export default function SettingsBookingEmails() {
                 Uses fictional sample data and reflects unsaved changes. No booking or email is created.
               </Typography>
               <Tabs value={audience} onChange={(_, value) => setAudience(value)} variant="scrollable" scrollButtons="auto">
-                <Tab value="customer" label="Customer confirmation" />
-                <Tab value="operational" label="Artist/manager notification" />
+                <Tab value="customer" label="Customer confirmation" sx={{ flex: 1, minWidth: 0, whiteSpace: "normal", px: 1 }} />
+                <Tab value="operational" label="Artist/manager notification" sx={{ flex: 1, minWidth: 0, whiteSpace: "normal", px: 1 }} />
               </Tabs>
             </Box>
             <Divider />
@@ -351,6 +378,7 @@ export default function SettingsBookingEmails() {
           </Paper>
         </Grid>
       </Grid>
+      {contacts && <BookingNotificationPreferences/>}
 
       <Dialog open={resetOpen} onClose={() => !saving && setResetOpen(false)}>
         <DialogTitle>Reset booking email content?</DialogTitle>

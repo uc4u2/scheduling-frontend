@@ -4,7 +4,10 @@
 // - Provide a clear header + unified toolbar for enterprise layout with responsive stacking.
 // - Keep all data logic untouched; only UI composition and styling were adjusted.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import FullCalendar from "@fullcalendar/react";
+import luxonPlugin from "@fullcalendar/luxon3";
+import AvailabilityEditor from "./components/booking/AvailabilityEditor";
+import BookingCalendar, { SlotActions, EventLabel, useCalendarView } from "./components/booking/BookingCalendar";
+import { calendarDateKey } from "./utils/bookingCheckout";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
@@ -16,7 +19,7 @@ import {
   Chip,
   Alert,
   Button,
-  CircularProgress,
+  Collapse,
   Tooltip,
   Dialog,
   DialogTitle,
@@ -27,8 +30,7 @@ import {
   Select,
   MenuItem,
   InputLabel,
-  ToggleButtonGroup,
-  ToggleButton,
+
   Snackbar,
   TextField,
   Menu,
@@ -51,7 +53,7 @@ import { useTranslation } from "react-i18next";
  * Data source: /recruiter/calendar?view=fragments (availability fragments only).
  * Adds employee-side actions if manager permitted in /api/employee/permissions.
  */
-export default function MySetmoreCalendar({ token, initialDate, permissions = {} }) {
+export default function MySetmoreCalendar({ token, initialDate, permissions = {}, onAddAvailability }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
@@ -59,40 +61,32 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
 
   const [events, setEvents] = useState([]);
   const [overlayEvents, setOverlayEvents] = useState([]);
-  const [selectedDate, setSelectedDate] = useState(
-    initialDate || moment().format("YYYY-MM-DD")
-  );
-  const [loading, setLoading] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(initialDate || moment().format("YYYY-MM-DD"));
+  const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
 
   // Pro options
-  const [calendarView, setCalendarView] = useState("dayGridMonth"); // "timeGridWeek" | "timeGridDay"
-  const [granularity, setGranularity] = useState("00:30:00"); // "00:15:00" | "00:30:00" | "01:00:00"
-  const [timeFmt12h, setTimeFmt12h] = useState(false);
-  const [showWeekends, setShowWeekends] = useState(true);
-  const [workHoursOnly, setWorkHoursOnly] = useState(false);
-  const [compactDensity, setCompactDensity] = useState(false);
+  const [calendarView, setCalendarView] = useCalendarView("personal", permissions, isSmDown);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [actionSlot, setActionSlot] = useState(null);
+  const [blocking, setBlocking] = useState(false);
+  const granularity = "00:30:00";
+  const timeFmt12h = isSmDown;
+  const showWeekends = true;
+  const workHoursOnly = false;
+  const compactDensity = false;
   const [statusFilter, setStatusFilter] = useState([]); // [] = both; or ["available"], ["booked"]
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState(null);
-  const [weekAnchor, setWeekAnchor] = useState(moment().startOf("week"));
-
-  const hydrateAppointmentDetail = async (appointmentId) => {
-    if (!appointmentId) return null;
-    try {
-      const { data } = await api.get(`/api/appointments/${appointmentId}/details`);
-      return data || null;
-    } catch {
-      return null;
-    }
-  };
-
+  const [appointmentAction, setAppointmentAction] = useState(null);
+  const [appointmentSaving, setAppointmentSaving] = useState(false);
   const viewerTz =
     localStorage.getItem("timezone") ||
     Intl.DateTimeFormat().resolvedOptions().timeZone ||
     "UTC";
 
+  const [zone, setZone] = useState(viewerTz);
   const ui = useMemo(() => {
     const { palette, shape } = theme;
     return {
@@ -139,28 +133,29 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
   const canEditAvailability = permissions.can_edit_availability === true;
   const isManager = permissions.is_manager === true;
   const isProtected = useCallback(slot => slot.protected || (slot.created_by_manager && !isManager), [isManager]);
-  const canChangeSlot = slot => canEditAvailability && slot?.__status === "available" && !isProtected(slot);
+  const canChangeSlot = slot => canEditAvailability && slot?.__status === "available" &&
+    !isProtected(slot) && Boolean(availabilityIdFromEvent(slot));
 
   // ---------- normalize event to tz-safe UI slot ----------
   const toUiSlot = (raw) => {
     const tz = raw.timezone || viewerTz;
 
-    // Always build ISO from server-local parts (no toISOString / no slicing ISO)
+    // Preserve the API instant through repeated local hours. Keep local parts for writes.
     const startHH = (raw.start_time || "").slice(0, 5);
     const endHH   = (raw.end_time || "").slice(0, 5);
 
     const startDisp = formatSlot({ date: raw.date, start_time: startHH, timezone: tz });
     const endDisp   = endHH ? formatSlot({ date: raw.date, start_time: endHH, timezone: tz }) : null;
 
-    const startISO = startDisp?.iso || isoFromParts(raw.date, startHH, tz);
-    const endISO   = endDisp?.iso   || (endHH ? isoFromParts(raw.date, endHH, tz) : startISO);
+    const startISO = raw.start || startDisp?.iso || isoFromParts(raw.date, startHH, tz);
+    const endISO   = raw.end || endDisp?.iso   || (endHH ? isoFromParts(raw.date, endHH, tz) : startISO);
 
     const startLabel = timeFmt12h
-      ? moment(startISO).format("h:mma")
-      : moment(startISO).format("HH:mm");
+      ? moment.tz(startISO, tz).format("h:mma")
+      : moment.tz(startISO, tz).format("HH:mm");
     const endLabel = timeFmt12h
-      ? moment(endISO).format("h:mma")
-      : moment(endISO).format("HH:mm");
+      ? moment.tz(endISO, tz).format("h:mma")
+      : moment.tz(endISO, tz).format("HH:mm");
 
     // 🔒 IMPORTANT: keep day filtering tied to server-local date
     const dateLocal = raw.date; // <— this fixes the “0 slot(s)” issue
@@ -185,8 +180,11 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
   };
 
   // ---------- load events ----------
+  const firstLoad = useRef(true);
+  const currentRequest = useRef(0);
   const fetchEvents = async () => {
     if (!token) return;
+    const request = ++currentRequest.current;
     setLoading(true);
     try {
       const [dataRes, overlayRes] = await Promise.all([
@@ -196,6 +194,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
         api.get("/my-availability"),
       ]);
 
+      if (request !== currentRequest.current) return;
       const data = dataRes?.data || {};
       const overlayData = overlayRes?.data || {};
 
@@ -203,6 +202,11 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
         .filter((e) => e.type === "availability")
         .map(toUiSlot);
 
+      const calendarZone = normalized[0]?.tz || overlayData.appointment_blocks?.[0]?.timezone ||
+        overlayData.available_slots?.[0]?.timezone || viewerTz;
+      setZone(calendarZone);
+      if (firstLoad.current && !initialDate) setSelectedDate(calendarDateKey(new Date(), calendarZone));
+      firstLoad.current = false;
       setEvents(normalized);
       const appointments = overlayData.appointment_blocks || [];
       const candidates = overlayData.candidate_blocks || [];
@@ -210,18 +214,18 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
 
       const overlays = [
         ...appointments.map((a) => ({
-          id: `appt-${a.id}`,
+          id: `appt-${String(a.id).replace(/^appt-/, "")}`,
           title: a.service_name || a.candidate_name || "Client Booking",
           start: a.start,
           end: a.end,
-          backgroundColor: ui.appointment.bg,
-          borderColor: ui.appointment.border,
+          backgroundColor: alpha(theme.palette.primary.main, 0.09),
+          borderColor: theme.palette.primary.main,
           textColor: ui.appointment.text,
           editable: false,
           classNames: ["overlay-appointment"],
           extendedProps: {
             __kind: "appointment",
-            appointment_id: a.id,
+            appointment_id: String(a.id).replace(/^appt-/, ""),
             candidate_name: a.candidate_name,
             candidate_email: a.candidate_email,
             meeting_link: a.meeting_link,
@@ -234,7 +238,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
           },
         })),
         ...candidates.map((c) => ({
-          id: `cand-${c.id}`,
+          id: `cand-${String(c.id).replace(/^cand-/, "")}`,
           title: c.candidate_name || "Candidate Booking",
           start: c.start,
           end: c.end,
@@ -254,7 +258,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
           },
         })),
         ...leaves.map((l) => ({
-          id: `leave-${l.id}`,
+          id: `leave-${String(l.id).replace(/^leave-/, "")}`,
           title: l.type ? `Leave: ${l.type}` : "Leave",
           start: l.start,
           end: l.end,
@@ -272,29 +276,20 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
       setOverlayEvents(overlays);
       setErr("");
     } catch (e) {
+      if (request !== currentRequest.current) return;
       setErr("Failed to load your availability.");
       setEvents([]);
       setOverlayEvents([]);
     } finally {
-      setLoading(false);
+      if (request === currentRequest.current) setLoading(false);
     }
   };
 
   useEffect(() => {
+    firstLoad.current = true;
     fetchEvents();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
-
-  useEffect(() => {
-    if (isSmDown) {
-      setCalendarView("timeGridDay");
-      setWeekAnchor(moment(selectedDate).startOf("week"));
-      const api = calRef.current?.getApi?.();
-      if (api) {
-        api.changeView("timeGridDay", selectedDate);
-      }
-    }
-  }, [isSmDown, selectedDate]);
 
   // ---------- day rail ----------
   const daySlots = useMemo(() => {
@@ -304,13 +299,19 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
   }, [events, selectedDate, statusFilter]);
 
   const handleDateClick = (arg) => {
-    setSelectedDate(arg.dateStr); // YYYY-MM-DD from FullCalendar (browser local)
-    const api = calRef.current?.getApi?.();
-    if (api) api.changeView(calendarView || "dayGridMonth", arg.date);
+    const date = calendarDateKey(arg.dateStr, zone);
+    if (!date) return;
+    setSelectedDate(date);
+    if (arg.allDay === false && permissions.can_create_availability && onAddAvailability &&
+      !mergedCalendarEvents.some(event => Date.parse(event.start) <= +arg.date && +arg.date < Date.parse(event.end))) {
+      const start = moment.tz(arg.date, zone);
+      setActionSlot({ localDate: date, startHH: start.format("HH:mm"), tz: zone, empty: true });
+    }
   };
 
   const onEventClick = (info) => {
     const xp = info.event.extendedProps || {};
+    setSelectedDate(calendarDateKey(info.event.start, zone));
     if (xp.__kind && xp.__kind !== "availability") {
       const nextDetail = {
         kind: xp.__kind,
@@ -332,41 +333,10 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
       };
       setDetail(nextDetail);
       setDetailOpen(true);
-      if (xp.__kind === "appointment" && xp.appointment_id && !xp.meeting_link) {
-        hydrateAppointmentDetail(xp.appointment_id).then((data) => {
-          if (!data) return;
-          setDetail((prev) => {
-            if (!prev || prev.appointment_id !== xp.appointment_id) return prev;
-            return {
-              ...prev,
-              candidate_name: data?.client?.full_name || prev.candidate_name,
-              candidate_email: data?.client?.email || prev.candidate_email,
-              candidate_phone: data?.client?.phone || prev.candidate_phone,
-              service_name: data?.service?.name || prev.service_name,
-              payment_status: data?.payment_status || prev.payment_status,
-              meeting_link: data?.meeting_link || prev.meeting_link,
-              notes: data?.manager_note || prev.notes,
-            };
-          });
-        });
-      }
+      // The calendar feed already applies Artist Visibility. Do not replace masked fields.
       return;
     }
-    const d = moment(info.event.start).format("YYYY-MM-DD");
-    setSelectedDate(d);
-  };
-
-  const weekDays = useMemo(() => {
-    const start = weekAnchor.clone();
-    return Array.from({ length: 7 }, (_, i) => start.clone().add(i, "day"));
-  }, [weekAnchor]);
-
-  const jumpWeek = (dir) => {
-    const next = weekAnchor.clone().add(dir, "week");
-    setWeekAnchor(next);
-    const nextDate = next.clone().add(selectedDate ? moment(selectedDate).day() - next.day() : 0, "day");
-    const day = nextDate.isValid() ? nextDate : next;
-    setSelectedDate(day.format("YYYY-MM-DD"));
+    setActionSlot({ ...xp, protected: isProtected(xp) });
   };
 
   // --------------------- formatting & event rendering ---------------------
@@ -386,71 +356,13 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
     [timeFmt12h]
   );
 
-  const renderEventContent = (arg) => {
-    const xp = arg.event.extendedProps || {};
-    if (xp.__kind && xp.__kind !== "availability") {
-      const label =
-        xp.__kind === "appointment"
-          ? "Client Booking"
-          : xp.__kind === "candidate"
-          ? "Candidate Booking"
-          : "Leave";
-      return (
-        <Box sx={{ px: 1, pb: 0.75, pt: 0.5, lineHeight: 1.2, width: "100%" }}>
-          <Typography variant="caption" sx={{ fontWeight: 700 }} align="left">
-            {arg.event.title || label}
-          </Typography>
-          <Typography variant="caption" sx={{ opacity: 0.8 }} align="left">
-            {label}
-          </Typography>
-        </Box>
-      );
-    }
-    const svc = xp.service_name ? String(xp.service_name) : "";
-    const isMeeting = xp.__status === "booked" && xp.created_by_manager;
-    const meetingTitle = xp.meeting_title ? String(xp.meeting_title) : "Meeting";
-    const bookedTitle = isMeeting ? meetingTitle : (svc || "");
-    return (
-      <Box sx={{ px: 1, pb: 0.75, pt: 0.5, lineHeight: 1.2, width: "100%" }}>
-        {xp.__status === "booked" ? (
-          <Typography variant="caption" sx={{ fontWeight: 700 }} noWrap>
-            {bookedTitle}
-          </Typography>
-        ) : (
-          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mb: 0.25 }}>
-            <Chip
-              size="small"
-              label={isProtected(xp) ? t("availabilityFeedback.locked") : "Available"}
-              sx={{
-                height: 20,
-                fontSize: 10,
-                borderRadius: 1,
-                bgcolor: ui.availability.bg,
-                color: ui.availability.text,
-                border: `1px solid ${ui.availability.border}`,
-              }}
-            />
-          </Stack>
-        )}
-        {svc && xp.__status !== "booked" ? (
-          <Typography variant="caption" sx={{ opacity: 0.85 }} noWrap>
-            {svc}
-          </Typography>
-        ) : null}
-        {isMeeting ? (
-          <Typography variant="caption" sx={{ opacity: 0.85 }} noWrap>
-            Meeting
-          </Typography>
-        ) : null}
-      </Box>
-    );
-  };
+  const renderEventContent = ({ event }) => <EventLabel event={event} zone={zone}/>;
 
   const eventDidMount = (info) => {
     const xp = info.event.extendedProps || {};
     if (xp.__kind && xp.__kind !== "availability") {
-      const start = info.event.start ? moment(info.event.start).format(timeFmt12h ? "h:mma" : "HH:mm") : "";
-      const end = info.event.end ? moment(info.event.end).format(timeFmt12h ? "h:mma" : "HH:mm") : "";
+      const start = info.event.start ? moment.tz(info.event.start, zone).format(timeFmt12h ? "h:mma" : "HH:mm") : "";
+      const end = info.event.end ? moment.tz(info.event.end, zone).format(timeFmt12h ? "h:mma" : "HH:mm") : "";
       const label =
         xp.__kind === "appointment"
           ? "Client Booking"
@@ -459,21 +371,10 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
           : "Leave";
       const name = xp.candidate_name ? `\n${xp.candidate_name}` : "";
       info.el.setAttribute("title", `${label}\n${start}–${end}${name}`);
-      info.el.style.left = "0px";
-      info.el.style.right = "0px";
-      info.el.style.width = "100%";
-      info.el.style.maxWidth = "100%";
-      const harness = info.el.closest(".fc-timegrid-event-harness, .fc-daygrid-event-harness");
-      if (harness) {
-        harness.style.left = "0px";
-        harness.style.right = "0px";
-        harness.style.width = "100%";
-        harness.style.maxWidth = "100%";
-      }
       return;
     }
-    const start = info.event.start ? moment(info.event.start).format(timeFmt12h ? "h:mma" : "HH:mm") : "";
-    const end = info.event.end ? moment(info.event.end).format(timeFmt12h ? "h:mma" : "HH:mm") : "";
+    const start = info.event.start ? moment.tz(info.event.start, zone).format(timeFmt12h ? "h:mma" : "HH:mm") : "";
+    const end = info.event.end ? moment.tz(info.event.end, zone).format(timeFmt12h ? "h:mma" : "HH:mm") : "";
     const svc = xp.service_name ? xp.service_name : "";
     const isMeeting = xp.__status === "booked" && xp.created_by_manager;
     const meetingTitle = xp.meeting_title ? xp.meeting_title : "Meeting";
@@ -494,30 +395,33 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
     const calendarEvents = filteredForCalendar.map((e) => ({
       id: e.id,
       title: e.booked
-        ? (e.created_by_manager ? (e.meeting_title || "Meeting") : (e.service_name || ""))
+        ? (e.created_by_manager ? (e.meeting_title || "Meeting") : (e.service_name || "Reserved"))
         : isProtected(e) ? t("availabilityFeedback.locked") : "Available",
       start: e.startISO,
       end: e.endISO,
     backgroundColor: e.booked
       ? (e.created_by_manager ? ui.meeting.bg : ui.reserved.bg)
-      : ui.availability.bg,
+      : alpha(theme.palette.success.main, 0.09),
     borderColor: e.booked
       ? (e.created_by_manager ? ui.meeting.border : ui.reserved.border)
-      : ui.availability.border,
+      : theme.palette.success.main,
     textColor: theme.palette.text.primary,
     classNames: [
       e.booked ? "slot-booked" : "slot-available",
       e.booked && e.created_by_manager ? "slot-meeting" : "",
     ],
-    extendedProps: { ...e, __kind: "availability" },
+    extendedProps: { ...e, protected: isProtected(e), __kind: "availability" },
   }));
 
-  const mergedCalendarEvents = [...calendarEvents, ...overlayEvents];
+  const visibleOverlays = statusFilter.length === 1 && statusFilter[0] === "available" ? [] : overlayEvents;
+  const mergedCalendarEvents = [...calendarEvents, ...visibleOverlays];
 
-  const activeView = isSmDown ? "timeGridDay" : calendarView;
+
   const baseCalProps = {
-    plugins: [dayGridPlugin, timeGridPlugin, interactionPlugin],
+    plugins: [dayGridPlugin, timeGridPlugin, interactionPlugin, luxonPlugin],
+    timeZone: zone,
     events: mergedCalendarEvents,
+    slotEventOverlap: false,
     weekends: showWeekends,
     nowIndicator: true,
     expandRows: true,
@@ -536,13 +440,6 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
     eventClick: onEventClick,
     eventContent: renderEventContent,
     eventDidMount,
-    headerToolbar: isSmDown
-      ? false
-      : {
-          left: "prev,next",
-          center: "title",
-          right: "dayGridMonth,timeGridWeek,timeGridDay",
-        },
     titleFormat: { month: "long", year: "numeric" },
   };
 
@@ -567,9 +464,11 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
 
   const [slotDialog, setSlotDialog] = useState(null);
   const [slotSaving, setSlotSaving] = useState(false);
-  const openSlot = slot => {
+  const openSlot = (slot, block = false) => {
     if (canChangeSlot(slot)) {
-      setSlotDialog({ slot, date: slot.localDate, start_time: slot.startHH, end_time: slot.endHH });
+      setActionSlot(null);
+      setBlocking(block);
+      setSlotDialog(slot);
     }
   };
 
@@ -582,6 +481,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
       if (values) await api.put(url, values);
       else await api.delete(url);
       setSlotDialog(null);
+      setActionSlot(null);
       setMsg(t(values ? "availabilityFeedback.updated" : "availabilityFeedback.deleted"));
       await fetchEvents();
     } catch (error) {
@@ -589,6 +489,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
       setSlotDialog(null);
     } finally {
       setSlotSaving(false);
+
     }
   };
 
@@ -675,10 +576,30 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
     }
   };
 
+  const applyAppointmentAction = async () => {
+    if (appointmentSaving || !detail || !/^\d+$/.test(detail.appointment_id)) return;
+    const permitted = appointmentAction === "cancel" ? permissions.can_cancel_bookings :
+      appointmentAction === "no-show" && permissions.can_mark_no_show;
+    if (!permitted) return;
+    setAppointmentSaving(true);
+    try {
+      await api.post(`/api/employee/bookings/${detail.appointment_id}/${appointmentAction}`, {});
+      setDetailOpen(false);
+      setMsg(appointmentAction === "cancel" ? "Appointment cancelled" : "Marked as no-show");
+      await fetchEvents();
+    } catch (error) {
+      setErr(error.response?.data?.error || "The appointment could not be updated.");
+      setDetailOpen(false);
+    } finally {
+      setAppointmentAction(null);
+      setAppointmentSaving(false);
+    }
+  };
+
   const renderDetailBody = () => {
     if (!detail) return null;
-    const start = detail.start ? moment(detail.start).format("ddd, MMM D • HH:mm") : "";
-    const end = detail.end ? moment(detail.end).format("HH:mm") : "";
+    const start = detail.start ? moment.tz(detail.start, zone).format("ddd, MMM D • h:mm A") : "";
+    const end = detail.end ? moment.tz(detail.end, zone).format("h:mm A") : "";
     const timeLabel = start && end ? `${start} – ${end}` : start;
     const kindLabel =
       detail.kind === "appointment"
@@ -701,7 +622,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
             {detail.title || kindLabel}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            {timeLabel}
+            {timeLabel} · {zone}
           </Typography>
           <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
             <Chip
@@ -744,6 +665,8 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
         </Box>
         {(detail.candidate_email || detail.meeting_link) && (
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+            {detail.kind === "appointment" && detail.candidate_email &&
+              <Button href={`mailto:${detail.candidate_email}`}>Email customer</Button>}
             {detail.candidate_email && (
               <Button
                 size="small"
@@ -775,6 +698,12 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
             )}
           </Stack>
         )}
+        {detail.kind === "appointment" && /^\d+$/.test(detail.appointment_id) && (
+          <Stack direction="row" flexWrap="wrap" spacing={1}>
+            {permissions.can_cancel_bookings === true && <Button color="error" onClick={() => setAppointmentAction("cancel")}>Cancel appointment</Button>}
+            {permissions.can_mark_no_show === true && <Button onClick={() => setAppointmentAction("no-show")}>Mark as no-show</Button>}
+          </Stack>
+        )}
         {detail.notes ? (
           <Box>
             <Typography variant="body2" color="text.secondary">Notes</Typography>
@@ -784,6 +713,28 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
       </Stack>
     );
   };
+
+  const dayActions = canCloseSlots && (
+    <>
+      <Button size="small" variant="outlined" onClick={e => setDayMenuEl(e.currentTarget)}>
+        Day ▾
+      </Button>
+      <Menu open={!!dayMenuEl} anchorEl={dayMenuEl} onClose={() => setDayMenuEl(null)}>
+        {[
+          ["close-day", "Close entire day"],
+          ["close-before", "Close BEFORE time…"],
+          ["close-after", "Close AFTER time…"],
+          ["keep-range", "Edit Available Window… (keep range)"],
+        ].map(([mode, label]) => (
+          <MenuItem key={mode} onClick={() => {
+            setDayMode(mode);
+            setDayDialogOpen(true);
+            setDayMenuEl(null);
+          }}>{label}</MenuItem>
+        ))}
+      </Menu>
+    </>
+  );
 
   return (
     <Box
@@ -802,7 +753,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
           ".fc": {
             "--fc-border-color": theme.palette.divider,
             "--fc-page-bg-color": theme.palette.background.paper,
-            "--fc-today-bg-color": alpha(theme.palette.warning.light, 0.2),
+            "--fc-today-bg-color": theme.palette.background.paper,
             "--fc-event-border-color": "transparent",
             "--fc-button-text-color": theme.palette.text.primary,
             "--fc-button-bg-color": alpha(theme.palette.background.paper, 0.9),
@@ -876,7 +827,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
           },
           ".fc .overlay-appointment": {
             background: ui.appointment.bg,
-            borderColor: ui.appointment.border,
+            borderColor: theme.palette.primary.main,
             color: ui.appointment.text,
           },
           ".fc .overlay-appointment .fc-event-title, .fc .overlay-appointment .fc-event-time": {
@@ -959,13 +910,8 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
           ".fc-theme-standard td, .fc-theme-standard th": {
             borderColor: theme.palette.divider,
           },
-          ".fc .fc-daygrid-day-frame": {
-            background: `linear-gradient(180deg, ${theme.palette.background.paper} 0%, ${alpha(theme.palette.background.default, 0.6)} 100%)`,
-          },
-          ".fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-frame": {
-            background: `linear-gradient(180deg, ${alpha(theme.palette.warning.light, 0.25)} 0%, ${alpha(theme.palette.warning.light, 0.35)} 100%)`,
-            boxShadow: `inset 0 0 0 1px ${alpha(theme.palette.warning.main, 0.35)}`,
-          },
+
+
           ".fc .fc-daygrid-day-number": {
             fontSize: 12,
           },
@@ -1002,13 +948,13 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
       <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <Paper
           sx={{
-            p: { xs: 2, md: 3 },
+            p: { xs: 0.75, md: 2 },
             borderRadius: 1,
             border: `1px solid ${theme.palette.divider}`,
             display: "flex",
             flexDirection: "column",
             flex: "1 1 auto",
-            minHeight: 520,
+            minHeight: 0,
             overflow: "hidden",
             width: "100%",
             maxWidth: "100%",
@@ -1016,6 +962,15 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
           }}
           elevation={0}
         >
+          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 0.5 }}>
+            <Typography variant="caption" color="text.secondary">{zone}</Typography>
+            <Button size="small" aria-expanded={filtersOpen} aria-controls="calendar-options"
+              onClick={() => setFiltersOpen(!filtersOpen)}>
+              {filtersOpen ? "Hide options" : "Filters & help"}{statusFilter.length ? " •" : ""}
+            </Button>
+          </Stack>
+          <Collapse in={filtersOpen} id="calendar-options">
+            <Typography variant="body2" sx={{ mb: 1 }}>{t("permissions.bookingAvailabilityHelp")}</Typography>
           <Stack
             direction={{ xs: "column", md: "row" }}
             justifyContent="space-between"
@@ -1045,18 +1000,6 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
                   </MenuItem>
                 </Select>
               </FormControl>
-              {!isSmDown && (
-                <ToggleButtonGroup
-                  size="small"
-                  value={calendarView}
-                  exclusive
-                  onChange={(_, v) => v && setCalendarView(v)}
-                >
-                  <ToggleButton value="dayGridMonth">Month</ToggleButton>
-                  <ToggleButton value="timeGridWeek">Week</ToggleButton>
-                  <ToggleButton value="timeGridDay">Day</ToggleButton>
-                </ToggleButtonGroup>
-              )}
             </Stack>
 
             {!isSmDown && (
@@ -1070,64 +1013,18 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
               </Stack>
             )}
           </Stack>
+            <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              {isSmDown && dayActions}
+              <Button size="small" onClick={fetchEvents}>Refresh</Button>
 
-          {isSmDown && (
-            <Box sx={{ mb: 2 }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                <Button size="small" variant="outlined" onClick={() => jumpWeek(-1)} aria-label="Previous week">‹</Button>
-                <Typography variant="subtitle1" fontWeight={700} sx={{ flex: 1, textAlign: "center" }}>
-                  {moment(weekAnchor).format("MMM YYYY")}
-                </Typography>
-                <Button size="small" variant="outlined" onClick={() => jumpWeek(1)} aria-label="Next week">›</Button>
-              </Stack>
-              <Stack direction="row" spacing={1} justifyContent="space-between">
-                {weekDays.map((d) => {
-                  const isActive = d.format("YYYY-MM-DD") === selectedDate;
-                  return (
-                    <Box
-                      key={d.format("YYYY-MM-DD")}
-                      onClick={() => setSelectedDate(d.format("YYYY-MM-DD"))}
-                      sx={{
-                        flex: 1,
-                        textAlign: "center",
-                        py: 0.5,
-                        borderRadius: 1,
-                        cursor: "pointer",
-                        background: isActive ? alpha(theme.palette.primary.main, 0.12) : "transparent",
-                        color: isActive ? theme.palette.primary.main : theme.palette.text.primary,
-                        fontWeight: isActive ? 700 : 500,
-                      }}
-                    >
-                      <Typography variant="caption" sx={{ display: "block" }}>
-                        {d.format("dd")}
-                      </Typography>
-                      <Typography variant="body2">{d.format("D")}</Typography>
-                    </Box>
-                  );
-                })}
-              </Stack>
-            </Box>
-          )}
-
-          <Box sx={{ flex: 1, minHeight: 0, width: "100%", maxWidth: "100%" }}>
-            {loading ? (
-              <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
-                <CircularProgress />
-              </Box>
-            ) : (
-              <FullCalendar
-                ref={calRef}
-                {...baseCalProps}
-                initialView={activeView}
-                height="100%"
-                contentHeight="auto"
-                key={`${activeView}-${granularity}-${timeFmt12h}-${showWeekends}-${workHoursOnly}-${compactDensity}-${statusFilter.join(",")}`}
-              />
-            )}
-          </Box>
+            </Stack>
+          </Collapse>
+          <BookingCalendar calendarRef={calRef} props={baseCalProps} mobile={isSmDown}
+            view={calendarView} changeView={setCalendarView} date={selectedDate}
+            selectDate={setSelectedDate} ready={!loading}/>
         </Paper>
 
-        <Paper sx={{ p: 2, flex: "0 0 auto" }} elevation={1}>
+        <Paper sx={{ p: 2, flex: "0 0 auto", display: { xs: "none", sm: "block" } }} elevation={1}>
         <Stack
           direction={{ xs: "column", md: "row" }}
           alignItems={{ xs: "flex-start", md: "center" }}
@@ -1137,42 +1034,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
           <Typography variant="subtitle1" fontWeight={700}>
             {moment(selectedDate).format("ddd, MMM D")} — {daySlots.length} slot(s)
           </Typography>
-          <Stack direction="row" spacing={1}>
-            <Chip size="small" label="Available" sx={{ bgcolor: ui.availability.bg, color: ui.availability.text }} />
-            <Chip size="small" label="Reserved" sx={{ bgcolor: ui.reserved.bg, color: ui.reserved.text }} />
-          </Stack>
-          <Box sx={{ flex: 1, display: { xs: "none", md: "block" } }} />
-          {canCloseSlots && (
-            <>
-              <Button
-                size="small"
-                variant="outlined"
-                onClick={(e) => setDayMenuEl(e.currentTarget)}
-                fullWidth={isSmDown}
-              >
-                Day ▾
-              </Button>
-              <Menu
-                open={!!dayMenuEl}
-                anchorEl={dayMenuEl}
-                onClose={() => setDayMenuEl(null)}
-              >
-                <MenuItem onClick={() => { setDayMode("close-day"); setDayDialogOpen(true); setDayMenuEl(null); }}>
-                  Close entire day
-                </MenuItem>
-                <MenuItem onClick={() => { setDayMode("close-before"); setDayDialogOpen(true); setDayMenuEl(null); }}>
-                  Close BEFORE time…
-                </MenuItem>
-                <MenuItem onClick={() => { setDayMode("close-after"); setDayDialogOpen(true); setDayMenuEl(null); }}>
-                  Close AFTER time…
-                </MenuItem>
-                <MenuItem onClick={() => { setDayMode("keep-range"); setDayDialogOpen(true); setDayMenuEl(null); }}>
-                  Edit Available Window… (keep range)
-                </MenuItem>
-              </Menu>
-            </>
-          )}
-          <Button size="small" onClick={fetchEvents}>Refresh</Button>
+          {!isSmDown && dayActions}
         </Stack>
 
         {daySlots.length === 0 ? (
@@ -1205,45 +1067,17 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
         </Paper>
       </Box>
 
-      <Dialog open={Boolean(slotDialog)} onClose={() => !slotSaving && setSlotDialog(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>{t("availabilityFeedback.edit")}</DialogTitle>
-        {slotDialog && (
-          <DialogContent dividers>
-            <Stack spacing={2}>
-              <Typography variant="body2">{slotDialog.slot.tz}</Typography>
-              {["date", "start_time", "end_time"].map(key => (
-                <TextField
-                  key={key}
-                  label={t(`availabilityFeedback.${key}`)}
-                  type={key === "date" ? "date" : "time"}
-                  InputLabelProps={{ shrink: true }}
-                  value={slotDialog[key]}
-                  disabled={slotSaving}
-                  onChange={event => setSlotDialog({ ...slotDialog, [key]: event.target.value })}
-                />
-              ))}
-            </Stack>
-          </DialogContent>
-        )}
-        {slotDialog && (
-          <DialogActions sx={{ flexWrap: "wrap" }}>
-            <Button disabled={slotSaving} onClick={() => setSlotDialog(null)}>{t("availabilityFeedback.cancel")}</Button>
-            <Button color="error" disabled={slotSaving} onClick={() => saveSlot(slotDialog.slot)}>
-              {t("availabilityFeedback.remove")}
-            </Button>
-            <Button variant="contained"
-              disabled={slotSaving || !slotDialog.date || !slotDialog.start_time || !slotDialog.end_time ||
-                slotDialog.start_time >= slotDialog.end_time}
-              onClick={() => {
-                const { slot, ...values } = slotDialog;
-                saveSlot(slot, values);
-              }}
-            >
-              {t("settings.artist.actions.save")}
-            </Button>
-          </DialogActions>
-        )}
-      </Dialog>
+      {actionSlot && <SlotActions slot={actionSlot} mobile={isSmDown}
+        onClose={() => setActionSlot(null)}
+        onAdd={actionSlot.empty ? () => { setActionSlot(null); onAddAvailability(actionSlot); } : undefined}
+        onBlock={canCloseSlots && canChangeSlot(actionSlot) ? () => openSlot(actionSlot, true) : undefined}
+        onEdit={canChangeSlot(actionSlot) ? () => openSlot(actionSlot) : undefined}
+        onDelete={canChangeSlot(actionSlot) ? () => saveSlot(actionSlot) : undefined}/>}
+      {slotDialog && <AvailabilityEditor slot={slotDialog} mobile={isSmDown}
+        blockUrl={blocking ? `/api/employee/availability/${availabilityIdFromEvent(slotDialog)}/block` : undefined}
+        onClose={() => setSlotDialog(null)} onSave={values => saveSlot(slotDialog, values)}
+        onDelete={blocking ? undefined : () => saveSlot(slotDialog)}
+        onBlocked={() => { setSlotDialog(null); setMsg("Time blocked"); fetchEvents(); }}/>}
 
       {/* Day Actions dialog */}
       <Dialog open={dayDialogOpen} onClose={() => setDayDialogOpen(false)} maxWidth="xs" fullWidth>
@@ -1300,14 +1134,26 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
         </DialogActions>
       </Dialog>
 
-      {/* Booking detail (read-only) */}
+      {appointmentAction && <Dialog open onClose={() => !appointmentSaving && setAppointmentAction(null)}>
+        <DialogTitle>{appointmentAction === "cancel" ? "Cancel this appointment?" : "Mark this appointment as a no-show?"}</DialogTitle>
+        <DialogContent>{detail?.title} · {moment.tz(detail?.start, zone).format("ddd, MMM D, h:mm A")} · {zone}</DialogContent>
+        <DialogActions>
+          <Button disabled={appointmentSaving} onClick={() => setAppointmentAction(null)}>Go back</Button>
+          <Button disabled={appointmentSaving} color="error" onClick={applyAppointmentAction}>
+            {appointmentAction === "cancel" ? "Confirm cancellation" : "Confirm no-show"}
+          </Button>
+        </DialogActions>
+      </Dialog>}
+      {/* Booking detail */}
       {isSmDown ? (
         <Drawer
           anchor="bottom"
           open={detailOpen}
           onClose={() => setDetailOpen(false)}
           PaperProps={{
+            role: "dialog", "aria-label": "Booking details",
             sx: {
+              maxHeight: "85dvh",
               borderTopLeftRadius: theme.shape.borderRadius,
               borderTopRightRadius: theme.shape.borderRadius,
               p: 2.5,

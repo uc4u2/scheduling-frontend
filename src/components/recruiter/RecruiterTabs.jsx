@@ -131,6 +131,7 @@ const RecruiterTabs = ({
   canCreateAvailability,
   employeeAiEnabled,
   isLoading = false,
+  compactCalendar = false,
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -216,6 +217,7 @@ const RecruiterTabs = ({
     const activeTab = tabs.find((tab) => tab.value === resolvedValue) || tabs[0];
     const basePath = location.pathname.startsWith("/employee") ? "/employee" : "/recruiter";
     const isHomeRoute = location.pathname.startsWith("/employee/home") || location.pathname.startsWith("/recruiter/home");
+    const compact = compactCalendar && resolvedValue === "calendar" && !isHomeRoute;
     const activeLabel = isHomeRoute
       ? "Employee Home"
       : activeTab?.labelKey
@@ -227,8 +229,8 @@ const RecruiterTabs = ({
         <Paper
           variant="outlined"
           sx={{
-            mb: 2,
-            p: 1,
+            mb: compact ? 0 : 2,
+            p: compact ? 0.25 : 1,
             borderRadius: 1,
             borderColor: alpha(theme.palette.primary.main, 0.18),
             background: `linear-gradient(135deg, ${alpha(theme.palette.primary.main, 0.08)}, ${alpha(
@@ -252,6 +254,7 @@ const RecruiterTabs = ({
               <MenuIcon />
             </IconButton>
             <Box sx={{ minWidth: 0 }}>
+              {compact ? <Typography fontWeight={700}>{activeLabel}</Typography> : <>
               <Typography variant="subtitle2" fontWeight={800}>
                 Employee Menu
               </Typography>
@@ -266,6 +269,7 @@ const RecruiterTabs = ({
                   border: `1px solid ${alpha(theme.palette.primary.main, 0.2)}`,
                 }}
               />
+              </>}
             </Box>
           </Stack>
         </Paper>

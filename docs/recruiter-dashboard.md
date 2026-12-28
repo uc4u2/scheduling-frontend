@@ -14,6 +14,8 @@ The Recruiter Dashboard is the employee-facing hub reachable at `/recruiter` (Ma
 - Shows booked appointments, invites, and shared calendars.
 - Managers can drill into individual bookings, edit, or cancel.
 - Employees see their upcoming meetings, candidate status, and meeting links.
+- In Employee Dashboard → Calendar, choose Day, Week or Month. Tap a booking to see the details permitted by Artist Visibility. Tap a free slot to review its available actions. Mobile Week shows an agenda and Month shows the selected day's appointments under the grid.
+- Block time previews the remaining parts of one free slot in the artist's timezone. It requires both Edit and Close. Review and confirm the change. Use the existing availability controls for an entire slot or day.
 
 ### 2. Availability
 - Powered by `RecurringAvailabilityForm` and `my-availability` API.

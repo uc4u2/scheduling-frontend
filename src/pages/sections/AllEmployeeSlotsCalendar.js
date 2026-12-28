@@ -1,6 +1,7 @@
 // src/pages/sections/management/AllEmployeeSlotsCalendar.js
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import FullCalendar from "@fullcalendar/react";
+import AvailabilityEditor from "../../components/booking/AvailabilityEditor";
+import BookingCalendar, { SlotActions, DeleteSlotDialog, EventLabel, useCalendarView } from "../../components/booking/BookingCalendar";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
@@ -9,6 +10,7 @@ import {
   Box,
   Typography,
   Alert,
+  Snackbar,
   FormControlLabel,
   Checkbox,
   FormControl,
@@ -136,7 +138,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
     "--grid-border": alpha(theme.palette.text.primary, 0.12),
     "--fc-border-color": theme.palette.divider,
     "--fc-page-bg-color": theme.palette.background.paper,
-    "--fc-today-bg-color": alpha(theme.palette.warning.light, 0.2),
+    "--fc-today-bg-color": theme.palette.background.paper,
     "--fc-button-text-color": theme.palette.text.primary,
     "--fc-button-bg-color": alpha(theme.palette.background.paper, 0.9),
     "--fc-button-border-color": theme.palette.divider,
@@ -188,17 +190,21 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   });
 
   // enterprise calendar options
-  const [calendarView, setCalendarView] = useState("dayGridMonth"); // "timeGridWeek" | "timeGridDay"
-  const [showWeekends, setShowWeekends] = useState(true);
-  const [workHoursOnly, setWorkHoursOnly] = useState(false);
-  const [compactDensity, setCompactDensity] = useState(false);
-  const [granularity, setGranularity] = useState("00:30:00"); // 15/30/60
-  const [timeFmt12h, setTimeFmt12h] = useState(false);
+  const [eventsReady, setEventsReady] = useState(false);
+  const currentRequest = useRef(0);
+  const [actionSlot, setActionSlot] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const showWeekends = true;
+  const workHoursOnly = false;
+  const compactDensity = false;
+  const granularity = "00:30:00"; // 15/30/60
+  const timeFmt12h = isSmDown;
   // statusFilter: "available" and/or "booked" (empty = both)
   const [statusFilter, setStatusFilter] = useState([]);
 
   // Team management is distinct from workspace grants for an employee's own slots.
   const permissions = useEmployeePermissions(token);
+  const [calendarView, setCalendarView] = useCalendarView("team", permissions, isSmDown);
   const isManagerUser = permissions?.is_manager === true;
   const canManageTeam = permissions?.can_manage_team_availability === true;
   const deniedForSelf = (id, action) => String(id) === String(permissions?.employee_id) &&
@@ -209,7 +215,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   const [chipMenuAnchor, setChipMenuAnchor] = useState(null);
   const [chipSlot, setChipSlot] = useState(null);
   const [slotEditOpen, setSlotEditOpen] = useState(false);
-  const [slotEditForm, setSlotEditForm] = useState({ date: "", start: "", end: "" });
+  const [blocking, setBlocking] = useState(false);
 
   // Day menu/actions
   const [dayMenuAnchor, setDayMenuAnchor] = useState(null);
@@ -228,6 +234,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   const availabilityMutationContextRef = useRef(0);
   const [bookingCatalog, setBookingCatalog] = useState([]);
   const [bookedSlotOpen, setBookedSlotOpen] = useState(false);
+  const [bookingOptions, setBookingOptions] = useState(null);
   const [bookedSlotLoading, setBookedSlotLoading] = useState(false);
   const [selectedBookedSlot, setSelectedBookedSlot] = useState(null);
   const [bookingRescheduleOpen, setBookingRescheduleOpen] = useState(false);
@@ -283,6 +290,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   };
 
   const fetchEvents = async () => {
+    const request = ++currentRequest.current;
     try {
       const url = isRecruiter
         ? `/recruiter/calendar`
@@ -304,9 +312,11 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         };
       });
 
-      setEvents(normalized);
+      if (request === currentRequest.current) setEvents(normalized);
     } catch {
-      setError("Failed to fetch events");
+      if (request === currentRequest.current) setError("Failed to fetch events");
+    } finally {
+      if (request === currentRequest.current) setEventsReady(true);
     }
   };
 
@@ -357,7 +367,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
     }
     if (requestedDate) {
       setSelectedDate(requestedDate);
-      calRef.current?.getApi?.().gotoDate?.(requestedDate);
+
     }
     focusedDaySlotsRef.current = false;
   }, [recruiters, requestedDate, requestedRecruiterId]);
@@ -625,7 +635,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         { headers: { Authorization: `Bearer ${token}` } }
       );
       closeBookedSlotDialog();
-      setSuccessMessage("Booking cancelled. The slot is now free to reuse. Refunds, if needed, must be handled separately.");
+      setSuccessMessage("Booking cancelled. Check the calendar for remaining availability. Refunds are handled separately.");
       window.dispatchEvent(new Event("slots:refresh"));
       await Promise.all([fetchEvents(), fetchBookingCatalog()]);
     } catch (e) {
@@ -681,23 +691,41 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
 
   const handleDateClick = (arg) => {
     const dateKey = calendarDateKey(arg.dateStr || arg.date, calendarTimezone);
-    if (dateKey) setSelectedDate(dateKey);
+    if (!dateKey) return;
+    setSelectedDate(dateKey);
+    if (arg.allDay === false && arg.dateStr?.includes("T") && canManageTeam && selectedEmployee &&
+      !events.some(event => String(event.recruiter_id) === String(selectedEmployee.id) &&
+        Date.parse(event.start) <= +arg.date && +arg.date < Date.parse(event.end))) {
+      const start = moment.tz(arg.date, calendarTimezone);
+      const end = start.clone().add(30, "minutes");
+      if (end.isSame(start, "day")) {
+        setActionSlot({ empty: true, localDate: dateKey, tz: calendarTimezone,
+          recruiter_id: selectedEmployee.id, startHH: start.format("HH:mm"), endHH: end.format("HH:mm") });
+      }
+    }
   };
 
-  const onEventClick = (info) => {
-    const dt = info.event.start;
-    if (dt) setSelectedDate(calendarDateKey(dt, calendarTimezone));
-  };
+  const canEditSlot = slot => !slot.booked && !slot.protected &&
+    (!slot.created_by_manager || isManagerUser) && canManageTeam &&
+    !deniedForSelf(slot.recruiter_id, "can_edit_availability") &&
+    Boolean(slot.recruiter_id && availabilityIdFromEvent(slot));
 
-  const handleCalendarToday = () => {
-    const today = calendarDateKey(new Date(), calendarTimezone);
-    if (!today) return;
-    setSelectedDate(today);
-    calRef.current?.getApi?.().gotoDate(today);
+  const onEventClick = ({ event }) => {
+    const slot = toUiSlot(event.extendedProps);
+    setSelectedDate(calendarDateKey(event.start, calendarTimezone));
+    if (slot.booked) {
+      handleChipClick(slot);
+      return;
+    }
+    setActionSlot({ ...slot, protected: slot.protected || (slot.created_by_manager && !isManagerUser) });
   };
 
   const handleChipClick = async (slot) => {
     if (slot.booked) {
+      if (slot.appointment_ids?.length > 1) {
+        setBookingOptions(slot);
+        return;
+      }
       setBookedSlotLoading(true);
       const hydrated = await hydrateBookedSlotDetails(slot);
       setSelectedBookedSlot(hydrated);
@@ -708,13 +736,22 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
       setForm((p) => ({
         ...p,
         title: "New Meeting",
-        date: selectedDate,
+        date: slot.localDate,
         start: slot.startHH,
         end: slot.endHH,
-        recruiter_id: selectedRecruiter !== "all" ? selectedRecruiter : "",
+        recruiter_id: slot.recruiter_id,
       }));
       setOpenModal(true);
     }
+  };
+
+  const openSlotEditor = (slot, block = false) => {
+    if (!slot || !canEditSlot(slot)) return;
+    setChipSlot(slot);
+    setActionSlot(null);
+    setChipMenuAnchor(null);
+    setBlocking(block);
+    setSlotEditOpen(true);
   };
 
   const handleFormChange = (e) =>
@@ -921,57 +958,9 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
   );
 
   // Pro, readable cells in Week/Day
-  const renderEventContent = (arg) => {
-    const xp = arg.event.extendedProps || {};
-    const visuals = getSlotVisuals(xp);
-    const status = visuals.label;
-    const emp = getEmployeeName(xp);
-    const client = xp.bookingMeta?.client?.full_name || xp.candidate_name || "";
-    const svc = xp.service_name || "";
-    const accent = getEmpAccent(xp.recruiter_id || 0);
-
-    return (
-      <div
-        className="evpro"
-        style={{
-          padding: "4px 6px 6px",
-          borderLeft: `4px solid ${accent}`,
-          lineHeight: 1.2,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
-          <span
-            style={{
-              fontSize: 10,
-              textTransform: "uppercase",
-              letterSpacing: 0.3,
-              padding: "2px 6px",
-              borderRadius: 1,
-              background: visuals.bg,
-              border: `1px solid ${visuals.border}`,
-              color: visuals.text,
-              fontWeight: 700,
-            }}
-          >
-            {status}
-          </span>
-          <span style={{ color: theme.palette.text.primary, fontWeight: 700, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {emp}
-          </span>
-        </div>
-        {svc ? (
-          <div style={{ fontSize: 11, opacity: 0.9, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {svc}
-          </div>
-        ) : null}
-        {client ? (
-          <div style={{ fontSize: 11, opacity: 0.85, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {client}
-          </div>
-        ) : null}
-      </div>
-    );
-  };
+  const renderEventContent = ({ event }) => (
+    <EventLabel event={event} zone={calendarTimezone} artist={getEmployeeName(event.extendedProps)}/>
+  );
 
   const eventDidMount = (info) => {
     const xp = info.event.extendedProps || {};
@@ -990,14 +979,14 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
     const visuals = getSlotVisuals(e);
     return {
       id: e.id,
-      title: visuals.label,
+      title: e.protected && !e.booked ? "Protected slot" : visuals.label,
       start: e.start,
       end: e.end,
-      backgroundColor: visuals.bg,
-      borderColor: visuals.border,
+      backgroundColor: alpha(e.booked ? theme.palette.primary.main : theme.palette.success.main, 0.09),
+      borderColor: e.booked ? theme.palette.primary.main : theme.palette.success.main,
       textColor: visuals.text,
       classNames: [e.booked ? "slot-booked" : "slot-available", `slot-${getSlotKind(e)}`],
-      extendedProps: { ...e, status: e.__status, _empColor: empColor, slotKind: getSlotKind(e), bookingMeta: e.appointment_ids?.length ? bookingCatalogById.get(String(e.appointment_ids[0])) || null : null },
+      extendedProps: { ...e, protected: e.protected || (e.created_by_manager && !isManagerUser), status: e.__status, _empColor: empColor, slotKind: getSlotKind(e), bookingMeta: e.appointment_ids?.length ? bookingCatalogById.get(String(e.appointment_ids[0])) || null : null },
     };
   });
 
@@ -1017,6 +1006,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
     stickyHeaderDates: true,
     navLinks: false,
     scrollTime: "08:00:00",
+    slotEventOverlap: false,
     slotDuration: granularity,
     slotLabelInterval: "01:00",
     slotMinTime: workHoursOnly ? "08:00:00" : "00:00:00",
@@ -1025,28 +1015,8 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
     slotLabelFormat,
     dateClick: handleDateClick,
     eventClick: onEventClick,
-    dayCellClassNames: (info) =>
-      calendarDateKey(info.date, calendarTimezone) === selectedDate
-        ? ["team-availability-selected-day"]
-        : [],
-    datesSet: (info) => {
-      if (info.view.type !== calendarView) setCalendarView(info.view.type);
-    },
     eventContent: renderEventContent,
     eventDidMount,
-    headerToolbar: isSmDown
-      ? { left: "prev", center: "title", right: "selectToday,next" }
-      : {
-          left: "prev,next selectToday",
-          center: "title",
-          right: "dayGridMonth,timeGridWeek,timeGridDay",
-        },
-    customButtons: {
-      selectToday: {
-        text: "Today",
-        click: handleCalendarToday,
-      },
-    },
     titleFormat: isSmDown ? { month: "short", day: "numeric" } : { month: "long", day: "numeric", year: "numeric" },
   };
 
@@ -1073,16 +1043,51 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
     setDayWindow({ start: earliest, end: latest });
   }, [daySlots, selectedRecruiter]);
 
+  const meetingControls = (
+    <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+          <Button
+            startIcon={<AddIcon />}
+            variant="contained"
+            onClick={() => {
+              setEditingEvent(null);
+              setForm({
+                title: "New Meeting",
+                date: selectedDate,
+                start: "09:00",
+                end: "09:30",
+                recruiter_id: selectedRecruiter !== "all" ? selectedRecruiter : "",
+                location: "",
+                invite_link: "",
+                description: "",
+                attendees: [],
+                candidate_name: "",
+                candidate_email: ""
+              });
+              setOpenModal(true);
+            }}
+          >
+            Add meeting
+          </Button>
+          <Button variant="outlined" onClick={() => refreshAll()}>
+            Refresh
+          </Button>
+          <Tooltip title="Export CSV/XLSX">
+            <IconButton onClick={exportToExcel} aria-label="Export team availability"><DownloadIcon /></IconButton>
+          </Tooltip>
+    </Stack>
+  );
+
   /* ------------------------------- UI --------------------------------- */
   return (
     <Box
       sx={{
-        my: 4,
+        my: { xs: 0, sm: 4 },
+        minWidth: 0,
         ...vars,
         display: "flex",
         flexDirection: "column",
         minHeight: { xs: "auto", md: "calc(100vh - 220px)" },
-        gap: 2,
+        gap: { xs: 0.5, sm: 2 },
       }}
     >
       {/* Scoped FullCalendar polish for this surface only. */}
@@ -1151,64 +1156,34 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         alignItems={{ xs: "flex-start", md: "center" }}
         justifyContent="space-between"
         spacing={2}
-        sx={{ mb: 2 }}
+        sx={{ mb: { xs: 0, sm: 2 } }}
       >
         <Box>
-          <Typography variant="h5" fontWeight={700}>
+          <Typography sx={{ display: { xs: "none", sm: "block" } }} variant="h5" fontWeight={700}>
             Team Availability
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="text.secondary" sx={{ display: { xs: "none", sm: "block" } }}>
             Manage bookable slots for employees.
           </Typography>
           <Typography variant="caption" color="text.secondary">
             Calendar timezone: {tzLabel}
           </Typography>
         </Box>
-        <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
-          <Button
-            startIcon={<AddIcon />}
-            variant="contained"
-            onClick={() => {
-              setEditingEvent(null);
-              setForm({
-                title: "New Meeting",
-                date: selectedDate,
-                start: "09:00",
-                end: "09:30",
-                recruiter_id: selectedRecruiter !== "all" ? selectedRecruiter : "",
-                location: "",
-                invite_link: "",
-                description: "",
-                attendees: [],
-                candidate_name: "",
-                candidate_email: ""
-              });
-              setOpenModal(true);
-            }}
-          >
-            Add meeting
-          </Button>
-          <Button variant="outlined" onClick={() => refreshAll()}>
-            Refresh
-          </Button>
-          <Tooltip title="Export CSV/XLSX">
-            <IconButton onClick={exportToExcel} aria-label="Export team availability"><DownloadIcon /></IconButton>
-          </Tooltip>
-        </Stack>
+        {!isSmDown && meetingControls}
       </Stack>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {successMessage && (
-        <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSuccessMessage("")}>
-          {successMessage}
-        </Alert>
+        <Snackbar open autoHideDuration={6500} onClose={() => setSuccessMessage("")}>
+          <Alert severity="success" onClose={() => setSuccessMessage("")}>{successMessage}</Alert>
+        </Snackbar>
       )}
 
       <Accordion
         defaultExpanded={false}
         disableGutters
         sx={{
-          mb: 2,
+          mb: { xs: 0, sm: 2 },
           borderRadius: 1,
           border: `1px solid ${theme.palette.divider}`,
           backgroundColor: theme.palette.background.paper,
@@ -1220,16 +1195,18 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
           expandIcon={<ExpandMoreIcon />}
           aria-controls="team-availability-filter-options"
           id="team-availability-filter-options-header"
-          sx={{ px: { xs: 1.5, sm: 2 } }}
+          sx={{ px: { xs: 1, sm: 2 }, minHeight: 44,
+            "& .MuiAccordionSummary-content": { minWidth: 0, my: 0.5 } }}
         >
           <Box sx={{ minWidth: 0 }}>
-            <Typography fontWeight={700}>Filters &amp; calendar options</Typography>
-            <Typography variant="body2" color="text.secondary" noWrap>
+            <Typography fontWeight={700} variant="body2">Filters &amp; calendar options</Typography>
+            <Typography variant="caption" display="block" color="text.secondary" noWrap>
               {activeFilterSummary}
             </Typography>
           </Box>
         </AccordionSummary>
         <AccordionDetails id="team-availability-filter-options" sx={{ pt: 0 }}>
+          {isSmDown && meetingControls}
         <Stack direction={{ xs: "column", md: "row" }} spacing={2} alignItems={{ xs: "stretch", md: "center" }} useFlexGap flexWrap="wrap">
         <FormControl sx={{ minWidth: 200, flex: 1 }}>
           <InputLabel id="team-availability-department-label">Department</InputLabel>
@@ -1335,8 +1312,8 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         <Paper
           className="team-availability-calendar"
           sx={{
-            p: compactDensity ? 1 : 2,
-            minHeight: calendarView === "dayGridMonth" ? 0 : 520,
+            p: { xs: 0.75, sm: compactDensity ? 1 : 2 },
+            minHeight: 0,
             borderRadius: 1,
             border: `1px solid ${theme.palette.divider}`,
             overflowX: "auto",
@@ -1346,17 +1323,12 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
           }}
           elevation={0}
         >
-          <FullCalendar
-            ref={calRef}
-            {...baseCalProps}
-            initialView={calendarView}
-            initialDate={selectedDate}
-            height={calendarView === "dayGridMonth" ? (isSmDown ? "auto" : 540) : (isSmDown ? "auto" : 700)}
-            key={`${granularity}-${timeFmt12h}-${showWeekends}-${workHoursOnly}-${compactDensity}-${statusFilter.join(",")}`}
-          />
+          <BookingCalendar calendarRef={calRef} props={baseCalProps} mobile={isSmDown}
+            view={calendarView} changeView={setCalendarView} date={selectedDate} selectDate={setSelectedDate}
+            ready={eventsReady} artist={getEmployeeName}/>
         </Paper>
 
-        <Paper ref={daySlotsRef} sx={{ p: 2, scrollMarginTop: 72 }} elevation={0} variant="outlined">
+        <Paper ref={daySlotsRef} sx={{ p: 2, scrollMarginTop: 72, display: { xs: focusDaySlots ? "block" : "none", sm: "block" } }} elevation={0} variant="outlined">
         <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "flex-start", sm: "center" }} spacing={1} sx={{ mb: 1 }}>
           <Typography variant="subtitle1" fontWeight={700}>
             {formatCalendarDateLabel(selectedDate, undefined, calendarTimezone)} — {daySlots.length} slot(s)
@@ -1494,7 +1466,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
                           </Box>
                           {!s.booked && (s.protected || (s.created_by_manager && !isManagerUser)) ? (
                             <Typography variant="caption">{t("availabilityFeedback.locked")}</Typography>
-                          ) : !s.booked && canManageTeam && !deniedForSelf(s.recruiter_id, "can_edit_availability") ? (
+                          ) : canEditSlot(s) ? (
                             <Tooltip title={`Edit availability for ${group.employeeName}`}>
                               <IconButton
                                 size="small"
@@ -1587,15 +1559,39 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         </Box>
       </Modal>
 
-      <Dialog open={bookedSlotOpen} onClose={closeBookedSlotDialog} maxWidth="sm" fullWidth>
+      {bookingOptions && <Dialog open onClose={() => setBookingOptions(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>Choose an appointment</DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={1}>
+            <Typography>{getEmployeeName(bookingOptions)} · {bookingOptions.localDate} · {bookingOptions.tz}</Typography>
+            {bookingOptions.appointment_ids.map(id => {
+              const booking = bookingCatalogById.get(String(id));
+              return (
+                <Button key={id} variant="outlined" onClick={() => {
+                  setBookingOptions(null);
+                  handleChipClick({ ...bookingOptions, appointment_ids: [id], primaryAppointmentId: id,
+                    bookingMeta: booking, service_name: booking?.service?.name,
+                    candidate_name: "", candidate_email: "", meeting_link: "", notes: "" });
+                }}>
+                  {[booking?.local_start_time, booking?.service?.name, booking?.client?.full_name,
+                    `Booking #${id}`].filter(Boolean).join(" · ")}
+                </Button>
+              );
+            })}
+          </Stack>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setBookingOptions(null)}>Close</Button></DialogActions>
+      </Dialog>}
+      {bookedSlotOpen && <Dialog open onClose={closeBookedSlotDialog} maxWidth="sm" fullWidth>
         <DialogTitle>{selectedBookedSlot ? getSlotKindLabel(selectedBookedSlot) : "Booked Slot"}</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>
             {selectedBookedSlot && (
               <>
                 <Alert severity="info">
-                  {selectedBookedSlot.startHH}–{selectedBookedSlot.endHH} on {selectedBookedSlot.localDate}
-                  {selectedBookedSlot.bookingMeta?.appointment_timezone ? ` • ${selectedBookedSlot.bookingMeta.appointment_timezone}` : ""}
+                  {selectedBookedSlot.bookingMeta?.local_start_time || selectedBookedSlot.startHH}–
+                  {selectedBookedSlot.bookingMeta?.local_end_time || selectedBookedSlot.endHH} on {selectedBookedSlot.bookingMeta?.local_date || selectedBookedSlot.localDate}
+                  { ` • ${selectedBookedSlot.bookingMeta?.appointment_timezone || selectedBookedSlot.tz}` }
                 </Alert>
                 <Stack spacing={1}>
                   {selectedBookedSlot.primaryAppointmentId ? (
@@ -1605,10 +1601,10 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
                   <Typography variant="body2"><strong>Service:</strong> {selectedBookedSlot.service_name || selectedBookedSlot.bookingMeta?.service?.name || "—"}</Typography>
                   <Typography variant="body2"><strong>Client:</strong> {selectedBookedSlot.bookingMeta?.client?.full_name || selectedBookedSlot.candidate_name || "—"}</Typography>
                   {selectedBookedSlot.bookingMeta?.client?.email ? (
-                    <Typography variant="body2"><strong>Email:</strong> {selectedBookedSlot.bookingMeta.client.email}</Typography>
+                    <Typography variant="body2"><strong>Email:</strong> <a href={`mailto:${selectedBookedSlot.bookingMeta.client.email}`}>{selectedBookedSlot.bookingMeta.client.email}</a></Typography>
                   ) : null}
                   {selectedBookedSlot.bookingMeta?.client?.phone ? (
-                    <Typography variant="body2"><strong>Phone:</strong> {selectedBookedSlot.bookingMeta.client.phone}</Typography>
+                    <Typography variant="body2"><strong>Phone:</strong> <a href={`tel:${selectedBookedSlot.bookingMeta.client.phone}`}>{selectedBookedSlot.bookingMeta.client.phone}</a></Typography>
                   ) : null}
                   <Typography variant="body2"><strong>Status:</strong> {selectedBookedSlot.bookingMeta?.status || "booked"}</Typography>
                   {selectedBookedSlot.primaryAppointmentId ? (
@@ -1641,7 +1637,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
             )}
           </Stack>
         </DialogContent>
-        <DialogActions>
+        <DialogActions sx={{ flexWrap: "wrap", gap: 0.5 }}>
           <Button onClick={closeBookedSlotDialog}>Close</Button>
           <Button
             variant="outlined"
@@ -1653,14 +1649,14 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
           <Button
             variant="outlined"
             onClick={openRefundHub}
-            disabled={!selectedBookedSlot?.primaryAppointmentId}
+            disabled={!isManagerUser || !selectedBookedSlot?.primaryAppointmentId}
           >
             Payments / refund
           </Button>
           <Button
             variant="outlined"
             onClick={openBookingRescheduleDialog}
-            disabled={!selectedBookedSlot?.primaryAppointmentId || bookedSlotLoading}
+            disabled={!isManagerUser || !selectedBookedSlot?.primaryAppointmentId || bookedSlotLoading}
           >
             Reschedule
           </Button>
@@ -1668,12 +1664,12 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
             color="error"
             variant="contained"
             onClick={handleCancelBookedSlot}
-            disabled={!selectedBookedSlot?.primaryAppointmentId || bookedSlotLoading}
+            disabled={!isManagerUser || !selectedBookedSlot?.primaryAppointmentId || bookedSlotLoading}
           >
             Cancel booking
           </Button>
         </DialogActions>
-      </Dialog>
+      </Dialog>}
 
       <Dialog open={bookingRescheduleOpen} onClose={() => setBookingRescheduleOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Reschedule booking</DialogTitle>
@@ -1714,67 +1710,53 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone }) => {
         </DialogActions>
       </Dialog>
 
+      {actionSlot && <SlotActions slot={actionSlot} mobile={isSmDown} artist={getEmployeeName(actionSlot)}
+        onClose={() => setActionSlot(null)}
+        onBlock={canEditSlot(actionSlot) && !deniedForSelf(actionSlot.recruiter_id, "can_close_slots")
+          ? () => openSlotEditor(actionSlot, true) : undefined}
+        onEdit={canEditSlot(actionSlot) ? () => openSlotEditor(actionSlot) : undefined}
+        onDelete={canEditSlot(actionSlot) ? () => { setChipSlot(actionSlot); setActionSlot(null); setConfirmDelete(true); } : undefined}
+        onMeeting={canManageTeam && !actionSlot.protected && actionSlot.recruiter_id &&
+          !deniedForSelf(actionSlot.recruiter_id, "can_edit_availability") ?
+          () => { setActionSlot(null); handleChipClick(actionSlot); } : undefined}/>}
+      {confirmDelete && <DeleteSlotDialog onClose={() => setConfirmDelete(false)}
+        onDelete={async () => {
+          if (!canEditSlot(chipSlot)) return;
+          setConfirmDelete(false);
+          try {
+            await tryDeleteAvailability(availabilityIdFromEvent(chipSlot));
+            setSuccessMessage("Availability deleted");
+            fetchEvents();
+          } catch { setError("Failed to delete slot."); }
+        }}/>}
       {/* Slot chip menu & Edit availability dialog */}
       <Menu anchorEl={chipMenuAnchor} open={Boolean(chipMenuAnchor)} onClose={() => setChipMenuAnchor(null)}>
         <MenuItem
-          onClick={() => {
-            if (!chipSlot) return;
-            const d = chipSlot.localDate || (chipSlot.startISO || "").slice(0,10);
-            setSlotEditForm({ date: d, start: chipSlot.startHH, end: chipSlot.endHH });
-            setChipMenuAnchor(null);
-            setSlotEditOpen(true);
-          }}
+          onClick={() => openSlotEditor(chipSlot)}
         >
           <EditOutlinedIcon fontSize="small" style={{ marginRight: 8 }} />
           Edit slot…
         </MenuItem>
         <MenuItem
-          onClick={async () => {
-            try {
-              const id = availabilityIdFromEvent(chipSlot);
-              if (!id) throw new Error("No availability id");
-              await tryDeleteAvailability(id);
-              setChipMenuAnchor(null);
-              setSuccessMessage("Availability deleted ✔");
-              fetchEvents();
-            } catch { setError("Failed to delete slot."); }
-          }}
+          onClick={() => { setChipMenuAnchor(null); setConfirmDelete(true); }}
         >
           <DeleteOutlineIcon fontSize="small" style={{ marginRight: 8 }} />
           Delete slot
         </MenuItem>
       </Menu>
 
-      <Dialog open={slotEditOpen} onClose={() => setSlotEditOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>Edit availability slot</DialogTitle>
-        <DialogContent dividers>
-          <Stack spacing={2}>
-            <ThemedDateField label="Date" value={slotEditForm.date} onChange={(e) => setSlotEditForm(p => ({ ...p, date: e.target.value }))} fullWidth />
-            <Stack direction="row" spacing={2}>
-              <ThemedTimeField label="Start" value={slotEditForm.start} onChange={(e) => setSlotEditForm(p => ({ ...p, start: e.target.value }))} fullWidth inputProps={{ step: 300 }} />
-              <ThemedTimeField label="End" value={slotEditForm.end} onChange={(e) => setSlotEditForm(p => ({ ...p, end: e.target.value }))} fullWidth inputProps={{ step: 300 }} />
-            </Stack>
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setSlotEditOpen(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={async () => {
-              try {
-                const id = availabilityIdFromEvent(chipSlot);
-                if (!id) throw new Error("No availability id");
-                await tryUpdateAvailability(id, { date: slotEditForm.date, start_time: slotEditForm.start, end_time: slotEditForm.end });
-                setSlotEditOpen(false);
-                setSuccessMessage("Availability updated ✔");
-                refreshAll();
-              } catch { setError("Failed to update slot."); }
-            }}
-          >
-            Save
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {slotEditOpen && <AvailabilityEditor slot={chipSlot} mobile={isSmDown} artist={getEmployeeName(chipSlot)}
+        blockUrl={blocking ? `/api/manager/availability/${availabilityIdFromEvent(chipSlot)}/block` : undefined}
+        onClose={() => setSlotEditOpen(false)}
+        onSave={async values => {
+          if (!canEditSlot(chipSlot)) return;
+          await tryUpdateAvailability(availabilityIdFromEvent(chipSlot), values);
+          setSlotEditOpen(false);
+          setSuccessMessage("Availability updated");
+          refreshAll();
+        }}
+        onDelete={blocking ? undefined : () => { setSlotEditOpen(false); setConfirmDelete(true); }}
+        onBlocked={() => { setSlotEditOpen(false); setSuccessMessage("Time blocked"); refreshAll(); }}/>}
 
       {/* Day bulk action dialog */}
       <Dialog open={dayDialogOpen} onClose={() => setDayDialogOpen(false)} maxWidth="xs" fullWidth>

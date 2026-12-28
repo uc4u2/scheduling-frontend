@@ -80,18 +80,19 @@ export default function SettingsGoogleCalendar() {
   const [calendars, setCalendars] = useState([]);
   const [activity, setActivity] = useState([]);
   const [selectedRecruiterId, setSelectedRecruiterId] = useState("");
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
 
   const employees = status?.employees || [];
-  const activeRecruiterId = selectedRecruiterId || status?.recruiter_id || employees[0]?.id || "";
+  const activeRecruiterId = selectedRecruiterId || status?.recruiter_id || status?.current_user_id || employees[0]?.id || "";
   const activeConnection = useMemo(() => {
     const rows = status?.connections || [];
     return rows.find((row) => String(row.recruiter_id) === String(activeRecruiterId)) || (String(status?.recruiter_id) === String(activeRecruiterId) ? status : null);
   }, [status, activeRecruiterId]);
   const connected = Boolean(activeConnection?.connected);
-  const canManage = status?.permissions?.can_manage_integrations !== false;
+  const canManage = status?.permissions?.can_manage_integrations === true;
   const isSelf = String(activeRecruiterId || "") === String(status?.current_user_id || "");
 
   const load = useCallback(async (recruiterId = activeRecruiterId) => {
@@ -99,7 +100,7 @@ export default function SettingsGoogleCalendar() {
     try {
       const payload = await googleCalendarIntegration.status(recruiterId ? { recruiter_id: recruiterId } : {});
       setStatus(payload);
-      if (!selectedRecruiterId && payload?.recruiter_id) setSelectedRecruiterId(String(payload.recruiter_id));
+
       if (payload?.connected) {
         const cals = await googleCalendarIntegration.calendars({ recruiter_id: recruiterId || payload.recruiter_id }).catch(() => ({ calendars: [] }));
         setCalendars(cals.calendars || []);
@@ -113,19 +114,15 @@ export default function SettingsGoogleCalendar() {
     } finally {
       setLoading(false);
     }
-  }, [activeRecruiterId, selectedRecruiterId]);
+  }, [activeRecruiterId]);
 
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (activeRecruiterId) load(activeRecruiterId);
+    load(selectedRecruiterId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRecruiterId]);
 
   const handleConnect = async () => {
+    if (!isSelf) return;
     setSaving(true);
     setMessage(null);
     try {
@@ -202,17 +199,76 @@ export default function SettingsGoogleCalendar() {
     <Stack spacing={2}>
       {loading && <LinearProgress />}
       {message && <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>}
-      {!status?.configured && (
+      {status && !status.configured && (
         <Alert severity="warning">
-          Google Calendar is not configured on the server. Add Google OAuth credentials before connecting calendars.
+          Google Calendar is unavailable. Contact support for help.
         </Alert>
       )}
 
       <Card variant="outlined" sx={{ borderRadius: 3 }}>
         <CardContent>
+          <Typography variant="subtitle1" fontWeight={800} gutterBottom>Team calendars</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Each artist connects their own account. Booking sync adds appointments. Booking emails and Google reminders are separate.
+          </Typography>
+          <Stack spacing={1}>
+            {employees.map((employee) => {
+              const row = (status?.connections || []).find((item) => String(item.recruiter_id) === String(employee.id));
+              const rowConnected = Boolean(row?.connected);
+              return (
+                <Stack
+                  key={employee.id}
+                  direction={{ xs: "column", md: "row" }}
+                  spacing={1}
+                  justifyContent="space-between"
+                  alignItems={{ xs: "flex-start", md: "center" }}
+                  sx={{ p: 1.25, border: "1px solid", borderColor: "divider", borderRadius: 2 }}
+                >
+                  <Box>
+                    <Typography variant="body2" fontWeight={800} sx={{ overflowWrap: "anywhere" }}>{employee.name}</Typography>
+
+                  </Box>
+                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                    <Chip
+                      size="small"
+                      color={rowConnected ? "success" : "default"}
+                      label={rowConnected ? "Connected" : "Not connected"}
+                      sx={rowConnected ? connectedChipSx : undefined}
+                    />
+                    <Chip size="small" label={rowConnected && row.sync_enabled ? "Booking sync on" : "Booking sync off"} />
+                  </Stack>
+                  <Box sx={{ minWidth: { md: 160 } }}>
+                    <Typography variant="caption" color="text.secondary">Last successful sync</Typography>
+                    <Typography variant="body2">{fmt(row?.last_synced_at)}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {row?.reconnect_required || row?.last_error ? "Reconnect required" :
+                        !rowConnected ? "Artist connects in My Calendar" :
+                        row.failed_sync_count ? "Retry failed bookings" :
+                        row.sync_enabled ? "No action needed" : "Sync paused"}
+                    </Typography>
+                  </Box>
+                  <Button onClick={() => {
+                    setSelectedRecruiterId(String(employee.id));
+                    setDetailsOpen(true);
+                  }} aria-label={`View ${employee.name} calendar settings`}>
+                    Details
+                  </Button>
+                </Stack>
+              );
+            })}
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Button onClick={() => setDetailsOpen(!detailsOpen)} aria-expanded={detailsOpen} sx={{ alignSelf: "flex-start" }}>
+        {detailsOpen ? "Hide calendar settings" : "Calendar settings and activity"}
+      </Button>
+      <Box hidden={!detailsOpen}>
+      <Card variant="outlined" sx={{ borderRadius: 3 }}>
+        <CardContent>
           <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" spacing={2}>
             <Stack spacing={1}>
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
                 <CalendarMonthIcon color="primary" />
                 <Typography variant="h6">Staff Calendar Connections</Typography>
                 <Chip
@@ -223,23 +279,26 @@ export default function SettingsGoogleCalendar() {
                 />
               </Stack>
               <Typography variant="body2" color="text.secondary">
-                Staff authorize their own Google accounts. Managers control how Schedulaa uses connected calendars for booking sync and optional busy-time blocking.
+                Phone reminders depend on Google Calendar and device settings.
               </Typography>
             </Stack>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
               <Button startIcon={<RefreshIcon />} onClick={() => load(activeRecruiterId)} disabled={loading || saving}>Refresh</Button>
+              {connected && isSelf && activeConnection.last_error && (
+                <Button disabled={!canManage || saving} onClick={handleConnect}>Reconnect my Google Calendar</Button>
+              )}
               {connected ? (
                 <>
                   <Button variant="outlined" disabled={!canManage || saving} onClick={handleTestConnection}>Test access</Button>
                   <Button color="error" variant="outlined" startIcon={<LinkOffIcon />} disabled={!canManage || saving} onClick={handleDisconnect}>Disconnect</Button>
                 </>
-              ) : (
+              ) : isSelf && (
                 <Button
                   variant="contained"
                   disabled={!canManage || saving || !status?.configured || !activeRecruiterId || !isSelf}
                   onClick={handleConnect}
                 >
-                  Connect my Google Calendar
+                  {activeConnection?.reconnect_required ? "Reconnect my Google Calendar" : "Connect my Google Calendar"}
                 </Button>
               )}
             </Stack>
@@ -266,10 +325,10 @@ export default function SettingsGoogleCalendar() {
                 <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2 }}>
                   <Box>
                     <Typography variant="caption" color="text.secondary">Connected account</Typography>
-                    <Typography variant="body2" fontWeight={700}>{activeConnection?.provider_email || "Google account"}</Typography>
+                    <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: "anywhere" }}>{isSelf ? activeConnection?.provider_email || "Google account" : "Artist account"}</Typography>
                   </Box>
                   <Box>
-                    <Typography variant="caption" color="text.secondary">Last sync</Typography>
+                    <Typography variant="caption" color="text.secondary">Last successful sync</Typography>
                     <Typography variant="body2" fontWeight={700}>{fmt(activeConnection?.last_synced_at)}</Typography>
                   </Box>
                 </Box>
@@ -319,80 +378,21 @@ export default function SettingsGoogleCalendar() {
               <Alert severity={isSelf ? "info" : "warning"}>
                 {isSelf
                   ? "Connect your own Google Calendar here, or use Employee Dashboard → My Calendar. Bookings continue to work even if Google is not connected."
-                  : "This staff member has not connected Google Calendar yet. Ask them to connect from Employee Dashboard → My Calendar; managers should not sign into an employee’s personal Google account."}
+                  : "Ask this artist to connect their own Google account from Employee Dashboard → My Calendar."}
               </Alert>
             )}
           </Stack>
         </CardContent>
       </Card>
 
-      <Card variant="outlined" sx={{ borderRadius: 3 }}>
-        <CardContent>
-          <Typography variant="subtitle1" fontWeight={800} gutterBottom>Staff connection status</Typography>
-          <Stack spacing={1}>
-            {employees.map((employee) => {
-              const row = (status?.connections || []).find((item) => String(item.recruiter_id) === String(employee.id));
-              const rowConnected = Boolean(row?.connected);
-              return (
-                <Stack
-                  key={employee.id}
-                  direction={{ xs: "column", md: "row" }}
-                  spacing={1}
-                  justifyContent="space-between"
-                  alignItems={{ xs: "flex-start", md: "center" }}
-                  sx={{ p: 1.25, border: "1px solid", borderColor: "divider", borderRadius: 2 }}
-                >
-                  <Box>
-                    <Typography variant="body2" fontWeight={800}>{employee.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">{employee.email}</Typography>
-                  </Box>
-                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                    <Chip
-                      size="small"
-                      color={rowConnected ? "success" : "default"}
-                      label={rowConnected ? "Connected" : "Not connected"}
-                      sx={rowConnected ? connectedChipSx : undefined}
-                    />
-                    {rowConnected && <Chip size="small" variant="outlined" label={row.provider_email || "Google account"} />}
-                    {rowConnected && <Chip size="small" variant="outlined" label={row.selected_calendar_name || row.selected_calendar_id || "Calendar selected"} />}
-                    {rowConnected && (
-                      <Chip
-                        size="small"
-                        color={row.sync_enabled ? "success" : "default"}
-                        label={row.sync_enabled ? "Sync on" : "Sync off"}
-                        sx={row.sync_enabled ? statusChipSx("success") : statusChipSx("default")}
-                      />
-                    )}
-                    {rowConnected && (
-                      <Chip
-                        size="small"
-                        color={row.busy_blocking_enabled ? "warning" : "default"}
-                        label={row.busy_blocking_enabled ? "Busy blocking on" : "Busy blocking off"}
-                        sx={row.busy_blocking_enabled ? statusChipSx("warning") : statusChipSx("default")}
-                      />
-                    )}
-                  </Stack>
-                  <Box sx={{ minWidth: { md: 160 } }}>
-                    <Typography variant="caption" color="text.secondary">Last sync</Typography>
-                    <Typography variant="body2">{fmt(row?.last_synced_at)}</Typography>
-                    {row?.last_error && <Typography variant="caption" color="warning.main">{row.last_error}</Typography>}
-                    {!rowConnected && <Typography variant="caption" color="text.secondary">Employee must connect their own Google account.</Typography>}
-                  </Box>
-                </Stack>
-              );
-            })}
-          </Stack>
-        </CardContent>
-      </Card>
-
-      <Card variant="outlined" sx={{ borderRadius: 3 }}>
+      <Card variant="outlined" sx={{ borderRadius: 3, mt: 2 }}>
         <CardContent>
           <Typography variant="subtitle1" fontWeight={800} gutterBottom>Recent Google Calendar activity</Typography>
           <Stack spacing={1}>
             {activity.length === 0 && <Typography variant="body2" color="text.secondary">No Google Calendar activity yet.</Typography>}
             {activity.map((row) => (
               <Stack key={row.id} direction={{ xs: "column", sm: "row" }} spacing={1} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }}>
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
                   <Chip
                     size="small"
                     color={statusColor(row.status)}
@@ -410,6 +410,7 @@ export default function SettingsGoogleCalendar() {
           </Stack>
         </CardContent>
       </Card>
+      </Box>
     </Stack>
   );
 }

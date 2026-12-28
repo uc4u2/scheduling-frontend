@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import "../../i18n";
 
@@ -46,7 +46,7 @@ jest.mock("@fullcalendar/react", () => {
         {props.events.map((event) => (
           <div key={event.id}>
             {props.eventContent({
-              event: { id: event.id, extendedProps: event.extendedProps },
+              event,
               timeText: "11:00",
             })}
           </div>
@@ -145,6 +145,37 @@ describe("AllEmployeeSlotsCalendar presentation", () => {
     expect(mockFullCalendarProps.height).toBe(540);
     expect(mockFullCalendarProps.expandRows).toBe(true);
     expect(mockFullCalendarProps.dayMaxEvents).toBe(true);
+  });
+
+  it("opens an individual artist slot directly in the all-employees view", async () => {
+    render(<ThemeProvider theme={createTheme()}>
+      <AllEmployeeSlotsCalendar token="manager-token" timezone="America/Toronto" />
+    </ThemeProvider>);
+    await screen.findAllByText("Lily Rahjoo");
+    const event = mockFullCalendarProps.events[0];
+    act(() => mockFullCalendarProps.eventClick({ event }));
+    const dialog = await screen.findByRole("dialog", { name: "Available time" });
+    expect(dialog).toHaveTextContent("Lily Rahjoo");
+    fireEvent.click(screen.getByRole("button", { name: "Edit availability" }));
+    expect(await screen.findByRole("button", { name: "Save changes" })).toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
+    expect(api.delete).not.toHaveBeenCalled();
+  });
+
+  it("requires a specific appointment choice on a merged booking block", async () => {
+    render(<ThemeProvider theme={createTheme()}>
+      <AllEmployeeSlotsCalendar token="manager-token" timezone="America/Toronto" />
+    </ThemeProvider>);
+    await screen.findAllByText("Lily Rahjoo");
+    const event = mockFullCalendarProps.events[0];
+    act(() => mockFullCalendarProps.eventClick({
+      event: { ...event, extendedProps: { ...event.extendedProps, booked: true, appointment_ids: [5, 6] } },
+    }));
+    expect(await screen.findByRole("dialog", { name: "Choose an appointment" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel booking" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Booking #6/ }));
+    expect(await screen.findByRole("dialog", { name: "Client Booking" })).toHaveTextContent(/Booking ID: 6/);
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it("opens a mobile deep link on the requested employee/day and scrolls to daily slots", async () => {

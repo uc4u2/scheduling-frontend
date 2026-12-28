@@ -793,6 +793,7 @@ export const googleCalendarIntegration = {
 };
 
 export const tenantAssistant = {
+  approvalNotifications: approval => api.put("/api/tenant-assistant/approval-notifications", { approval }).then(r => r.data),
   status: (config = {}) => api.get("/api/tenant-assistant/status", config).then((r) => r.data),
   activity: (config = {}) => api.get("/api/tenant-assistant/activity", config).then((r) => r.data),
   disconnect: (connectionId, config = {}) =>

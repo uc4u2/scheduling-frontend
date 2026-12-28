@@ -2,8 +2,9 @@
   "availabilityFeedback": {
     "edit": "Edit availability slot",
     "date": "Date",
-    "start_time": "Start",
-    "end_time": "End",
+    "start_time": "Start time",
+    "end_time": "End time",
+    "saveChanges": "Save changes",
     "cancel": "Cancel",
     "remove": "Delete slot",
     "updated": "Slot updated.",
@@ -88,10 +89,10 @@
     "business": "Business setting",
     "savedOnly": "Saved setting only",
     "availability": "Personal availability",
-    "availabilityHelp": "Inherit uses the workspace setting. Allow and Deny apply to this person. Deny also blocks supervisors from using team tools on their own slots. Editing includes deleting individual free slots, even when closing a day is off. Booked time stays protected.",
+    "availabilityHelp": "Inherit uses the workspace setting. Allow and Deny override it for this employee. Deny also applies when supervisors use team tools on their own slots. Edit allows shortening or deleting individual free slots even when Close is off. Block time requires both Edit and Close. Bookings stay protected.",
     "can_create_availability": "Create own availability",
-    "can_edit_availability": "Edit or remove own free slots",
-    "can_close_slots": "Close own day or time range",
+    "can_edit_availability": "Edit or delete own free slots",
+    "can_close_slots": "Close own days or selected hours",
     "confirm": "Confirm change",
     "promote": "Make this person a manager? They will be able to manage employees and permissions, view clients, manage bookings, take payments for the team, and access payroll, finance, HR and business settings.",
     "demote": "Change this manager to an employee? Manager access will end. Their individual permissions and business settings will still apply.",
@@ -4291,12 +4292,12 @@
           "hint": "Create one-time, daily and recurring slots for your own calendar. HR access is independent."
         },
         "closeSlots": {
-          "label": "Close my own availability",
-          "hint": "Close a day or part of it, or keep a time range. Booked and manager-created slots are protected."
+          "label": "Close own days or selected hours",
+          "hint": "Close a day or selected hours. Block time requires both Edit and Close."
         },
         "editSlots": {
-          "label": "Edit or remove my own slots",
-          "hint": "Change individual free slots. Booked and manager-created slots are protected."
+          "label": "Edit or delete own free slots",
+          "hint": "Shorten, change or delete individual free slots even when Close is off. Booked and manager-created slots are protected."
         }
       },
       "preview": {

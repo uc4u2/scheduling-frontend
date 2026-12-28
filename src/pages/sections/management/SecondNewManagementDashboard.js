@@ -1237,7 +1237,7 @@ const panels = useMemo(
 
           sx={{
 
-            py: analyticsImmersive ? 1 : 1.5,
+            py: analyticsImmersive || (isSmallScreen && activePanel?.key === "slots") ? 1 : 1.5,
 
             pr: 14,
 
@@ -1382,7 +1382,7 @@ const panels = useMemo(
 
           sx={{
 
-            p: { xs: 1.5, sm: 2.5, md: 3 },
+            p: { xs: activePanel?.key === "slots" ? 0.5 : 1.5, sm: 2.5, md: 3 },
 
             maxHeight:
               analyticsOpen

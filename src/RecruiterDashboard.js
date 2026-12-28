@@ -193,16 +193,25 @@ const RecruiterDashboard = ({ token }) => {
   /* ------------------------------------------------------------------ */
   /*  RENDER                                                            */
   /* ------------------------------------------------------------------ */
+  const compactCalendar = isSmDown && activeTab === "calendar";
+  const addAvailability = slot => {
+    setDate(slot.localDate);
+    setStartTime(slot.startHH);
+    setEndTime("");
+    handleLocalTabChange("availability");
+  };
+
   return (
     <ManagementFrame
-      title="Employee Dashboard"
-      subtitle={t("permissions.bookingAvailabilityHelp")}
+      title={compactCalendar ? null : "Employee Dashboard"}
+      subtitle={compactCalendar ? null : t("permissions.bookingAvailabilityHelp")}
       fullWidth
-      sx={{ minHeight: "100vh", mt: { xs: 4, md: 0 }, px: { xs: 1, md: 2 } }}
+      sx={{ minHeight: "100vh", mt: { xs: compactCalendar ? 0 : 4, md: 0 }, px: { xs: 1, md: 2 } }}
       contentVariant={activeTab === "calendar" ? false : "outlined"}
       contentSx={activeTab === "calendar" ? { p: 0, backgroundColor: "transparent" } : { p: { xs: 1.5, md: 2.5 } }}
     >
       <RecruiterTabs
+        compactCalendar={compactCalendar}
         localTab={activeTab}
         onLocalTabChange={handleLocalTabChange}
         allowHrAccess={authLoaded ? allowHrAccess : null}
@@ -230,7 +239,7 @@ const RecruiterDashboard = ({ token }) => {
                     overflow: "visible",
                   }}
                 >
-                  <MySetmoreCalendar token={token} permissions={authInfo} />
+                  <MySetmoreCalendar token={token} permissions={authInfo} onAddAvailability={canCreateAvailability ? addAvailability : undefined} />
                 </Box>
               ) : (
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>

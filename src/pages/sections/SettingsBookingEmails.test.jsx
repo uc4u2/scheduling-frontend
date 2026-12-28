@@ -219,3 +219,22 @@ describe("SettingsBookingEmails", () => {
     });
   });
 });
+
+test("text and email remain independent of calls in the customer preview and save", async () => {
+  const response = settingsResponse(true);
+  response.data.contacts = { phone: "4165550100", address: "studio@example.test", call: true, text: false, email: true };
+  mockGet.mockImplementation(url => Promise.resolve(url.endsWith("booking-notifications") ? { data: { events: {} } } : response));
+  mockPut.mockResolvedValue(response);
+  mockPost.mockResolvedValue({ data: { html: "Preview", text: "Preview" } });
+  render(<ThemeProvider theme={createTheme()}><SettingsBookingEmails/></ThemeProvider>);
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Call business" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Text business" }));
+  const expected = { call: false, text: true, email: true };
+  await waitFor(() => expect(mockPost).toHaveBeenCalledWith(
+    "/api/manager/booking-email-settings/preview", expect.objectContaining({ contacts: expected }), expect.anything()
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(mockPut).toHaveBeenCalledWith(
+    "/api/manager/booking-email-settings", expect.objectContaining({ contacts: expected }), expect.anything()
+  ));
+});

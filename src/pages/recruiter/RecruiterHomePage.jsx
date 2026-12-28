@@ -274,6 +274,13 @@ const RecruiterHomePage = () => {
         isLoading={isLoading}
       />
       <Stack spacing={2} sx={{ mt: 2 }}>
+        <Button
+          variant="outlined"
+          sx={{ alignSelf: { xs: "stretch", sm: "flex-end" }, minHeight: 44 }}
+          onClick={() => navigate(`${basePath}/my-calendar`)}
+        >
+          Google Calendar
+        </Button>
         {showPayrollSetupCard ? (
           <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
             <Stack spacing={1}>

@@ -19,6 +19,7 @@ import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import LinkOffIcon from "@mui/icons-material/LinkOff";
 import { useLocation, useNavigate } from "react-router-dom";
+import BookingNotificationPreferences from "../../components/booking/BookingNotificationPreferences";
 import RecruiterTabs from "../../components/recruiter/RecruiterTabs";
 import useRecruiterTabsAccess from "../../components/recruiter/useRecruiterTabsAccess";
 import ManagementFrame from "../../components/ui/ManagementFrame";
@@ -51,6 +52,7 @@ export default function RecruiterMyCalendarPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
   const connected = Boolean(status?.connected);
+  const reconnect = status?.reconnect_required || (connected && status?.last_error);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -114,7 +116,8 @@ export default function RecruiterMyCalendarPage() {
       setMessage({ severity: "success", text: res?.message || "Google Calendar access verified." });
       await load();
     } catch (error) {
-      setMessage({ severity: "error", text: error?.response?.data?.error || "Unable to verify Google Calendar access." });
+      await load();
+      setMessage({ severity: "error", text: "Calendar access could not be verified. Reconnect and test again." });
     } finally {
       setSaving(false);
     }
@@ -156,7 +159,7 @@ export default function RecruiterMyCalendarPage() {
       <Stack spacing={2} sx={{ mt: 2 }}>
         {loading && <LinearProgress />}
         {message && <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>}
-        {!status?.configured && (
+        {status && !status.configured && (
           <Alert severity="warning">Google Calendar is not configured yet. Please contact your manager.</Alert>
         )}
 
@@ -176,40 +179,52 @@ export default function RecruiterMyCalendarPage() {
                     />
                   </Stack>
                   <Typography variant="body2" color="text.secondary">
-                    Authorize your own Google account so Schedulaa bookings assigned to you can be added to your selected calendar.
+                    Connect your own Google account to see new bookings assigned to you.
                   </Typography>
                 </Stack>
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
                   <Button startIcon={<RefreshIcon />} onClick={load} disabled={loading || saving}>Refresh</Button>
+                  {reconnect && (
+                    <Button variant="contained" disabled={saving || !status?.configured} onClick={handleConnect}>
+                      Reconnect Google Calendar
+                    </Button>
+                  )}
                   {connected ? (
                     <>
                       <Button variant="outlined" onClick={handleTest} disabled={saving}>Test access</Button>
                       <Button color="error" variant="outlined" startIcon={<LinkOffIcon />} onClick={handleDisconnect} disabled={saving}>Disconnect</Button>
                     </>
-                  ) : (
+                  ) : !reconnect && (
                     <Button variant="contained" onClick={handleConnect} disabled={saving || !status?.configured}>Connect Google Calendar</Button>
                   )}
                 </Stack>
               </Stack>
 
-              <Alert severity="info" variant="outlined">
-                Your manager controls whether Schedulaa uses this connection for booking sync and Google busy-time blocking. Schedulaa does not import your Google events.
-              </Alert>
-
+              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
+                <Box>
+                  <Typography variant="caption" color="text.secondary">Booking sync</Typography>
+                  <Typography fontWeight={700}>{connected && status.sync_enabled ? "On" : "Off"}</Typography>
+                </Box>
+                <Box>
+                  <Typography variant="caption" color="text.secondary">Last successful sync</Typography>
+                  <Typography fontWeight={700}>{fmt(status?.last_synced_at)}</Typography>
+                </Box>
+              </Box>
+              {reconnect && <Alert severity="warning">Reconnect your account and test access. Ask your manager to retry failed bookings.</Alert>}
+              {connected && !status.sync_enabled && <Alert severity="info">Ask your manager to turn on booking sync.</Alert>}
+              {connected && !reconnect && status.failed_sync_count > 0 && (
+                <Alert severity="warning">Ask your manager to retry bookings that need attention.</Alert>
+              )}
+              <Divider />
+              <Typography variant="body2">
+                Booking emails go to your Schedulaa address. Calendar sync adds appointments. Phone alerts depend on Google Calendar and your device.
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                For upcoming reminders, choose an event reminder in Google Calendar and allow notifications on your device.
+              </Typography>
               {connected && (
                 <>
-                  <Divider />
-                  <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2 }}>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary">Connected account</Typography>
-                      <Typography variant="body2" fontWeight={800}>{status?.provider_email || "Google account"}</Typography>
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary">Last sync</Typography>
-                      <Typography variant="body2" fontWeight={800}>{fmt(status?.last_synced_at)}</Typography>
-                    </Box>
-                  </Box>
-
+                  <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>{status?.provider_email || "Google account"}</Typography>
                   <FormControl size="small" fullWidth>
                     <InputLabel>Selected calendar</InputLabel>
                     <Select
@@ -224,12 +239,13 @@ export default function RecruiterMyCalendarPage() {
                     </Select>
                   </FormControl>
 
-                  {status?.last_error && <Alert severity="warning">{status.last_error}</Alert>}
+                  <Typography variant="caption">Your manager controls booking sync and busy-time blocking.</Typography>
                 </>
               )}
             </Stack>
           </CardContent>
         </Card>
+        <BookingNotificationPreferences/>
       </Stack>
     </ManagementFrame>
   );
