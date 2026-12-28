@@ -1,5 +1,7 @@
 # Schedulaa React Application Agent Guide
 
+For the read-only Platform Health dashboard, use the backend docs/PLATFORM_HEALTH_SOURCE_OF_TRUTH.md and follow the Schedulaa workspace storage policy.
+
 This repository owns the React manager, employee, client, recruiter, sales, and platform-admin experience. Flask remains authoritative for authorization, tenant data, money, publication state, and provider operations.
 
 Before editing:

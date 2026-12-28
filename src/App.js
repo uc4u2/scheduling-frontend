@@ -76,6 +76,7 @@ import AlternativesHubPage from "./landing/pages/compare/AlternativesHubPage";
 import PlatformAdminLogin from "./admin/PlatformAdminLogin";
 import PlatformAdminResetPassword from "./admin/PlatformAdminResetPassword";
 import PlatformAdminShell from "./admin/PlatformAdminShell";
+import PlatformHealthPage from "./admin/pages/PlatformHealthPage";
 import SearchPage from "./admin/pages/SearchPage";
 import Tenant360Page from "./admin/pages/Tenant360Page";
 import SalesRepsPage from "./admin/pages/SalesRepsPage";
@@ -928,6 +929,7 @@ const AppContent = ({ token, setToken }) => {
           <Route path="/admin/reset-password" element={<PlatformAdminResetPassword />} />
           <Route path="/admin" element={<PlatformAdminShell />}>
             <Route path="search" element={<SearchPage />} />
+            <Route path="platform-health" element={<PlatformHealthPage />} />
             <Route path="prediction" element={<PredictionAdminPage />} />
             <Route path="tenants/:companyId" element={<Tenant360Page />} />
             <Route path="sales/crm/campaigns/:campaignId" element={<SalesCRMPage />} />

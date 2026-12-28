@@ -12,7 +12,10 @@ import {
   Typography,
   Button,
   ListItemIcon,
+  IconButton,
+  useMediaQuery,
 } from "@mui/material";
+import MenuIcon from "@mui/icons-material/Menu";
 import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import platformAdminApi from "../api/platformAdminApi";
@@ -23,6 +26,7 @@ const drawerWidth = 240;
 
 const navItems = [
   { label: "Search", to: "/admin/search" },
+  { label: "Platform Health", to: "/admin/platform-health", adminOnly: true },
   { label: "Prediction Challenge", to: "/admin/prediction" },
   { label: "Tickets", to: "/admin/tickets" },
   { label: "Offers & Promotions", to: "/admin/offers-promotions", ownerOnly: true, icon: <LocalOfferOutlinedIcon fontSize="small" /> },
@@ -42,14 +46,22 @@ export default function PlatformAdminShell() {
   const navigate = useNavigate();
   const [admin, setAdmin] = useState(null);
   const [transactionalEmailAlert, setTransactionalEmailAlert] = useState(null);
+  const [emailHealth, setEmailHealth] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [healthIndicator, setHealthIndicator] = useState(null);
+  const healthPage = location.pathname === "/admin/platform-health";
+  const compact = useMediaQuery("(max-width:899px)") && healthPage;
 
   const loadTransactionalEmailHealth = useCallback(async () => {
+    if (document.hidden) return;
     try {
       const { data } = await platformAdminApi.get("/operations/transactional-email-health");
+      setEmailHealth(data);
       setTransactionalEmailAlert(data?.operational_alert || null);
     } catch {
       // Health visibility must never interrupt access to the command center.
+      setEmailHealth(null);
       setTransactionalEmailAlert(null);
     }
   }, []);
@@ -91,13 +103,21 @@ export default function PlatformAdminShell() {
   };
 
   return (
-    <Box sx={{ display: "flex" }}>
-      <AppBar position="fixed" sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}>
+    <Box sx={{ display: "flex", ...(healthPage && { width: "100%", minWidth: 0 }) }}>
+      <AppBar position="fixed" sx={{
+        zIndex: (theme) => compact ? theme.zIndex.appBar : theme.zIndex.drawer + 1,
+        ...(healthPage && { bgcolor: "#fff", color: "#183447", boxShadow: "0 1px 6px #203b5118" }),
+      }}>
         <Toolbar>
-          <Typography variant="h6" sx={{ flexGrow: 1 }}>
-            Platform Command Center
+          {compact && (
+            <IconButton aria-label="Open navigation" onClick={() => setMenuOpen(true)}>
+              <MenuIcon />
+            </IconButton>
+          )}
+          <Typography variant="h6" sx={{ flexGrow: 1, ...(compact && { fontSize: "1rem" }) }}>
+            {compact ? "Command Center" : "Platform Command Center"}
           </Typography>
-          <Typography variant="body2" sx={{ mr: 2 }}>
+          <Typography variant="body2" sx={{ mr: 2, ...(compact && { display: "none" }) }}>
             {admin?.email || ""}
           </Typography>
           <Button color="inherit" onClick={() => setHelpOpen(true)}>Help</Button>
@@ -105,34 +125,50 @@ export default function PlatformAdminShell() {
         </Toolbar>
       </AppBar>
       <Drawer
-        variant="permanent"
+        variant={compact ? "temporary" : "permanent"}
+        open={!compact || menuOpen}
+        onClose={() => setMenuOpen(false)}
         sx={{
           width: drawerWidth,
           flexShrink: 0,
-          [`& .MuiDrawer-paper`]: { width: drawerWidth, boxSizing: "border-box" },
+          [`& .MuiDrawer-paper`]: {
+            width: drawerWidth, boxSizing: "border-box",
+            ...(healthPage && { bgcolor: "#fff", backgroundImage: "none" }),
+          },
         }}
       >
-        <Toolbar />
+        {!compact && <Toolbar />}
         <List>
           {navItems
             .filter((item) => {
               if (item.ownerOnly) return admin?.role === "platform_owner";
-              if (item.to !== "/admin/team") return true;
+              if (item.adminOnly && (!admin || admin.is_active === false)) return false;
+              if (!item.adminOnly && item.to !== "/admin/team") return true;
               return admin?.role === "platform_owner" || admin?.role === "platform_admin";
             })
             .map((item) => (
             <ListItemButton
               key={item.to}
               selected={location.pathname === item.to}
-              onClick={() => navigate(item.to)}
+              onClick={() => {
+                setMenuOpen(false);
+                navigate(item.to);
+              }}
             >
               {item.icon ? <ListItemIcon sx={{ minWidth: 32, color: "warning.main" }}>{item.icon}</ListItemIcon> : null}
               <ListItemText primary={item.label} />
+              {item.adminOnly && healthPage && healthIndicator && (
+                <Box aria-label={healthIndicator} role="img" sx={{ width: 8, height: 8, borderRadius: "50%",
+                  bgcolor: healthIndicator === "Critical" ? "#be2832" : "#ed6b2c" }} />
+              )}
             </ListItemButton>
           ))}
         </List>
       </Drawer>
-      <Box component="main" sx={{ flexGrow: 1, p: 3 }}>
+      <Box component="main" sx={{
+        flexGrow: 1, p: compact ? 1.5 : 3,
+        ...(healthPage && { minWidth: 0, bgcolor: "#f6f8fa", minHeight: "100vh" }),
+      }}>
         <Toolbar />
         {transactionalEmailAlert && (
           <Alert
@@ -150,7 +186,7 @@ export default function PlatformAdminShell() {
             {transactionalEmailAlert.latest_at ? ` Last detected ${new Date(transactionalEmailAlert.latest_at).toLocaleString()}.` : ""}
           </Alert>
         )}
-        <Outlet />
+        <Outlet context={{ admin, emailHealth, setHealthIndicator }} />
       </Box>
       <HelpDialog
         open={helpOpen}
