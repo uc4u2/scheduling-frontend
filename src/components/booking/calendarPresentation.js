@@ -115,6 +115,7 @@ export function individualAppointments(events, catalogue) {
       ...event, id: `visit-${booking.id}`, start: booking.start_iso_local, end: booking.end_iso_local,
       extendedProps: {
         ...props, appointment_ids: [booking.id], bookingMeta: booking, service_name: booking.service?.name,
+        start: booking.start_iso_local, end: booking.end_iso_local,
         candidate_name: "", candidate_email: "", meeting_link: "", notes: "",
         date: booking.local_date, start_time: booking.local_start_time, end_time: booking.local_end_time,
         timezone: booking.appointment_timezone || props.timezone,

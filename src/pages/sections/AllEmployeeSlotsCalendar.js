@@ -61,7 +61,6 @@ import "./manager-calendar.css";
 import { isoFromParts } from "../../utils/datetime";
 import { formatSlotWithTZ } from "../../utils/timezone-wrapper";
 import { availabilityFeedback } from "../../utils/availabilityFeedback";
-import useEmployeePermissions from "../../components/recruiter/useEmployeePermissions";
 import { useTranslation } from "react-i18next";
 import ThemedDateField, { ThemedTimeField } from "../../components/ui/ThemedDateField";
 import {
@@ -88,6 +87,21 @@ import {
       return `${numeric.toFixed(2)} ${currency || "CAD"}`;
     }
   };
+
+const selectionChanged = "The appointment or artist changed. Refresh the calendar and select it again.";
+
+function matchesAppointment(slot, booking) {
+  if (!booking) return true;
+  return (booking.id == null || String(booking.id) === String(slot.primaryAppointmentId)) &&
+    (booking.recruiter == null || String(booking.recruiter.id) === String(slot.recruiter_id)) &&
+    (booking.availability_id == null || String(booking.availability_id) === String(slot.availability_id)) &&
+    (!booking.appointment_timezone || booking.appointment_timezone === slot.tz) &&
+    (!booking.local_date || booking.local_date === slot.localDate) &&
+    (!booking.local_start_time || booking.local_start_time === slot.startHH) &&
+    (!booking.local_end_time || booking.local_end_time === slot.endHH) &&
+    (!booking.start_iso_local || Date.parse(booking.start_iso_local) === Date.parse(slot.startISO)) &&
+    (!booking.end_iso_local || Date.parse(booking.end_iso_local) === Date.parse(slot.endISO));
+}
 
 const BookingDetails = ({ slot, artist }) => {
   const booking = slot.bookingMeta || {};
@@ -153,11 +167,12 @@ function bookingPaymentAction(booking, permissions) {
   return null;
 }
 
-const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onExpand, initialDate }) => {
+const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onExpand, initialDate, permissions }) => {
   const { t } = useTranslation();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
   const calRef = useRef(null);
+  const touchTarget = useRef(null);
   const daySlotsRef = useRef(null);
   const focusedDaySlotsRef = useRef(false);
   const isRecruiter = window.location.pathname.includes("recruiter");
@@ -282,7 +297,6 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
   const [statusFilter, setStatusFilter] = useState([]);
 
   // Team management is distinct from workspace grants for an employee's own slots.
-  const permissions = useEmployeePermissions(token);
   const [calendarView, setCalendarView] = useCalendarView("team", permissions, isSmDown);
   const isManagerUser = permissions?.is_manager === true;
   const canManageTeam = permissions?.can_manage_team_availability === true;
@@ -675,6 +689,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
       const { data } = await api.get(`/api/appointments/${apptId}/details`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (!matchesAppointment(slot, data)) return null;
       return {
         ...slot,
         meeting_link: data?.meeting_link || slot?.meeting_link || "",
@@ -792,9 +807,20 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
     !deniedForSelf(slot.recruiter_id, "can_edit_availability") &&
     Boolean(slot.recruiter_id && availabilityIdFromEvent(slot));
 
-  const onEventClick = ({ event }) => {
+  const onEventClick = ({ event, el, jsEvent }) => {
     pendingBookingDetails.current = null;
+    const target = touchTarget.current;
+    touchTarget.current = null;
+    if (target && jsEvent?.detail && target !== el) {
+      setError(selectionChanged);
+      return;
+    }
     const slot = toUiSlot(event.extendedProps);
+    if (+new Date(event.start) !== Date.parse(slot.startISO) ||
+        +new Date(event.end) !== Date.parse(slot.endISO)) {
+      setError(selectionChanged);
+      return;
+    }
     if (calendarView !== "team") setSelectedDate(calendarDateKey(event.start, calendarTimezone));
     if (slot.blocked) {
       setActionSlot({ ...slot, protected: true });
@@ -814,10 +840,18 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
         setBookingOptions(slot);
         return;
       }
+      if (!matchesAppointment(slot, slot.bookingMeta)) {
+        setError(selectionChanged);
+        return;
+      }
       pendingBookingDetails.current = slot;
       const hydrated = await hydrateBookedSlotDetails(slot);
       if (pendingBookingDetails.current !== slot) return;
       pendingBookingDetails.current = null;
+      if (!hydrated) {
+        setError(selectionChanged);
+        return;
+      }
       setSelectedBookedSlot(hydrated);
       setBookedSlotOpen(true);
     } else {
@@ -1418,6 +1452,10 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
       <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <Paper
           className="team-availability-calendar"
+          onPointerDownCapture={event => {
+            touchTarget.current = event.pointerType === "touch" ? event.target.closest(".fc-event") : null;
+          }}
+          onPointerCancelCapture={() => { touchTarget.current = null; }}
           sx={{
             p: calendarView === "team" ? 0.5 : { xs: 0.75, sm: compactDensity ? 1 : 2 },
             minHeight: 0,
@@ -1677,6 +1715,11 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
                 <Button key={id} variant="outlined" onClick={() => {
                   setBookingOptions(null);
                   handleChipClick({ ...bookingOptions, appointment_ids: [id], primaryAppointmentId: id,
+                    startISO: booking?.start_iso_local || bookingOptions.startISO,
+                    endISO: booking?.end_iso_local || bookingOptions.endISO,
+                    localDate: booking?.local_date || bookingOptions.localDate,
+                    startHH: booking?.local_start_time || bookingOptions.startHH,
+                    endHH: booking?.local_end_time || bookingOptions.endHH,
                     bookingMeta: booking, service_name: booking?.service?.name,
                     candidate_name: "", candidate_email: "", meeting_link: "", notes: "" });
                 }}>

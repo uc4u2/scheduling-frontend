@@ -15,6 +15,20 @@ Manager Portal → Services & Bookings → Booking Checkout
 
 ## Advanced Management → Slots and Team Calendar
 
+The manager pilot requires an authenticated manager and the server's
+`booking_calendar_pilot` response. Only company 36 is eligible. Both manager
+entry points retain the previous production Slots module for other companies
+and absent rollout flags. `BOOKING_CALENDAR_PILOT_ENABLED=false` disables the
+pilot on the API. The flag grants no booking authority. Remove the classic
+module when the pilot ends. Employee calendars and the standalone manager
+booking workflow remain independent of this flag.
+
+For a direct booking, compare the artist, availability, service, date,
+timezone and UTC interval against the selected slot and the server preview.
+The final review shows the artist and time in both relevant zones. Only
+**Confirm booking** submits the reviewed selection. A mismatched appointment
+response, changed touch target or inconsistent preview requires reselection.
+
 The Phase 5.5 release candidate uses `AllEmployeeSlotsCalendar` for manager
 slots and `MySetmoreCalendar` for employees. Both use `BookingCalendar` for
 Day, Week and Month. Managers also have Team, with artist columns on desktop

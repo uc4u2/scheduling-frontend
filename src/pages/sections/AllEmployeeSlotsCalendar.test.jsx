@@ -4,7 +4,13 @@ import { ThemeProvider, createTheme } from "@mui/material/styles";
 import "../../i18n";
 
 import api from "../../utils/api";
-import AllEmployeeSlotsCalendar from "./AllEmployeeSlotsCalendar";
+import PilotCalendar from "./AllEmployeeSlotsCalendar";
+import useEmployeePermissions from "../../components/recruiter/useEmployeePermissions";
+
+function AllEmployeeSlotsCalendar(props) {
+  const permissions = useEmployeePermissions(props.token);
+  return <PilotCalendar {...props} permissions={permissions} />;
+}
 
 jest.mock("react-router-dom", () => ({
   useParams: () => ({}),
@@ -230,6 +236,42 @@ describe("AllEmployeeSlotsCalendar presentation", () => {
     expect(await screen.findByRole("button", { name: "Save changes" })).toBeInTheDocument();
     expect(api.put).not.toHaveBeenCalled();
     expect(api.delete).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { id: 43 },
+    { recruiter: { id: 20 } },
+    { availability_id: 99 },
+    { local_start_time: "12:00" },
+    { local_end_time: "13:00" },
+  ])("rejects mismatched appointment information %j", async mismatch => {
+    const original = api.get.getMockImplementation();
+    api.get.mockImplementation(url => url === "/api/appointments/42/details"
+      ? Promise.resolve({ data: { id: 42, recruiter: { id: 19 }, ...mismatch } }) : original(url));
+    render(<ThemeProvider theme={createTheme()}><AllEmployeeSlotsCalendar token="fixture"/></ThemeProvider>);
+    await screen.findByTestId("team-calendar");
+    const event = mockFullCalendarProps.events[0];
+    act(() => mockFullCalendarProps.eventClick({ event: { ...event,
+      extendedProps: { ...event.extendedProps, booked: true, appointment_ids: [42] } } }));
+    expect(await screen.findByText(/appointment or artist changed/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Client Booking" })).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("ignores a touch that ends on a different calendar event", async () => {
+    render(<ThemeProvider theme={createTheme()}><AllEmployeeSlotsCalendar token="fixture"/></ThemeProvider>);
+    const calendar = await screen.findByTestId("team-calendar");
+    const first = calendar.firstElementChild;
+    first.classList.add("fc-event");
+    const down = new Event("pointerdown", { bubbles: true });
+    Object.defineProperty(down, "pointerType", { value: "touch" });
+    fireEvent(first, down);
+    act(() => mockFullCalendarProps.eventClick({
+      event: mockFullCalendarProps.events[0], el: calendar.lastElementChild, jsEvent: { detail: 1 },
+    }));
+    expect(await screen.findByText(/appointment or artist changed/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it("requires a specific appointment choice on a merged booking block", async () => {

@@ -113,7 +113,7 @@ import { withManagerBookingPaymentBreakdown } from "./utils/bookingPaymentBreakd
 import { beginKioskCustomerHandoff } from "./utils/kioskHandoff";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
-import AllEmployeeSlotsCalendar from "./pages/sections/AllEmployeeSlotsCalendar";
+import AllEmployeeSlotsCalendar from "./pages/sections/ManagerSlots";
 import SecondNewManagementDashboard from "./pages/sections/management/SecondNewManagementDashboard";
 import ZapierIntegrationPage from "./pages/settings/ZapierIntegrationPage";
 import ManagerPaymentsView from "./pages/sections/management/ManagerPaymentsView";

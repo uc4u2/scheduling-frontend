@@ -110,7 +110,7 @@ import ShiftTemplateManager from "./ShiftTemplateManager";
 
 /* Calendars & booking panels */
 
-import AllEmployeeSlotsCalendar from "../AllEmployeeSlotsCalendar";
+import AllEmployeeSlotsCalendar from "../ManagerSlots";
 
 import ClientBookingView from "./ClientBookingView";
 

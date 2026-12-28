@@ -34,7 +34,16 @@ it.each([
   expect(calendarLabel?.textContent ?? null).toEqual(calendarTime ? expect.stringContaining(calendarTime) : null);
 });
 
-it("keeps the selected calendar instant visible in both timezones and requires a matching preview", async () => {
+it.each([
+  { start_utc: "2027-11-07T08:30:00Z" },
+  { artist_id: 3 },
+  { service_id: 3 },
+  { availability_id: 41 },
+  { end_utc: "2027-11-07T11:30:00Z" },
+  { date: "2027-11-08" },
+  { start_time: "03:30" },
+  { timezone: "America/Toronto" },
+])("keeps the selected instant visible and rejects a mismatched preview %j", async mismatch => {
   jest.clearAllMocks();
   api.get.mockImplementation(url => Promise.resolve({ data: {
     "/booking/services": [{ id: 1, name: "Fixture service", base_price: 50 }],
@@ -43,7 +52,7 @@ it("keeps the selected calendar instant visible in both timezones and requires a
     "/booking/clients": [{ id: 9, full_name: "Client One", email: "one@example.test" }],
   }[url] }));
   api.post.mockImplementation((url, payload) => Promise.resolve({ data: {
-    items: payload.items.map(item => ({ ...item, start_utc: "2027-11-07T08:30:00Z", price: 50, duration: 60 })),
+    items: payload.items.map(item => ({ ...item, ...mismatch, price: 50, duration: 60 })),
     errors: [], currency: "CAD",
   } }));
   render(<ClientBookingView token="fixture" slug="studio" calendarTimezone="America/Toronto"
@@ -59,6 +68,37 @@ it("keeps the selected calendar instant visible in both timezones and requires a
   expect(screen.getByRole("button", { name: "Book appointment" })).toBeDisabled();
   expect(screen.queryByText("Current appointment")).not.toBeInTheDocument();
   expect(api.post.mock.calls.every(([url]) => url === "/api/manager/booking-draft/preview")).toBe(true);
+});
+
+it("requires a second, explicit confirmation of the calendar artist and time before booking", async () => {
+  jest.clearAllMocks();
+  api.get.mockImplementation(url => Promise.resolve({ data: {
+    "/booking/services": [{ id: 1, name: "Fixture service", base_price: 50 }],
+    "/manager/recruiters": [{ id: 2, full_name: "Fixture provider" }],
+    "/booking/employee-services": [{ service: { id: 1 }, recruiter: { id: 2 } }],
+    "/booking/clients": [{ id: 9, full_name: "Client One", email: "one@example.test" }],
+  }[url] }));
+  api.post.mockImplementation((url, payload) => Promise.resolve({ data: url === "/api/manager/booking-draft/preview"
+    ? { items: payload.items.map(item => ({ ...item, price: 50, duration: 60 })), errors: [], currency: "CAD" }
+    : { appointment_id: 9 } }));
+  render(<ClientBookingView token="fixture" slug="studio" calendarTimezone="America/Toronto"
+    initialSlot={{ recruiter_id: 2, tz: "America/Vancouver", localDate: "2027-11-07",
+      startISO: "2027-11-07T09:30:00Z", availability_id: 42 }}/>);
+  fireEvent.change(screen.getByLabelText("Search existing clients"), { target: { value: "Client" } });
+  fireEvent.click(await screen.findByRole("button", { name: /Client One/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Select second occurrence" }));
+  const book = screen.getByRole("button", { name: "Book appointment" });
+  await waitFor(() => expect(book).toBeEnabled());
+  fireEvent.click(book);
+  const review = await screen.findByRole("dialog", { name: "Confirm appointment" });
+  expect(review).toHaveTextContent("Fixture provider");
+  expect(review).toHaveTextContent("2:30 AM · America/Vancouver");
+  expect(review).toHaveTextContent("4:30 AM · America/Toronto");
+  expect(api.post.mock.calls.every(([url]) => url === "/api/manager/booking-draft/preview")).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm booking" }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/manager/book-client", expect.objectContaining({
+    artist_id: 2, availability_id: 42, start_utc: "2027-11-07T09:30:00Z", end_utc: "2027-11-07T10:30:00Z"
+  }), expect.any(Object)));
 });
 
 async function submitRepeatedHour(requirePayment) {

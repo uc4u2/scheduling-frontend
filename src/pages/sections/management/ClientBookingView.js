@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Checkbox, Chip,
+  Dialog, DialogActions, DialogContent, DialogTitle,
   CircularProgress, FormControl, FormControlLabel, Grid, InputLabel, Link, MenuItem,
   Paper, Select, Stack, TextField, Typography, useMediaQuery
 } from "@mui/material";
@@ -20,6 +21,20 @@ const sameSlot = (a, b) => String(a.service_id) === String(b.service_id)
 const selectionPayload = ({ service_id, artist_id, date, start_time, start_utc, end_utc, availability_id, timezone, client_package_id, manager_recurrence_token }) =>
   ({ service_id, artist_id, date, start_time, start_utc, end_utc, availability_id, timezone, client_package_id: client_package_id || undefined, manager_recurrence_token });
 const requestId = () => window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const sameInstant = (left, right) => Number.isFinite(Date.parse(left)) && Date.parse(left) === Date.parse(right);
+
+function matchesCalendarSelection(hint, item, line) {
+  if (!item || !line || !hint.availability_id || !hint.recruiter_id) return false;
+  return String(hint.recruiter_id) === String(item.artist_id) &&
+    String(hint.availability_id) === String(item.availability_id) &&
+    hint.tz === item.timezone && hint.localDate === item.date &&
+    sameInstant(hint.startISO, item.start_utc) &&
+    String(item.artist_id) === String(line.artist_id) &&
+    String(item.service_id) === String(line.service_id) &&
+    String(item.availability_id) === String(line.availability_id) &&
+    item.timezone === line.timezone && item.date === line.date && item.start_time === line.start_time &&
+    sameInstant(item.start_utc, line.start_utc) && sameInstant(item.end_utc, line.end_utc);
+}
 const customerName = client => client.full_name || [client.first_name, client.last_name].filter(Boolean).join(" ");
 const money = (value, currency) => currency && value != null
   ? new Intl.NumberFormat(undefined, { style: "currency", currency }).format(Number(value)) : "—";
@@ -73,6 +88,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
   const [quoteError, setQuoteError] = useState("");
   const [quoteBusy, setQuoteBusy] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [review, setReview] = useState(null);
   const [uncertain, setUncertain] = useState(false);
   const operation = useRef(null);
   const [msg, setMsg] = useState({ type: "", text: "" });
@@ -169,8 +185,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
     moment.tz(selectedInstant, providerZone).format("YYYY-MM-DD");
   const line = quote?.items?.[0];
   const contextualReady = !contextual || (line && !line.error && !quoteBusy && !quoteError && !quote.errors?.length &&
-    Date.parse(line.start_utc) === Date.parse(selectedInstant) && line.timezone === providerZone &&
-    String(line.availability_id) === String(activeItem?.availability_id));
+    draft.length === 1 && quote.items.length === 1 && matchesCalendarSelection(slotHint, activeItem, line));
   const otherSelections = draft.filter(item => item.id !== activeId).map(selectionPayload);
   const hasPackage = draft.some(item => item.client_package_id);
   const grouped = draft.length > 1 || hasPackage;
@@ -219,6 +234,10 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
     const service = services.find(value => String(value.id) === String(svcId));
     const employee = recruiters.find(value => String(value.id) === String(empId));
     if (!slot?.start_utc || !service || !employee) return;
+    if (contextual && String(employee.id) !== String(slotHint.recruiter_id)) {
+      setMsg({ type: "warning", text: "The artist changed. Close this booking and choose the slot again." });
+      return;
+    }
     const item = {
       ...slot, id: activeId ?? nextId.current++, service_id: service.id, artist_id: employee.id,
       service_name: service.name, provider_name: employee.full_name || customerName(employee),
@@ -262,8 +281,15 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
     setDraft([...rest, ...series]); addAnother();
   }
 
+  const reviewMatches = review?.item === activeItem && review?.line === line && contextualReady;
+
   async function handleSubmit() {
-    if (!clientReady || !draft.length || loading || (!uncertain && !contextualReady)) return;
+    if (!clientReady || !draft.length || loading || !contextualReady) return;
+    if (contextual && !reviewMatches) {
+      setReview({ item: activeItem, line });
+      return;
+    }
+    setReview(null);
     setLoading(true); setMsg({ type: "", text: "" }); setPaymentLinkState({ url: "", invoiceId: null, appointmentId: null });
     const identity = client ? { client_id: client.id } : { client_name: clientName, client_email: clientEmail, client_phone: clientPhone };
     try {
@@ -503,7 +529,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
                 <FormControlLabel control={<Checkbox checked={requirePay} disabled={locked} onChange={e => setRequirePay(e.target.checked)} />} label="Require payment before confirming booking" />
                 {!requirePay && <FormControlLabel control={<Checkbox checked={createHostedLink} disabled={locked} onChange={e => setCreateHostedLink(e.target.checked)} />} label="Create hosted payment link after booking" />}
               </>}
-              <Button variant="contained" fullWidth onClick={handleSubmit} disabled={loading || !clientReady || !draft.length || (!uncertain && (!contextualReady || (grouped && !groupReady)))}
+              <Button variant="contained" fullWidth onClick={handleSubmit} disabled={loading || !clientReady || !draft.length || !contextualReady || (!uncertain && grouped && !groupReady)}
                 startIcon={loading && <CircularProgress size={18} />}>
                 {loading ? "Creating…" : uncertain ? "Retry booking" : draft.length > 1 ? `Create ${draft.length} Appointments` : contextual ? "Book appointment" : "Create Appointment"}
               </Button>
@@ -514,6 +540,21 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
       </Grid>
     </Grid>
     </>}
+    {review && <Dialog open onClose={() => setReview(null)} aria-labelledby="booking-review-title" fullWidth maxWidth="xs">
+      <DialogTitle id="booking-review-title">Confirm appointment</DialogTitle>
+      <DialogContent>
+        <Typography fontWeight={700}>{review.item.provider_name}</Typography>
+        <Typography>{review.item.service_name} · {clientName}</Typography>
+        <Typography>{slotTime(providerZone)} · {providerZone}</Typography>
+        {calendarTimezone && calendarTimezone !== providerZone &&
+          <Typography>Calendar · {slotTime(calendarTimezone, differentDate)} · {calendarTimezone}</Typography>}
+        {!reviewMatches && <Alert severity="warning">The appointment changed. Review the time again.</Alert>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => setReview(null)}>Back</Button>
+        <Button variant="contained" disabled={loading || !reviewMatches} onClick={handleSubmit}>Confirm booking</Button>
+      </DialogActions>
+    </Dialog>}
     {paymentLinkState.url && <Alert severity="success" sx={{ mt: 2 }}><Stack spacing={1}>
       <Typography variant="body2" fontWeight={700}>Payment link ready</Typography>
       <Typography variant="body2">Appointment #{paymentLinkState.appointmentId}{paymentLinkState.invoiceId ? ` · Invoice #${paymentLinkState.invoiceId}` : ""}</Typography>
