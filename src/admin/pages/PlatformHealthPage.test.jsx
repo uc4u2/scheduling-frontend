@@ -84,6 +84,7 @@ it("blocks inactive owners and keeps financial figures restricted for administra
   } });
   render(<PlatformHealthPage />);
   expect(await screen.findByText(/Collection is stale/)).toBeInTheDocument();
+  expect(screen.getByText("Current count unavailable")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "Costs & Efficiency" }));
   expect(screen.getByText(/require platform owner access/)).toBeInTheDocument();
 });

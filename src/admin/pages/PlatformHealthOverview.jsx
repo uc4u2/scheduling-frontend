@@ -26,8 +26,8 @@ export function Overview({ snapshot, active, status, email, changeTab, range }) 
   return <Stack spacing={2}>
     <Summary items={[
       ["Platform Status", status, status === "Unknown" ? "Incomplete monitoring" : "Latest operational checks", MonitorHeartOutlined, tone],
-      ["Active Incidents", snapshot?.incidents ? active.length : "Unknown",
-        active.length ? active[0].service : "Shared incident history", ReportProblemOutlined, active.length ? tone : "#43596d"],
+      ["Active Incidents", snapshot?.monitoring === "available" && snapshot?.incidents ? active.length : "Unknown",
+        active.length ? active[0].service : snapshot?.monitoring === "available" ? "Shared incident history" : "Current count unavailable", ReportProblemOutlined, active.length ? tone : "#43596d"],
       ["Monthly Hosting Expense", costs?.forecast == null ? "Unknown" : "USD " + costs.forecast.toFixed(2), detail, PaymentsOutlined],
       ["Affected Businesses", value(experience.affected_tenants), "Email, confirmation and calendar checks", BusinessOutlined, "#385a7a"],
     ]} />
