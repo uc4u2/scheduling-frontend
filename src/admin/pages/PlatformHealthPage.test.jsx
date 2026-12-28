@@ -3,13 +3,14 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import PlatformHealthPage from "./PlatformHealthPage";
 
 const mockGet = jest.fn();
+const mockPut = jest.fn();
 let mockAdmin;
 jest.mock("react-router-dom", () => ({
   useOutletContext: () => ({ admin: mockAdmin, emailHealth: { operational_status: "healthy" } }),
   Navigate: ({ to }) => <div>{to}</div>,
   Link: ({ to, children }) => <a href={to}>{children}</a>,
 }), { virtual: true });
-jest.mock("../../api/platformAdminApi", () => ({ get: (...args) => mockGet(...args) }));
+jest.mock("../../api/platformAdminApi", () => ({ get: (...args) => mockGet(...args), put: (...args) => mockPut(...args) }));
 
 beforeEach(() => {
   mockGet.mockReset();
@@ -106,4 +107,50 @@ it("prioritizes critical incidents and changes the history window", async () => 
   expect(mockGet).toHaveBeenLastCalledWith("/operations/platform-health", expect.objectContaining({ params: { window: "24h" } }));
   await screen.findByRole("button", { name: "Refresh" });
   await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled());
+});
+
+
+it.each([
+  ["unconfigured", "available", "Core services healthy", "Infrastructure monitoring incomplete"],
+  ["partial", "available", "Core services healthy", "Infrastructure monitoring incomplete"],
+  ["unconfigured", "unknown", "Unknown", "Incomplete monitoring"],
+])("distinguishes provider %s and Redis %s", async (provider, redis, expected, detail) => {
+  mockGet.mockResolvedValue({ data: {
+    monitoring: "available", redis, database: "available",
+    jobs: { worker: { status: "healthy" }, beat: { status: "healthy" } },
+    queues: [{ name: "celery", depth: 0 }], marketing: {}, incidents: [],
+    infrastructure: { status: provider, services: [] },
+  } });
+  render(<PlatformHealthPage />);
+  expect((await screen.findAllByText(expected)).length).toBeGreaterThan(0);
+  expect(screen.getByText(detail)).toBeInTheDocument();
+});
+
+
+it("separates incident availability from optional infrastructure coverage", async () => {
+  mockGet.mockResolvedValue({ data: {
+    monitoring: "available", redis: "available", database: "available",
+    jobs: { worker: { status: "healthy" }, beat: { status: "healthy" } },
+    queues: [{ name: "celery", depth: 0 }], marketing: {}, incidents: [],
+    infrastructure: { status: "unconfigured", services: [] },
+  } });
+  render(<PlatformHealthPage />);
+  await screen.findByText("Core services healthy");
+  fireEvent.click(screen.getByRole("tab", { name: "Incidents" }));
+  expect(screen.getByText("No active incidents in the sampled checks.")).toBeInTheDocument();
+});
+
+it("lets the owner save a recurring budget without provisioning services", async () => {
+  mockGet.mockResolvedValue({ data: {
+    monitoring: "available", jobs: { worker: {}, beat: {} }, queues: [], marketing: {}, incidents: [],
+    costs: { settings: { version: 2, fixed_total_usd: 100, variable_budget_usd: 12 }, services: {} },
+  } });
+  mockPut.mockResolvedValue({ data: { settings: { version: 3 } } });
+  render(<PlatformHealthPage />);
+  fireEvent.click(screen.getByRole("tab", { name: "Costs & Efficiency" }));
+  fireEvent.click(await screen.findByText("Edit hosting estimates"));
+  fireEvent.click(screen.getByText("Save estimates"));
+  await screen.findByText(/Saved. The next collection/);
+  expect(mockPut).toHaveBeenCalledWith("/operations/platform-health/finance",
+    { version: 2, fixed_total_usd: "100", variable_budget_usd: "12" }, expect.anything());
 });

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import FinanceSettings from "./PlatformHealthFinanceSettings";
 import {
   Alert, Box, Button, Chip, Drawer, IconButton, MenuItem, Paper, Select, Stack,
   Table, TableBody, TableCell, TableHead, TableRow, Typography,
@@ -157,6 +158,7 @@ export function Experience({ data, infrastructure, series, range }) {
         ["Reminder windows missed · 24h", value(data?.reminders_expired)],
         ["Calendar sync failures · 24h", value(data?.calendar_failures)],
         ["Payment webhook HTTP 5xx", value(data?.payment_errors)],
+        ["Payment webhook requests", value(data?.http?.payment_webhook?.requests)],
         ["Booking HTTP 2xx", value(data?.http?.booking_outcomes?.success)],
         ["Booking HTTP 4xx", value(data?.http?.booking_outcomes?.client_errors)],
         ["Booking HTTP 5xx", value(data?.http?.booking?.errors)],
@@ -167,9 +169,9 @@ export function Experience({ data, infrastructure, series, range }) {
         ["Renderer requests · selected window", value(renderer?.http_requests)],
         ["Public website sample", data?.site?.status || "Unknown"],
       ]} />
-      <Panel title="Endpoint latency" note="HTTP responses from one web process · up to 500 requests in 15 minutes">
+      <Panel title="Endpoint latency" note="HTTP responses · up to 500 per reporting process in 15 minutes">
         <Trend points={series} range={range} label="Local API p95 latency" lines={[["api_ms", "API p95", "ms"]]} />
-        <Typography variant="body2" sx={{ mt: 1 }}>HTTP 2xx indicates a successful response. HTTP 4xx includes validation and access errors. HTTP 5xx indicates a server failure. Confirmed booking outcomes require transaction evidence.</Typography>
+        <Typography variant="body2" sx={{ mt: 1 }}>{data?.http?.processes ? data.http.processes + " reporting processes · " + (data.http.complete_window ? "15-minute sample" : "Insufficient history for zero counts") : "Shared sample unavailable"} · HTTP 2xx indicates a successful response. HTTP 4xx includes validation and access errors. HTTP 5xx indicates a server failure. Confirmed booking outcomes require transaction evidence.</Typography>
       </Panel>
       <Panel title="Published website checks" note="Approved domain sample · TLS and HTTP checks only">
         {data?.site?.sites?.length ? data.site.sites.map(site => <Stack key={site.company} gap={0.5} sx={{ mt: 1 }}>
@@ -187,7 +189,7 @@ export function Experience({ data, infrastructure, series, range }) {
   );
 }
 
-export function Costs({ data, services, at }) {
+export function Costs({ data, services, at, editable }) {
   const [currency, select] = useState("USD");
   const multiplier = currency === "USD" ? 1 : data?.cad_per_usd;
   const money = n => n == null || !multiplier ? "Unknown" : `${currency} ${(n * multiplier).toFixed(2)}`;
@@ -196,22 +198,24 @@ export function Costs({ data, services, at }) {
   const complete = allocation.length && data?.fixed > 0 && multiplier && allocation.every(x => Number.isFinite(x.value));
   const months = (data?.history || []).map(row => ({ at: row.month,
     mrr: row.mrr == null || !multiplier ? null : row.mrr * multiplier,
+    actual: row.actual == null || !multiplier ? null : row.actual * multiplier,
     forecast: row.forecast == null || !multiplier ? null : row.forecast * multiplier }));
   return (
     <Stack spacing={2}>
       <Stack direction="row" justifyContent="space-between" alignItems="center">
         <Typography variant="body2">{data?.month || "Current month"} · {data?.source === "manual_estimate" ? "Configured estimates" : "No billing inputs configured"}</Typography>
         <Select size="small" inputProps={{ "aria-label": "Display currency" }} value={currency} onChange={e => select(e.target.value)}>
-          <MenuItem value="USD">USD</MenuItem><MenuItem value="CAD" disabled={!data?.cad_per_usd}>CAD</MenuItem>
+          <MenuItem value="USD">USD</MenuItem><MenuItem value="CAD" disabled={!data?.cad_per_usd && data?.mrr_cad == null}>CAD</MenuItem>
         </Select>
       </Stack>
       <Summary items={[
-        ["Monthly recurring revenue", money(data?.mrr), "Subscription estimate", TrendingUpOutlined],
+        ["Monthly recurring revenue", currency === "CAD" && data?.mrr_cad != null ? "CAD " + data.mrr_cad.toFixed(2) : money(data?.mrr),
+          data?.revenue_status === "available" ? "Paid recurring subscriptions" : data?.revenue_status?.replaceAll("_", " ") || "Revenue unavailable", TrendingUpOutlined],
         ["Monthly infrastructure expense", money(data?.forecast), "Estimated month-end bill", PaymentsOutlined],
         [data?.surplus == null ? "Hosting balance" : data.surplus < 0 ? "Hosting deficit" : "Hosting surplus", money(data?.surplus), "Recurring revenue less hosting", AccountBalanceWalletOutlined],
         ["Paying businesses", value(data?.paying_tenants), data?.tenant_source?.replaceAll("_", " ") || "Unknown source", BusinessOutlined],
       ]} />
-      <Typography variant="body2">{when(at)} · {data?.cad_per_usd ? "1 USD = " + data.cad_per_usd + " CAD" : "Exchange rate unavailable"} · Hosting only. One-time purchases and payment volume excluded.</Typography>
+      <Typography variant="body2">{when(at)} · {data?.cad_per_usd ? "1 USD = " + data.cad_per_usd + " CAD" : "Exchange rate unavailable"} · {data?.fx_date && "Bank of Canada " + data.fx_date + " · " + data.fx_status + " · "}Subscription check {when(data?.revenue_at)}. One-time purchases and payment volume excluded.</Typography>
       <Box sx={grid}>
         <Panel title="Fixed service allocation" note={currency + " per month"}>
           {complete ? <Box sx={{ height: 240 }}>
@@ -223,15 +227,16 @@ export function Costs({ data, services, at }) {
           </Box> : <Typography sx={{ py: 3 }}>Complete service estimates are required.</Typography>}
         </Panel>
         <Panel title="Revenue and hosting" note="Monthly snapshots · current month is a projection">
-          <Trend points={months} month label="Recurring revenue and hosting costs" lines={[["mrr", "Recurring revenue", currency], ["forecast", "Hosting", currency]]} />
+          <Trend points={months} month label="Recurring revenue and hosting costs" lines={[["mrr", "Recurring revenue", currency], ["forecast", "Estimated hosting", currency], ["actual", "Owner-entered invoice", currency]]} />
         </Panel>
       </Box>
       <Panel title="Hosting economics">
         <Metrics items={[
-          ["Fixed costs", money(data?.fixed)], ["Variable · month to date", money(data?.variable)],
-          ["Prior month", money(data?.prior)], ["Change from prior month", money(data?.forecast == null || data?.prior == null ? null : data.forecast - data.prior)],
+          ["Fixed costs", money(data?.fixed)], [data?.variable_source === "monthly_budget" ? "Variable monthly budget" : "Variable · month to date", money(data?.variable)],
+          [data?.prior_source === "owner_invoice" ? "Prior month · actual invoice" : "Prior month · estimate", money(data?.prior)], ["Change from prior month", money(data?.forecast == null || data?.prior == null ? null : data.forecast - data.prior)],
           ["Cost per paying business", money(data?.per_tenant)], ["Break-even MRR", money(data?.break_even_mrr)],
           ["Businesses at current average", value(data?.break_even_tenants)],
+          ["Additional businesses required", value(data?.additional_tenants)],
         ]} />
       </Panel>
       <Paper variant="outlined" sx={{ bgcolor: "#fff", backgroundImage: "none" }}>
@@ -243,6 +248,7 @@ export function Costs({ data, services, at }) {
           </TableRow>)}
         </TableBody></Table>
       </Paper>
+      {editable && data && <FinanceSettings data={data} />}
       <Typography variant="body2">Verified savings are unavailable. Review duplicate builds and public asset bandwidth. Confirm Chatbot and AI SDR usage before any capacity decision.</Typography>
     </Stack>
   );

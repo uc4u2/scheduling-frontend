@@ -68,7 +68,7 @@ function Runtime({ snapshot }) {
   );
 }
 
-function Dashboard({ emailHealth, setHealthIndicator }) {
+function Dashboard({ admin, emailHealth, setHealthIndicator }) {
   const [tab, setTab] = useState(0);
   const [windowKey, setWindowKey] = useState("1h");
   const [providerWindow, setProviderWindow] = useState("1h");
@@ -115,19 +115,27 @@ function Dashboard({ emailHealth, setHealthIndicator }) {
   const issues = [];
   if (snapshot?.marketing.historical_growth) issues.push("Historical marketing queue grew. Check publisher activity.");
   if (snapshot?.marketing.isolated_pending) issues.push("Managed campaign work is waiting. Verify intake and consumer availability.");
-  if (snapshot?.jobs.worker.status === "stale" && !snapshot.incidents) issues.push("Worker heartbeat is stale. Check the active instance.");
-  if (snapshot?.jobs.beat.status === "stale" && !snapshot.incidents) issues.push("Beat heartbeat is stale. Check scheduler ownership.");
+  if (snapshot?.jobs.worker?.status === "stale" && !snapshot.incidents) issues.push("Worker heartbeat is stale. Check the active instance.");
+  if (snapshot?.jobs.beat?.status === "stale" && !snapshot.incidents) issues.push("Beat heartbeat is stale. Check scheduler ownership.");
   if (snapshot?.monitoring === "stale") issues.push("Collection is stale. Check the web collector and database.");
   const email = emailHealth?.enabled === false ? "Disabled" : emailHealth?.operational_status || "Unknown";
   const incidents = snapshot?.incidents || [];
   const active = incidents.filter(x => !x.resolved).sort((a, b) =>
     Number(b.severity === "critical") - Number(a.severity === "critical"));
   const warning = issues.length > 0 || active.length > 0 || !!emailHealth?.operational_alert;
-  const unknown = failed || !snapshot || !emailHealth || snapshot.monitoring !== "available" ||
-    snapshot.database !== "available" || snapshot.redis !== "available" || snapshot.infrastructure?.status !== "available" || snapshot.unavailable?.length > 0 || snapshot.queues.some(q => q.depth == null)
-    || Object.values(snapshot.jobs).some(x => x.status !== "healthy")
-    || snapshot.infrastructure?.services?.some(s => s.status === "unknown" || s.status === "suspended");
-  const status = active.some(x => x.severity === "critical") ? "Critical" : warning ? "Needs attention" : unknown ? "Unknown" : "Healthy";
+  const coreUnknown = failed || !snapshot || email !== "healthy" || snapshot.monitoring !== "available" ||
+    snapshot.database !== "available" || snapshot.redis !== "available" || snapshot.unavailable?.length > 0 ||
+    !snapshot.queues.length || snapshot.queues.some(q => q.depth == null) ||
+    ["worker", "beat"].some(role => snapshot.jobs[role]?.status !== "healthy");
+  const provider = snapshot?.infrastructure;
+  const infrastructureIncomplete = provider?.status !== "available" || !provider.services?.length ||
+    provider.services.some(s => !s.status || ["unknown", "suspended"].includes(s.status));
+  const incidentAvailable = !failed && snapshot?.monitoring === "available" && Array.isArray(snapshot.incidents);
+  const unavailable = failed || snapshot?.monitoring === "unavailable" || snapshot?.database === "unavailable"
+    || snapshot?.redis === "unavailable";
+  const critical = active.some(x => x.severity === "critical") || emailHealth?.operational_alert?.severity === "critical";
+  const status = critical ? "Critical" : warning ? "Degraded" : unavailable ? "Unavailable" : coreUnknown ? "Unknown" :
+    infrastructureIncomplete ? "Core services healthy" : "Healthy";
   useEffect(() => {
     setHealthIndicator?.(warning ? status : null);
     return () => setHealthIndicator?.(null);
@@ -168,12 +176,12 @@ function Dashboard({ emailHealth, setHealthIndicator }) {
           sx={{ color: key === windowKey ? "#a23c0c" : "#4a5f72", bgcolor: key === windowKey ? "#ffede4" : "transparent" }}
           onClick={() => setWindowKey(key)}>{key}</Button>)}
       </Stack>}
-      {tab === 0 && <Overview snapshot={snapshot} active={active} status={status} email={email} changeTab={setTab} range={windowKey} />}
+      {tab === 0 && <Overview snapshot={snapshot} active={active} incidentAvailable={incidentAvailable} status={status} email={email} changeTab={setTab} range={windowKey} />}
       {tab === 0 && issues.map(text => <Alert key={text} severity="warning">{text}</Alert>)}
       {tab === 0 && snapshot?.marketing.worker === "intentionally_inactive" &&
         <Typography variant="body2">Marketing Worker intentionally inactive. Managed delivery requires activation.</Typography>}
       {tab === 6 && <Incidents data={[...active, ...incidents.filter(x => x.resolved)]} />}
-      {tab === 6 && !warning && <Typography>{unknown ? "Incident status unavailable." : "No current alerts in the sampled checks."}</Typography>}
+      {tab === 6 && !active.length && <Typography>{incidentAvailable ? "No active incidents in the sampled checks." : "Incident status unavailable."}</Typography>}
       {tab === 2 && (snapshot ? <Runtime snapshot={snapshot} /> : busy && <Skeleton height={160} />)}
       {tab === 3 && <Panel title="Outbox and provider acceptance" note="Pending and processing messages · provider acceptance in seconds">
         <Trend range={windowKey} label="Outbox history" points={snapshot?.series}
@@ -196,7 +204,7 @@ function Dashboard({ emailHealth, setHealthIndicator }) {
         costs={snapshot?.costs} incidents={active} />}
       {tab === 4 && <Experience data={snapshot?.experience} infrastructure={snapshot?.infrastructure}
         series={snapshot?.series} range={windowKey} />}
-      {tab === 5 && <Costs data={snapshot?.costs} services={snapshot?.infrastructure?.services || []} at={snapshot?.observed_at} />}
+      {tab === 5 && <Costs editable={admin?.role === "platform_owner" && snapshot?.monitoring === "available" && !failed} data={snapshot?.costs} services={snapshot?.infrastructure?.services || []} at={snapshot?.observed_at} />}
       {!!snapshot?.unavailable?.length && <Alert severity="warning">Unavailable checks · {snapshot.unavailable.join(", ")}</Alert>}
     </Stack>
   );
@@ -208,5 +216,5 @@ export default function PlatformHealthPage() {
   if (admin.is_active === false || !["platform_owner", "platform_admin"].includes(admin.role)) {
     return <Navigate to="/admin/search" replace />;
   }
-  return <Dashboard emailHealth={emailHealth} setHealthIndicator={setHealthIndicator} />;
+  return <Dashboard admin={admin} emailHealth={emailHealth} setHealthIndicator={setHealthIndicator} />;
 }
