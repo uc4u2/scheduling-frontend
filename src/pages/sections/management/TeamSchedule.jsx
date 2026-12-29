@@ -6,6 +6,25 @@ import {
 } from "@mui/material";
 import { ChevronLeft, ChevronRight, Add, Search } from "@mui/icons-material";
 import { addDays, format, parseISO, startOfWeek } from "date-fns";
+import { DateTime } from "luxon";
+
+// Clock punches can replace clock_in/out. Keep the team's planned span
+// independent of attendance, using the original UTC schedule when supplied.
+export function scheduledSpan(shift) {
+  const { scheduled_clock_in, scheduled_clock_out, clock_source, timezone } = shift;
+  const useClock = clock_source !== "clock" && !scheduled_clock_in && !scheduled_clock_out;
+  const start = useClock ? shift.clock_in : scheduled_clock_in;
+  const end = useClock ? shift.clock_out : scheduled_clock_out;
+  if (!start || !end) return null;
+  const from = DateTime.fromISO(start, { zone: "utc" }).setZone(timezone);
+  const to = DateTime.fromISO(end, { zone: "utc" }).setZone(timezone);
+  if (!from.isValid || !to.isValid || to <= from) return null;
+  return {
+    start: from.toFormat("yyyy-MM-dd'T'HH:mm"),
+    end: to.toFormat("yyyy-MM-dd'T'HH:mm"),
+    hours: to.diff(from, "hours").hours,
+  };
+}
 
 export function teamDates(date, week) {
   const day = parseISO(date);
@@ -49,10 +68,9 @@ export function scheduleRows({ employees, dates, events, availability, search })
     }
     if (!shown) continue;
     if (props.timeOff) row.leave = true;
-    else if (workStatus.has(props.status)) {
+    else if (workStatus.has(props.status) && props.hours != null) {
       row.scheduled = true;
-      // Count each shift once, using Team's existing UTC duration rather
-      // than subtracting wall clocks across a DST change.
+      // Count the entire scheduled shift once, in its local start week.
       if (byDate.has(event.start.slice(0, 10))) row.hours += props.hours;
     }
   }
@@ -73,7 +91,8 @@ const initials = name => name.trim().split(/\s+/).slice(0, 2).map(word => word[0
 function ShiftBlock({ segment, compact, onEdit, timeline }) {
   const { event, from, to, overnight } = segment;
   const p = event.extendedProps;
-  const status = p.timeOff ? p.leave_display_label || "Time off" : (p.status || "assigned").replaceAll("_", " ");
+  const status = p.timeOff ? p.leave_display_label || "Time off" :
+    p.hours == null ? "Schedule unknown" : (p.status || "assigned").replaceAll("_", " ");
   const detail = [p.recruiter_name, displayDate(event.start.slice(0, 10)), p.local_start_time,
     "to", overnight && displayDate(event.end.slice(0, 10)), p.local_end_time, p.timezone, status, p.location].filter(Boolean).join(" ");
   const position = timeline && {
@@ -107,7 +126,7 @@ function Employee({ row, week, compact }) {
       <Box sx={{ minWidth: 0 }}>
         <Typography fontWeight={700} fontSize={14} sx={{ overflowWrap: "anywhere" }}>{e.name}</Typography>
         <Typography fontSize={12} color="text.secondary">
-          {[e.department_name, week && row.hours > 0 && row.hours.toFixed(1) + " h"].filter(Boolean).join(" · ")}
+          {[e.department_name, week && row.hours > 0 && row.hours.toFixed(1) + " h scheduled"].filter(Boolean).join(" · ")}
         </Typography>
       </Box>
     </Stack>
@@ -176,7 +195,8 @@ function ScheduleGrid({ dates, rows, compact, onEdit, onAssign }) {
                   {displayDate(date)}
                   <Typography color="text.secondary" fontSize={12}>
                     {rows.filter(row => row.cells[index].shifts.some(({ event }) =>
-                      !event.extendedProps.timeOff && workStatus.has(event.extendedProps.status))).length} scheduled
+                      !event.extendedProps.timeOff && event.extendedProps.hours != null &&
+                      workStatus.has(event.extendedProps.status))).length} scheduled
                   </Typography>
                 </TableCell>
               )) : (
@@ -260,10 +280,14 @@ export default function TeamSchedule({ date, view, compact, employees, events, a
         <>
           <Stack direction="row" flexWrap="wrap" useFlexGap gap={1.5} alignItems="center">
             <Typography fontWeight={700} fontSize={14}>{scheduled} of {rows.length} scheduled</Typography>
-            {week && <Typography fontSize={14}>{hours.toFixed(1)} h · shifts starting this week</Typography>}
-            {leave > 0 && <Typography fontSize={14}>{leave} on leave</Typography>}
+            {week && <Typography fontSize={14}>{hours.toFixed(1)} scheduled hours · shifts starting this week</Typography>}
+            {leave > 0 && <Typography fontSize={14}>{leave} with shift-linked leave</Typography>}
             <Typography fontSize={13} color="text.secondary">Employee local time</Typography>
           </Stack>
+          <Typography fontSize={13} color="text.secondary">
+            {week && "Scheduled hours include the full shift before breaks. Worked and payable hours may differ. "}
+            Empty cells show no matching shift. Check availability and leave before assigning.
+          </Typography>
           {phone ? rows.map(row => (
             <Paper key={row.employee.id} variant="outlined" sx={{ p: compact ? 1 : 1.5 }}>
               <Stack spacing={1}>

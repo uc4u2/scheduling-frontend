@@ -64,7 +64,7 @@ import { alpha } from "@mui/material/styles";
 import { DateTime } from "luxon";
 import { formatDate, formatTime } from "../../utils/datetime";
 import { getUserTimezone } from "../../utils/timezone";
-import TeamSchedule, { teamDates } from "./management/TeamSchedule";
+import TeamSchedule, { scheduledSpan, teamDates } from "./management/TeamSchedule";
 import SmartShiftPlannerPanel from "./management/SmartShiftPlannerPanel";
 import WorkforceCostAnalytics from "./management/WorkforceCostAnalytics";
 import ShiftAdminAuditTimeline from "./ShiftAdminAuditTimeline";
@@ -2313,9 +2313,12 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       const data = res.data;
       if (request !== rangeRequest.current) return;
       const result = (data.shifts || []).map(enrichShift);
-      setShifts(teamRange ? result.filter(s =>
-        getShiftLocalDate(s) <= dateRange.end && getShiftLocalEndDate(s) >= dateRange.start
-      ) : result);
+      setShifts(teamRange ? result.filter(s => {
+        const span = scheduledSpan(s);
+        const first = span ? span.start.slice(0, 10) : getShiftLocalDate(s);
+        const last = span ? span.end.slice(0, 10) : getShiftLocalEndDate(s);
+        return first <= dateRange.end && last >= dateRange.start;
+      }) : result);
       setScheduleStatus("ready");
     } catch {
       if (request !== rangeRequest.current) return;
@@ -2489,6 +2492,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
   const calendarEvents = useMemo(
     () =>
       filteredShifts.map((s) => {
+        const span = teamRange ? scheduledSpan(s) : null;
         const color = getRecruiterAccent(s.recruiter_id);
         const isOnLeave = showTimeOffOnCalendar && s.on_leave === true;
         const rec = recruiters.find((r) => r.id === s.recruiter_id);
@@ -2519,15 +2523,15 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
         return {
           id: String(s.id),
           title: `${s.status || "assigned"}`,
-          start: getLocalStartIso(s),
-          end: getLocalEndIso(s),
+          start: span?.start || getLocalStartIso(s),
+          end: span?.end || getLocalEndIso(s),
           backgroundColor: isOnLeave ? ui.leave.bg : bgTint,
           borderColor: isOnLeave ? ui.leave.border : color,
           textColor: isOnLeave ? ui.leave.text : theme.palette.text.primary,
           editable: !isOnLeave,
           classNames: [isOnLeave ? "shift-leave" : "shift-event"],
           extendedProps: {
-            hours: getShiftDurationHours(s),
+            hours: span?.hours,
             timeOff: s.on_leave === true,
             location: s.location,
             note: s.note,
@@ -2536,8 +2540,8 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
             profile_image_url: rec?.profile_image_url || rec?.avatar || null,
             status: s.status,
             timezone: s.timezone,
-            local_start_time: getShiftLocalStart(s),
-            local_end_time: getShiftLocalEnd(s),
+            local_start_time: span?.start.slice(11) || getShiftLocalStart(s),
+            local_end_time: span?.end.slice(11) || getShiftLocalEnd(s),
             on_leave: isOnLeave,
             leave_id: s.leave_id || null,
             leave_type: s.leave_type || null,
@@ -2561,6 +2565,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       }),
     [
       filteredShifts,
+      teamRange,
       recruiters,
       getLocalStartIso,
       getLocalEndIso,

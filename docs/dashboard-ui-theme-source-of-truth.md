@@ -151,11 +151,15 @@ Known fixed areas include:
 
 ## Shift Management
 
-The local workforce candidate uses the existing manager Team route and keeps the header and toolbar in normal flow. Team week runs Monday through Sunday. Team day uses employee-local time, and phones show an employee agenda for the selected day. The Calendar option retains FullCalendar and its existing drag, resize and confirmation workflows.
+The manager route `/manager/team` uses `src/NewManagementDashboard.js` and `src/pages/sections/Team.js` for Classic and Signature. Team week runs Monday through Sunday. Team day uses employee-local time, and phones show an employee agenda for the selected day. The Calendar option retains FullCalendar and its existing drag, resize and confirmation workflows.
 
-TeamSchedule reads the enriched shift events already supplied by Team. The week summary counts whole work shifts starting in the displayed week using the existing UTC duration helper. Overnight shifts can appear on two dates. Only shift-linked time off is available from this feed. Select one employee to display their existing availability without querying each employee in the roster.
+The team views in `src/pages/sections/management/TeamSchedule.jsx` use the existing `/automation/shifts/range` feed. The weekly total counts each assigned, accepted, in-progress or completed work shift once, in its employee-local start week. An overnight shift can appear on two dates. Scheduled instants take priority over clock punches. The elapsed duration includes breaks and accounts for DST. This is a planning total. Worked and payable hours come from the existing attendance and payroll workflows.
+
+Only shift-linked leave appears. Select one employee to display their existing availability without querying each employee in the roster. A blank cell means no matching shift in the view. Check availability and leave separately before assigning. Records with only clock punches and no scheduled interval are excluded from the scheduled totals.
 
 Selecting an empty cell prepares the existing assignment form for one employee and date. The roster filters remain independent of this draft. The existing Submit Shift action and server checks remain responsible for creation. Team schedules do not calculate payroll or costs.
+
+The approved candidate is `b4fa8b761ff3fbd94fb6f6c3e74d2bb03df8e4ed`. Its verified Windows source archive and patch are under `Schedulaa-Recovery/Shift-Management-b4fa8b761ff3`. Follow `RESTORE.md` there for a source restore, then apply the subsequent release corrections from Git history. For production rollback use the existing release guard, confirm the live revision and prior deployment, and restore the toolbar-only frontend `392f5f5cb2b6ee5caedb78f00165ce03ef3b8c4d` from `dep-dcpj37gae00c738rvja0`. No database rollback is required.
 
 ## Calendar / Event Badge Standard
 

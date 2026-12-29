@@ -847,11 +847,18 @@ test("AddRecruiter shows Canadian labels and payroll-location dropdown when mult
 
 test("RecruiterHomePage shows employee payroll setup card with disabled onboarding action", async () => {
   useMediaQuery.mockReturnValue(true);
-  renderWithRouter(<RecruiterHomePage />);
-  expect(await screen.findByText(/Payroll Setup/i)).toBeInTheDocument();
-  expect(screen.getByText(/Sensitive payroll onboarding, including SSN, tax forms, and bank details/i)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /Complete payroll setup/i })).toBeDisabled();
-  expect(screen.queryByText(/direct deposit/i)).not.toBeInTheDocument();
+  const previousToken = localStorage.getItem("token");
+  localStorage.setItem("token", "employee-test-session");
+  try {
+    renderWithRouter(<RecruiterHomePage />);
+    expect(await screen.findByText(/Payroll Setup/i)).toBeInTheDocument();
+    expect(screen.getByText(/Sensitive payroll onboarding, including SSN, tax forms, and bank details/i)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Complete payroll setup/i })).toBeDisabled();
+    expect(screen.queryByText(/direct deposit/i)).not.toBeInTheDocument();
+  } finally {
+    if (previousToken === null) localStorage.removeItem("token");
+    else localStorage.setItem("token", previousToken);
+  }
 });
 
 test("PayrollPreview shows embedded payroll input-preview note for Check intent", async () => {
