@@ -343,7 +343,7 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
       {teamView ? (
         <TeamCalendar date={date} zone={zone} events={team.events} team={team} mobile={mobile}
           gridActions={teamGrid} density={density} setDensity={setDensity} ready={ready} initialScroll={initialScroll}
-          onSelect={team.onSelect} renderList={renderList} onEvent={openEvent}
+          renderList={renderList} onEvent={openEvent}
           palette={palette} failed={failed}
           renderLabel={(event, compact) => <EventLabel event={event} zone={zone} compact={compact} signature={signature}/>}/>
       ) : agendaWeek ? (

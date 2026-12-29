@@ -167,6 +167,15 @@ Known fixed areas include:
 - Advanced management campaign/slot-related date pickers.
 - Payroll/time tracking/reporting filter date ranges where already migrated.
 
+## Manager Home calendars
+
+Signature Manager Home uses the authorized dashboard actions for Booking
+Calendar (`/manager/advanced-management?panel=slots`) and Employee Shift
+Calendar (`/manager/team`). These links are independent of saved shortcut
+ordering. The Master Calendar shortcut still opens EnhancedMasterCalendar for
+the organization's overview. Existing appointment data is reused. The links
+need no extra scheduling requests or workforce totals.
+
 ## Shift Management
 
 The manager route `/manager/team` uses `src/NewManagementDashboard.js` and `src/pages/sections/Team.js` for Classic and Signature. Team Week and the workforce Calendar display Monday through Sunday. FullCalendar uses `firstDay: 1` for this route. Team Day uses employee-local time, and phones show an employee agenda for the selected day. Calendar retains its existing drag, resize and confirmation workflows.
@@ -174,6 +183,24 @@ The manager route `/manager/team` uses `src/NewManagementDashboard.js` and `src/
 The team views in `src/pages/sections/management/TeamSchedule.jsx` use the existing `/automation/shifts/range` feed. The weekly total counts each assigned, accepted, in-progress or completed work shift once, in its employee-local start week. An overnight shift can appear on two dates. Scheduled instants take priority over clock punches. The elapsed duration includes breaks and accounts for DST. This is a planning total. Worked and payable hours come from the existing attendance and payroll workflows.
 
 Only shift-linked leave appears. Select one employee to display their existing availability without querying each employee in the roster. A blank cell means no matching shift in the view. Check availability and leave separately before assigning. Records with only clock punches and no scheduled interval are excluded from the scheduled totals.
+
+Team Week and Team Day show Department, Select Employees and Assign Shift
+together above the schedule. The shared manager picker in
+`src/components/manager/EmployeePicker.jsx` filters names without changing
+selected IDs. Select All Filtered adds matching employees to the selection.
+Clear Selection leaves bulk assignment disabled. The separate shift summary
+search still includes dates, status and notes. Changing departments clears
+the selection. Manual and recurring submissions use the existing assignment
+handler.
+
+Manager bookable Team View uses the same picker with a separate employee
+selection. All employees and multi-employee views use the viewer timezone.
+A single selected employee uses the existing provider timezone rule and
+single-employee day action checks. Team options retain activity, density
+and working hours. The team grid initializes when the viewport is measurable,
+keeps all 24 hours available and preserves manual scrolling on refresh.
+Only manager labels change. Customer-facing terminology and booking IDs
+remain under their original contracts.
 
 Selecting an empty cell prepares the existing assignment form for one employee and date. The roster filters remain independent of this draft. The existing Submit Shift action and server checks remain responsible for creation. Team schedules do not calculate payroll or costs.
 

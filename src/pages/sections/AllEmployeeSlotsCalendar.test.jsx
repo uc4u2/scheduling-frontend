@@ -55,7 +55,7 @@ jest.mock("@fullcalendar/react", () => {
           Select October 14
         </button>
         {props.events.map((event) => (
-          <div key={event.id}>
+          <div key={event.id} data-testid={`calendar-event-${event.id}`}>
             {props.eventContent({
               event,
               timeText: "11:00",
@@ -253,23 +253,22 @@ describe("AllEmployeeSlotsCalendar presentation", () => {
     const event = mockFullCalendarProps.events[0];
     act(() => mockFullCalendarProps.eventClick({ event: { ...event,
       extendedProps: { ...event.extendedProps, booked: true, appointment_ids: [42] } } }));
-    expect(await screen.findByText(/appointment or artist changed/)).toBeInTheDocument();
+    expect(await screen.findByText(/appointment or employee changed/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Client Booking" })).not.toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
   });
 
   it("ignores a touch that ends on a different calendar event", async () => {
     render(<ThemeProvider theme={createTheme()}><AllEmployeeSlotsCalendar token="fixture"/></ThemeProvider>);
-    const calendar = await screen.findByTestId("team-calendar");
-    const first = calendar.firstElementChild;
+    const first = await screen.findByTestId("calendar-timezone");
     first.classList.add("fc-event");
     const down = new Event("pointerdown", { bubbles: true });
     Object.defineProperty(down, "pointerType", { value: "touch" });
     fireEvent(first, down);
     act(() => mockFullCalendarProps.eventClick({
-      event: mockFullCalendarProps.events[0], el: calendar.lastElementChild, jsEvent: { detail: 1 },
+      event: mockFullCalendarProps.events[0], el: screen.getByTestId(`calendar-event-${mockFullCalendarProps.events[0].id}`), jsEvent: { detail: 1 },
     }));
-    expect(await screen.findByText(/appointment or artist changed/)).toBeInTheDocument();
+    expect(await screen.findByText(/appointment or employee changed/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
   });

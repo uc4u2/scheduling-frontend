@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import MobileManagerHome from "./MobileManagerHome";
+import * as Signature from "../signature/Signature";
 import { MANAGER_DASHBOARD_ACTIONS, MANAGER_DASHBOARD_PRESETS } from "./managerDashboardActions";
 
 jest.mock("../ui/ManagementFrame", () => ({ children }) => <div>{children}</div>);
@@ -146,4 +147,41 @@ test("lets the account owner save a responsive shortcut layout", async () => {
     preset_key: "custom",
   }));
   await waitFor(() => expect(screen.queryByText("Customize mobile dashboard")).not.toBeInTheDocument());
+});
+
+
+test("Signature exposes the two authorized calendars without changing saved shortcuts", () => {
+  const signature = jest.spyOn(Signature, "useSignature").mockReturnValue({ active: true });
+  const dashboardPreferences = {
+    action_ids: ["master-calendar", "clients"],
+    available_action_ids: ["booking-calendar", "shift-management", "master-calendar", "clients"],
+    show_workforce_cards: false, preset_key: "balanced", max_actions: 10,
+  };
+  const { props } = renderHome({
+    currentUserInfo: { id: 7, is_manager: true },
+    allowedViewKeys: ["team", "advanced-management", "master-calendar", "clients"],
+    dashboardPreferences,
+  });
+  fireEvent.click(screen.getByText("Manage client appointments and bookable employee availability."));
+  expect(props.onOpenAction).toHaveBeenCalledWith(expect.objectContaining({
+    viewKey: "advanced-management", href: "/manager/advanced-management?panel=slots",
+  }));
+  fireEvent.click(screen.getByText("Manage employee schedules, working hours and shift assignments."));
+  expect(props.onOpenAction).toHaveBeenCalledWith(expect.objectContaining({ viewKey: "team" }));
+  expect(screen.getAllByText("Master Calendar").length).toBeGreaterThan(0);
+  expect(props.dashboardPreferences.action_ids).toEqual(["master-calendar", "clients"]);
+  expect(props.onSavePreferences).not.toHaveBeenCalled();
+  signature.mockRestore();
+});
+
+test("Signature respects delegated scheduling access and the authorized route list", () => {
+  const signature = jest.spyOn(Signature, "useSignature").mockReturnValue({ active: true });
+  const { props, rerender } = renderHome({ allowedViewKeys: ["team"] });
+  expect(screen.getByText("Employee Shift Calendar")).toBeInTheDocument();
+  expect(screen.queryByText("Booking Calendar")).not.toBeInTheDocument();
+  rerender(<ThemeProvider theme={createTheme()}>
+    <MobileManagerHome {...props} allowedViewKeys={[]} />
+  </ThemeProvider>);
+  expect(screen.queryByText("Employee Shift Calendar")).not.toBeInTheDocument();
+  signature.mockRestore();
 });

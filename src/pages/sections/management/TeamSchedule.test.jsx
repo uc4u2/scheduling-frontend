@@ -93,7 +93,7 @@ test("cell actions carry the exact employee, date and shift without submitting",
   const onAssign = jest.fn();
   const onEdit = jest.fn();
   const onDate = jest.fn();
-  render(<TeamSchedule {...inputs} date={date} view="week" onAssign={onAssign} onEdit={onEdit} onDate={onDate} />);
+  const { rerender } = render(<TeamSchedule {...inputs} date={date} view="week" onAssign={onAssign} onEdit={onEdit} onDate={onDate} />);
   expect(screen.getByText(/8.0 scheduled hours/)).toBeInTheDocument();
   expect(screen.getByText(/Worked and payable hours may differ/)).toBeInTheDocument();
   expect(screen.getByText(/Check availability and leave before assigning/)).toBeInTheDocument();
@@ -104,6 +104,6 @@ test("cell actions carry the exact employee, date and shift without submitting",
   expect(onEdit).toHaveBeenCalledWith(sameDay);
   fireEvent.click(screen.getByRole("button", { name: "Next week" }));
   expect(onDate).toHaveBeenCalledWith("2027-03-21");
-  fireEvent.change(screen.getByRole("textbox", { name: "Search employees" }), { target: { value: "missing" } });
+  rerender(<TeamSchedule {...inputs} date={date} view="week" search="missing" onAssign={onAssign} onEdit={onEdit} onDate={onDate} />);
   expect(screen.getByText("No matching employees.")).toBeInTheDocument();
 });

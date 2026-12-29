@@ -4,6 +4,7 @@ import { useBookingDialog, useBookingSurface, summaryPanel } from "../../compone
 // src/pages/sections/management/AllEmployeeSlotsCalendar.js
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { durationLabel, individualAppointments } from "../../components/booking/calendarPresentation";
+import EmployeePicker from "../../components/manager/EmployeePicker";
 import AvailabilityEditor from "../../components/booking/AvailabilityEditor";
 import ClientBookingView from "./management/ClientBookingView";
 import ReassignBookingDialog from "./management/ReassignBookingDialog";
@@ -91,7 +92,7 @@ import {
     }
   };
 
-const selectionChanged = "The appointment or artist changed. Refresh the calendar and select it again.";
+const selectionChanged = "The appointment or employee changed. Refresh the calendar and select it again.";
 
 function matchesAppointment(slot, booking) {
   if (!booking) return true;
@@ -283,6 +284,11 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
 
   const [recruiters, setRecruiters] = useState([]);
   const [selectedRecruiter, setSelectedRecruiter] = useState("all");
+  const appliedRequest = useRef(null);
+  const [teamIds, setTeamIds] = useState([]);
+  const [teamSearch, setTeamSearch] = useState("");
+  const rosterRequest = useRef(0);
+  const [rosterPending, setRosterPending] = useState(true);
 
   const [events, setEvents] = useState([]); // normalized events (available + booked)
   const [error, setError] = useState("");
@@ -392,6 +398,8 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
   };
 
   const fetchRecruiters = async () => {
+    const request = ++rosterRequest.current;
+    setRosterPending(true);
     try {
       const params = {
         ...(departmentFilter !== "all" ? { department_id: departmentFilter } : {}),
@@ -401,10 +409,17 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
         headers: { Authorization: `Bearer ${token}` },
         params
       });
-      setRecruiters(data.recruiters ?? data ?? []);
+      if (request !== rosterRequest.current) return;
+      const list = data.recruiters ?? data ?? [];
+      setRecruiters(list);
+      setTeamIds(ids => ids.filter(id => list.some(row => String(row.id) === String(id))));
+      setSelectedRecruiter(id => id === "all" || list.some(row => String(row.id) === String(id)) ? id : "all");
     } catch {
+      if (request !== rosterRequest.current) return;
       setError("Failed to fetch employees");
       setRecruiters([]);
+    } finally {
+      if (request === rosterRequest.current) setRosterPending(false);
     }
   };
 
@@ -497,9 +512,10 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
 
   useEffect(() => {
     if (
-      requestedRecruiterId &&
+      requestedRecruiterId && appliedRequest.current !== requestedRecruiterId &&
       recruiters.some((row) => String(row.id) === String(requestedRecruiterId))
     ) {
+      appliedRequest.current = requestedRecruiterId;
       setSelectedRecruiter(requestedRecruiterId);
     }
     focusedDaySlotsRef.current = false;
@@ -533,10 +549,11 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
       : "All statuses";
     return [
       departmentFilter === "all" ? "All departments" : department?.name || "Department",
-      selectedRecruiter === "all" ? "All employees" : recruiterDisplayName(recruiter) || "Employee",
+      calendarView === "team" && teamIds.length > 1 ? `${teamIds.length} employees selected` :
+        selectedRecruiter === "all" ? "All employees" : recruiterDisplayName(recruiter) || "Employee",
       statuses,
     ].join(" • ");
-  }, [departmentFilter, departments, recruiters, selectedRecruiter, statusFilter]);
+  }, [departmentFilter, departments, recruiters, selectedRecruiter, statusFilter, teamIds, calendarView]);
 
   const selectedEmployee = useMemo(
     () => recruiters.find((row) => String(row.id) === String(selectedRecruiter)) || null,
@@ -1173,14 +1190,51 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
   };
 
   // Common props
+  const selectTeam = ids => {
+    setTeamIds(ids.length > 1 ? ids : []);
+    setSelectedRecruiter(ids.length === 1 ? ids[0] : "all");
+  };
+  const teamView = calendarView === "team" && isManagerUser;
   const team = isManagerUser ? {
     permissions, expanded, showFree: !statusFilter.length,
     artists: recruiters.filter(r => departmentFilter === "all" || String(r.department_id) === String(departmentFilter))
       .map(r => ({ id: r.id, name: recruiterDisplayName(r) })),
     selected: selectedRecruiter,
-    onSelect: setSelectedRecruiter,
+    selectedIds: teamIds.map(String),
+    query: teamSearch,
+    clearFilters: () => {
+      setTeamSearch("");
+      selectTeam([]);
+    },
     events: calendarView === "team" ? individualAppointments(calendarEvents, bookingCatalogById) : [],
   } : undefined;
+
+  const departmentControl = (
+    <FormControl sx={{ minWidth: 0, flex: "1 1 185px" }}>
+      <InputLabel id="team-availability-department-label">Department</InputLabel>
+      <Select
+        id="team-availability-department"
+        labelId="team-availability-department-label"
+        size="small"
+        value={departmentFilter}
+        label="Department"
+        sx={{ minHeight: 48 }}
+        onChange={(e) => {
+          rosterRequest.current += 1;
+          setDepartmentFilter(e.target.value);
+          setRecruiters([]);
+          setRosterPending(true);
+          setTeamSearch("");
+          selectTeam([]);
+        }}
+      >
+        <MenuItem value="all">All Departments</MenuItem>
+        {departments.map((d) => (
+          <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+        ))}
+      </Select>
+    </FormControl>
+  );
 
   const baseCalProps = {
     plugins: [dayGridPlugin, timeGridPlugin, interactionPlugin, luxonPlugin],
@@ -1374,6 +1428,16 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
         </Snackbar>
       )}
 
+      {teamView && (
+        <Stack direction="row" gap={1.25} useFlexGap flexWrap="wrap" alignItems="center" sx={{ my: 1 }}>
+          {departmentControl}
+          <EmployeePicker employees={team.artists}
+            selected={selectedRecruiter === "all" ? teamIds : [selectedRecruiter]}
+            onSelect={selectTeam} emptyLabel="All employees" search={teamSearch} onSearch={setTeamSearch}
+            disabled={rosterPending || !team.artists.length} />
+        </Stack>
+      )}
+
       <Accordion
         defaultExpanded={false}
         disableGutters
@@ -1403,26 +1467,8 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
         <AccordionDetails id="team-availability-filter-options" sx={{ pt: 0 }}>
           {(isSmDown || calendarView === "team") && meetingControls}
         <Stack direction={{ xs: "column", md: "row" }} spacing={2} alignItems={{ xs: "stretch", md: "center" }} useFlexGap flexWrap="wrap">
-        <FormControl sx={{ minWidth: 200, flex: 1 }}>
-          <InputLabel id="team-availability-department-label">Department</InputLabel>
-          <Select
-            id="team-availability-department"
-            labelId="team-availability-department-label"
-            size="small"
-            value={departmentFilter}
-            label="Department"
-            onChange={(e) => {
-              setDepartmentFilter(e.target.value);
-              setSelectedRecruiter("all");
-            }}
-          >
-            <MenuItem value="all">All Departments</MenuItem>
-            {departments.map((d) => (
-              <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-
+        {!teamView && <>
+          {departmentControl}
         <FormControl sx={{ minWidth: 200, flex: 1 }}>
           <InputLabel id="team-availability-employee-label">Employee</InputLabel>
           <Select
@@ -1442,6 +1488,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
           </Select>
         </FormControl>
 
+        </>}
         <FormControl sx={{ minWidth: 200, flex: 1 }}>
           <InputLabel id="team-availability-status-label">Slot Status</InputLabel>
           <Select
@@ -1467,7 +1514,11 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
           control={
             <Checkbox
               checked={includeArchived}
-              onChange={(e) => setIncludeArchived(e.target.checked)}
+              onChange={(e) => {
+                setIncludeArchived(e.target.checked);
+                setTeamSearch("");
+                selectTeam([]);
+              }}
             />
           }
           label="Show archived employees"
@@ -1523,7 +1574,11 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
           elevation={0}
         >
           <BookingCalendar calendarRef={calRef} props={baseCalProps} mobile={isSmDown}
-            view={calendarView} changeView={setCalendarView} date={selectedDate} selectDate={selectCalendarDate}
+            view={calendarView} changeView={view => {
+              setTeamSearch("");
+              setTeamIds([]);
+              setCalendarView(view);
+            }} date={selectedDate} selectDate={selectCalendarDate}
             ready={eventsReady} failed={error === "Failed to fetch events"}
             onMismatch={() => setError(selectionChanged)} artist={getEmployeeName} team={team}/>
         </Paper>
@@ -1813,7 +1868,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
                 View client
               </Button>}
             {selectedBookedSlot.bookingMeta?.id && selectedBookedSlot.bookingMeta.status === "booked" &&
-              <Button variant="outlined" onClick={() => setReassignFor(selectedBookedSlot.bookingMeta)}>Reassign artist</Button>}
+              <Button variant="outlined" onClick={() => setReassignFor(selectedBookedSlot.bookingMeta)}>Reassign employee</Button>}
             {paymentAction?.refundable && <Button variant="outlined" onClick={() => openPaymentHub("refund")}>Refund</Button>}
             <Button variant="outlined" onClick={openBookingRescheduleDialog} disabled={bookedSlotLoading}>
               Reschedule
@@ -1873,7 +1928,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
         currentArtist={getEmployeeName(selectedBookedSlot)}
         onClose={() => setReassignFor(null)} onSuccess={() => {
           closeBookedSlotDialog();
-          setSuccessMessage("Artist reassigned.");
+          setSuccessMessage("Employee reassigned.");
           refreshAll();
         }}/>}
       {bookingSlot && isManagerUser && <Dialog sx={dialog} open fullWidth maxWidth="sm" fullScreen={isSmDown}

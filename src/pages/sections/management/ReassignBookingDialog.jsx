@@ -36,8 +36,8 @@ export default function ReassignBookingDialog({ booking, recruiters, departments
           {dialog && <Stack spacing={0.75} sx={summaryPanel}>
             <Typography fontWeight={700}>{[booking.client?.full_name, booking.service?.name].filter(Boolean).join(" · ")}</Typography>
             <Typography variant="body2">{[booking.local_date, booking.local_start_time, booking.appointment_timezone].filter(Boolean).join(" · ")}</Typography>
-            <Typography>Current artist · {currentArtist || recruiterDisplayName(booking.recruiter || {})}</Typography>
-            {proposed && <Typography fontWeight={700}>New artist · {recruiterDisplayName(proposed)}</Typography>}
+            <Typography>Current employee · {currentArtist || recruiterDisplayName(booking.recruiter || {})}</Typography>
+            {proposed && <Typography fontWeight={700}>New employee · {recruiterDisplayName(proposed)}</Typography>}
           </Stack>}
           {error && <Alert severity="error">{error}</Alert>}
           <TextField select label={t("manager.bookings.filters.department")} value={department} disabled={saving}

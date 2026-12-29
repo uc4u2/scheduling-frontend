@@ -255,6 +255,7 @@ const MobileManagerHome = ({
   const pending = ["ai-approvals", "swap-approvals", "offers"].map(toAction).filter(Boolean);
   const preset = MANAGER_DASHBOARD_PRESETS.find(item => item.id === dashboardPreferences?.preset_key);
   const calendar = toAction("booking-calendar");
+  const shifts = toAction("shift-management");
   const showVisits = ["appointments-beauty", "services-retail", "balanced"].includes(preset?.id) ||
     (!preset && actions.some(item => [
       "booking-calendar", "services-bookings", "booking-checkout", "new-appointment",
@@ -270,9 +271,9 @@ const MobileManagerHome = ({
     onOpenAction({ ...calendar, href: "/manager/advanced-management?" + params });
   });
   const tools = <>
-    {dashboardPreferences?.show_workforce_cards && workforceCards.length > 0 && (
+    {dashboardPreferences?.show_workforce_cards && workforceCards.some(item => item.actionId !== "shift-management") && (
       <Stack direction="row" flexWrap="wrap" gap={1} useFlexGap>
-        {workforceCards.map(({ actionId, label, icon }) => {
+        {workforceCards.filter(item => item.actionId !== "shift-management").map(({ actionId, label, icon }) => {
           const item = toAction(actionId);
           return item && !quick.some(action => action.id === actionId) && <Button key={actionId} startIcon={icon} onClick={item.onClick}>
             {label}{item.count > 0 ? ` · ${item.count}` : ""}
@@ -285,7 +286,7 @@ const MobileManagerHome = ({
   </>;
   const primaryAction = toAction(primaryId);
   const controls = <>
-    {primaryAction && !quick.slice(0, 4).some(item => item.id === primaryId) &&
+    {primaryAction && primaryId !== "shift-management" && !quick.slice(0, 4).some(item => item.id === primaryId) &&
       <Button variant="contained" onClick={primaryAction.onClick}>{primaryAction.label}</Button>}
     {onSetup && <Button onClick={onSetup}>{t("signature.setup", "Business setup")}</Button>}
     {canUseEmployeeView && <Button onClick={onEmployeeView}>{t("signature.employee", "Employee view")}</Button>}
@@ -300,7 +301,8 @@ const MobileManagerHome = ({
           {preferencesError && <Alert severity="warning">{preferencesError}</Alert>}
           <Today workspace="manager" title={preset?.label || getAccessLabel(currentUserInfo)}
             account={managerName} loading={preferencesLoading || !currentUserInfo} pending={pending}
-            actions={quick} controls={controls} tools={tools} showVisits={showVisits} openCalendar={openCalendar} />
+            actions={quick} controls={controls} tools={tools} showVisits={showVisits}
+            openCalendar={openCalendar} openShifts={shifts?.onClick} />
 
           <ManagerDock preferences={dashboardPreferences} currentUserInfo={currentUserInfo}
             allowedViewKeys={allowedViewKeys} onOpenAction={onOpenAction} onHome={onHome} onMore={onMore} current="home" />
@@ -376,7 +378,7 @@ const MobileManagerHome = ({
             managerIdentity={currentUserInfo} pending={[]} actions={[]} />
         )}
 
-        {dashboardPreferences?.show_workforce_cards && workforceCards.length > 0 && (
+        {dashboardPreferences?.show_workforce_cards && workforceCards.some(item => item.actionId !== "shift-management") && (
           <Box>
             <Typography sx={{ mb: 1, fontSize: 12.5, fontWeight: 850, color: "text.secondary", letterSpacing: 0.25 }}>
               Workforce

@@ -90,7 +90,7 @@ function AppointmentSummary({ item, line, currency, client, calendarTimezone }) 
       <Typography fontWeight={700}>{client}</Typography>
     </Box>
     <Box>
-      <Typography variant="caption" color="text.secondary">Service and artist</Typography>
+      <Typography variant="caption" color="text.secondary">Service and employee</Typography>
       <Typography fontWeight={700}>{item.service_name} · {item.provider_name}</Typography>
     </Box>
     <Box>
@@ -313,7 +313,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
     const employee = recruiters.find(value => String(value.id) === String(empId));
     if (!slot?.start_utc || !service || !employee) return;
     if (contextual && String(employee.id) !== String(slotHint.recruiter_id)) {
-      setMsg({ type: "warning", text: "The artist changed. Close this booking and choose the slot again." });
+      setMsg({ type: "warning", text: "The employee changed. Close this booking and choose the slot again." });
       return;
     }
     const item = {
@@ -530,7 +530,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
           <Stack spacing={1.5}>
             {!contextual && <Typography variant="h6">{activeItem ? "Current appointment" : "Select appointment"}</Typography>}
             {contextual && recruiters.length > 0 && !eligibleServices.length &&
-              <Alert severity="warning">No eligible service is available for this artist and time.</Alert>}
+              <Alert severity="warning">No eligible service is available for this employee and time.</Alert>}
             {!contextual && activeItem && <Alert severity="info">Selecting a different time updates this appointment.</Alert>}
             <Grid container spacing={contextual ? 0 : 1.5}>
               <Grid item xs={12} sm={contextual ? 12 : 6}>

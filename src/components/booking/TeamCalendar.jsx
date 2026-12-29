@@ -1,5 +1,5 @@
 import React, { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Autocomplete, Avatar, Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Tooltip, Typography } from "@mui/material";
+import { Avatar, Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Tooltip, Typography } from "@mui/material";
 import { eventStatus, statusLabel } from "../signature/BookingSurfaces";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import moment from "moment-timezone";
@@ -71,21 +71,18 @@ function TeamEvent({ event, artist, zone, offset, height, renderLabel, onEvent, 
   );
 }
 
-export default function TeamCalendar({ date, zone, events, team, mobile, onSelect, renderList, renderLabel, onEvent,
+export default function TeamCalendar({ date, zone, events, team, mobile, renderList, renderLabel, onEvent,
   density, setDensity, gridActions, ready, initialScroll, palette, failed }) {
   const [from, setFrom] = useState(8);
   const [until, setUntil] = useState(18);
   const [activeOnly, setActiveOnly] = useState(false);
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState([]);
   const grid = useRef(null);
   const position = useRef(null);
   const { rows, start, end } = useMemo(() => teamDay(events, date, zone), [date, zone, events]);
-  const selectedIds = useMemo(() => selected.filter(id =>
-    team.artists.some(artist => String(artist.id) === id)), [team.artists, selected]);
-  const columns = useMemo(() => teamColumns(team.artists, rows, { query, selected: selectedIds, activeOnly })
-    .filter(artist => team.selected === "all" || String(artist.id) === String(team.selected)),
-    [team.artists, rows, query, selectedIds, activeOnly, team.selected]);
+  const columns = useMemo(() => teamColumns(team.artists, rows, {
+    query: team.query || "", selected: team.selectedIds || [], activeOnly,
+  }).filter(artist => team.selected === "all" || String(artist.id) === String(team.selected)),
+  [team.artists, rows, team.query, team.selectedIds, activeOnly, team.selected]);
   const visible = useMemo(() => columns.flatMap(artist => artist.items)
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start)), [columns]);
   const scale = densityScale[density];
@@ -103,77 +100,77 @@ export default function TeamCalendar({ date, zone, events, team, mobile, onSelec
   }));
 
   useLayoutEffect(() => {
-    if (!grid.current || !ready) return;
+    const node = grid.current;
+    if (!node || !ready) return;
     const key = [date, zone, team.selected, columns.map(c => c.id).join(",")].join(":");
-    if (position.current?.key !== key) {
-      const at = initialScroll(visible, date, zone, new Date(), String(from).padStart(2, "0") + ":00");
-      grid.current.scrollTop = offset(moment.tz(date + " " + at, zone));
-    } else if (position.current.scale !== scale) {
-      grid.current.scrollTop *= scale / position.current.scale;
+    if (position.current?.key === key) {
+      if (position.current.scale !== scale) node.scrollTop *= scale / position.current.scale;
+      position.current.scale = scale;
+      return;
     }
-    position.current = { key, scale };
+    // A dialog can mount the grid before it has a measurable viewport.
+    // Only position once per visible roster and date, preserving manual scroll on refresh.
+    const openAtWork = () => {
+      if (!node.clientHeight || node.scrollHeight <= node.clientHeight) return;
+      const at = initialScroll(visible, date, zone, new Date(), String(from).padStart(2, "0") + ":00");
+      const target = moment.tz(date + " " + at, zone);
+      const midnightAvailability = target.isSame(start) && visible.some(event =>
+        !event.extendedProps.booked && event.extendedProps.slotKind === "available" &&
+        +new Date(event.start) <= +start && +new Date(event.end) > +start.clone().hour(from));
+      node.scrollTop = midnightAvailability ? top : offset(target);
+      position.current = { key, scale };
+      observer?.disconnect();
+    };
+    let observer;
+    const frame = requestAnimationFrame(() => {
+      openAtWork();
+      if (position.current?.key !== key && typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(openAtWork);
+        observer.observe(node);
+      }
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
   });
 
-  const selectArtist = value => {
-    setSelected([]);
-    setQuery("");
-    onSelect(value);
-  };
-  const allArtists = { id: "all", name: "All Artists" };
-  const mobileArtists = [allArtists, ...team.artists];
   const resetFilters = () => {
     setActiveOnly(false);
-    setQuery("");
-    selectArtist("all");
+    team.clearFilters();
   };
   return (
     <Stack spacing={0.75} sx={{ minWidth: 0 }}>
-      <Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap"
-        sx={{ "& select": { minHeight: 36, color: "text.primary", bgcolor: "background.paper" },
-          ...(palette && { py: 0.75, "& .MuiFormControlLabel-root": { m: 0 }, "& .MuiOutlinedInput-root": { borderRadius: 1.5 } }) }}>
-        {mobile ? (
-          <Autocomplete size="small" sx={{ flex: "1 1 120px", minWidth: 0 }}
-            options={mobileArtists} getOptionLabel={artist => artist.name}
-            isOptionEqualToValue={(a, b) => String(a.id) === String(b.id)}
-            value={mobileArtists.find(artist => String(artist.id) === String(team.selected)) || allArtists}
-            onChange={(_, artist) => selectArtist(artist?.id ?? "all")}
-            renderInput={params => <TextField {...params} label="Artist" placeholder="Search artists"/>}/>
-        ) : (
-          <TextField size="small" select label="Artists" value={selectedIds} sx={{ width: 172 }}
-            SelectProps={{ multiple: true, displayEmpty: true, renderValue: ids => ids.length ? `${ids.length} selected` : "All artists" }}
-            InputLabelProps={{ shrink: true }} onChange={e => {
-              onSelect("all");
-              setSelected(e.target.value);
-            }}>
-            {team.artists.map(artist => <MenuItem key={artist.id} value={String(artist.id)}>
-              <Checkbox checked={selectedIds.includes(String(artist.id))} size="small"/>{artist.name}
-            </MenuItem>)}
-          </TextField>
-        )}
-        {!mobile && <TextField size="small" label="Search artists" InputLabelProps={palette ? { shrink: true } : undefined} value={query} onChange={e => setQuery(e.target.value)}
-          sx={{ width: palette ? 205 : 160 }}/>}
-        <FormControlLabel control={<Checkbox size="small" checked={activeOnly} onChange={e => setActiveOnly(e.target.checked)}/>}
-          label="With activity"/>
-        {!mobile && (query || activeOnly || selectedIds.length > 0 || team.selected !== "all") &&
-          <Button size="small" onClick={resetFilters}>Clear filters</Button>}
-        {!mobile && <>
-          <TextField select label="Density" size="small" value={density} onChange={e => setDensity(e.target.value)}
-            sx={{ width: 160 }}>
-            {Object.keys(densityScale).map(option => <MenuItem key={option} value={option}>{option}</MenuItem>)}
-          </TextField>
-          <Box component="details" sx={{ "& summary": { cursor: "pointer", color: "primary.main", fontSize: 14 } }}>
-            <summary>Working hours</summary>
-            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
-              <HourChoice label="From" value={from} min={0} max={until - 1} onChange={setFrom}/>
-              <HourChoice label="To" value={until} min={from + 1} max={24} onChange={setUntil}/>
-              <Button size="small" onClick={() => { grid.current.scrollTop = top; }}>Go to hours</Button>
-            </Stack>
-          </Box>
-        </>}
-      </Stack>
+      <Box component="details" sx={{ "& summary": { cursor: "pointer", color: "primary.main", fontSize: 14, py: 0.5 },
+        "& select": { minHeight: 36, color: "text.primary", bgcolor: "background.paper" } }}>
+        <summary>Team options{activeOnly ? " · With activity" : ""}</summary>
+        <Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap">
+          <FormControlLabel control={<Checkbox size="small" checked={activeOnly} onChange={e => setActiveOnly(e.target.checked)}/>}
+            label="With activity"/>
+          {!mobile && <>
+            <TextField select label="Density" size="small" value={density} onChange={e => setDensity(e.target.value)}
+              sx={{ width: 160 }}>
+              {Object.keys(densityScale).map(option => <MenuItem key={option} value={option}>{option}</MenuItem>)}
+            </TextField>
+            <Box component="details">
+              <summary>Working hours</summary>
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
+                <HourChoice label="From" value={from} min={0} max={until - 1} onChange={setFrom}/>
+                <HourChoice label="To" value={until} min={from + 1} max={24} onChange={setUntil}/>
+                <Button size="small" onClick={() => { if (grid.current) grid.current.scrollTop = top; }}>Go to hours</Button>
+              </Stack>
+            </Box>
+          </>}
+        </Stack>
+      </Box>
+      {(team.query || activeOnly || team.selectedIds?.length > 0 || team.selected !== "all") && (
+        <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+          {team.query && <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>Showing matches for “{team.query}”</Typography>}
+          <Button size="small" onClick={resetFilters}>Clear employee filters</Button>
+        </Stack>
+      )}
       {palette && (!ready || failed) ? null : !columns.length ? <Stack alignItems="start">
-        <Typography>No artists match these filters.</Typography>
-        <Button onClick={resetFilters}>Clear artist filters</Button>
+        <Typography>No employees match these filters.</Typography>
       </Stack> : mobile ? renderList(visible) : (
         <Box ref={grid} role="region" aria-label="Team calendar" tabIndex={0}
           sx={{ overflow: "auto", maxHeight: team.expanded ? "calc(100dvh - 225px)" : "max(320px, calc(100dvh - 292px))",

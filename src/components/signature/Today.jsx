@@ -3,6 +3,8 @@ import { Alert, Box, Button, ButtonBase, Paper, Skeleton, Stack, Typography } fr
 import ChevronRight from "@mui/icons-material/ChevronRight";
 import AccessTime from "@mui/icons-material/AccessTime";
 import CalendarMonth from "@mui/icons-material/CalendarMonth";
+import EventAvailable from "@mui/icons-material/EventAvailable";
+import ViewWeekOutlined from "@mui/icons-material/ViewWeekOutlined";
 import { useTranslation } from "react-i18next";
 import { bookingLocalDateTime } from "../../utils/bookingSlots";
 import { useTodaySnapshot } from "./freshness";
@@ -33,7 +35,40 @@ const panel = { p: { xs: 1.5, md: 2.25 }, minWidth: 0, overflowWrap: "anywhere" 
 const title = { fontWeight: 750, fontSize: 18, letterSpacing: "-0.02em" };
 const detail = { fontSize: 14, color: "text.secondary", overflowWrap: "anywhere" };
 
-function AppointmentList({ today, open, time, employee, attention }) {
+function CalendarLinks({ onBooking, onShifts }) {
+  const { t } = useTranslation();
+  const links = [
+    { title: t("signature.bookingCalendar", "Booking Calendar"),
+      description: t("signature.bookingCalendarDescription", "Manage client appointments and bookable employee availability."),
+      icon: EventAvailable, action: onBooking, accent: "#175BBA", light: "#9DCAFF" },
+    { title: t("signature.shiftCalendar", "Employee Shift Calendar"),
+      description: t("signature.shiftCalendarDescription", "Manage employee schedules, working hours and shift assignments."),
+      icon: ViewWeekOutlined, action: onShifts, accent: "#5140A3", light: "#CEC5FF" },
+  ].filter(item => item.action);
+  if (!links.length) return null;
+  return (
+    <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))" }}>
+      {links.map(({ title, description, icon: Icon, action, accent, light }) => (
+        <ButtonBase key={title} onClick={() => action()} sx={theme => ({
+          ...panel, textAlign: "start", justifyContent: "flex-start", alignItems: "center", gap: 1.5,
+          bgcolor: "background.paper", border: "1px solid", borderColor: "divider", borderRadius: 1.5,
+          borderInlineStart: "4px solid", borderInlineStartColor: theme.palette.mode === "dark" ? light : accent,
+          "&:hover": { bgcolor: "action.hover" },
+          "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main" },
+        })}>
+          <Icon aria-hidden="true" sx={{ color: theme => theme.palette.mode === "dark" ? light : accent }} />
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography fontWeight={700} color="text.primary">{title}</Typography>
+            <Typography sx={detail}>{description}</Typography>
+          </Box>
+          <ChevronRight aria-hidden="true" sx={{ color: "text.secondary" }} />
+        </ButtonBase>
+      ))}
+    </Box>
+  );
+}
+
+function AppointmentList({ today, open, time, employee, attention, showCalendarLink = true }) {
   const [expanded, setExpanded] = useState(false);
   const { visits, current, upcoming } = today;
   const displayed = expanded ? visits : visits.slice(0, 8);
@@ -70,7 +105,9 @@ function AppointmentList({ today, open, time, employee, attention }) {
       <Paper variant="outlined" sx={{ ...panel, gridColumn: 1, gridRow: { md: attention ? 1 : "auto" } }}>
         <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} flexWrap="wrap">
           <Typography component="h2" sx={title}>Appointments</Typography>
-          <Button onClick={() => open()} startIcon={<CalendarMonth />} sx={{ minHeight: 44 }}>Calendar</Button>
+          {showCalendarLink && <Button onClick={() => open()} startIcon={<CalendarMonth />} sx={{ minHeight: 44 }}>
+            {employee ? "Calendar" : "Booking Calendar"}
+          </Button>}
         </Stack>
         {!visits.length && <Typography sx={detail}>No appointments scheduled today.</Typography>}
         {displayed.map(item => <ButtonBase key={item.id} onClick={() => open(item)} sx={{
@@ -121,7 +158,7 @@ function ShiftSummary({ today, time, onTime }) {
 }
 
 export function Today({ workspace, title: subtitle, account, actions, loading, pending, openCalendar, onTime,
-  showVisits, tools, controls, children, scheduleOnly = false, managerIdentity }) {
+  showVisits, tools, controls, children, scheduleOnly = false, managerIdentity, openShifts }) {
   const { i18n } = useTranslation();
   const employee = workspace === "employee";
   const enabled = employee || Boolean(openCalendar && showVisits);
@@ -181,9 +218,10 @@ export function Today({ workspace, title: subtitle, account, actions, loading, p
       </Stack>}
       {notice}
       {!employee ? <>
+        <CalendarLinks onBooking={openCalendar} onShifts={openShifts} />
         {summary}
         {hasVisits ? <AppointmentList today={today} time={time} open={openCalendar} employee={false}
-          attention={attention ? priorityActions : null} /> : null}
+          showCalendarLink={false} attention={attention ? priorityActions : null} /> : null}
         {(!hasVisits || !attention) && priorityActions}
         {shortcuts}
       </> : <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", sm: "minmax(0,1.1fr) minmax(0,1fr)", md: "minmax(0,1.45fr) minmax(320px,1fr)" },

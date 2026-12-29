@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import api from "../../utils/api";
+import EmployeePicker from "../../components/manager/EmployeePicker";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -1636,6 +1637,7 @@ const asLocalDate = (ymd) => {
   const [selectedDepartment, setSelectedDepartment] = useState("");
   const [recruiters, setRecruiters] = useState([]);
   const [selectedRecruiters, setSelectedRecruiters] = useState([]);
+  const [employeeSearch, setEmployeeSearch] = useState("");
   const [cellEmployee, setCellEmployee] = useState(null);
   const assignmentEmployees = useMemo(
     () => cellEmployee ? [cellEmployee.id] : selectedRecruiters,
@@ -1934,6 +1936,7 @@ const [formData, setFormData] = useState({
   };
   const switchSchedule = (_, view) => {
     if (!view || view === scheduleView) return;
+    setEmployeeSearch("");
     setScheduleView(view);
     if (view === "calendar") {
       const month = selectedDate.slice(0, 7);
@@ -2035,6 +2038,7 @@ const [formData, setFormData] = useState({
     const start = format(today, "yyyy-MM-dd");
     setSelectedDepartment("");
     setSelectedRecruiters([]);
+    setEmployeeSearch("");
     setStatusFilter("all");
     setSelectedMonth(format(today, "yyyy-MM"));
     setDateRange({
@@ -2268,6 +2272,10 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       }));
       if (request !== rosterRequest.current) return;
       setRecruiters(list);
+      setSelectedRecruiters(ids => {
+        const eligible = ids.filter(id => list.some(row => row.id === id));
+        return eligible.length === ids.length ? ids : eligible;
+      });
       setRosterStatus("ready");
     } catch {
       if (request !== rosterRequest.current) return;
@@ -2816,6 +2824,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
 
   // NEW: launch assign modal explicitly (uses selectedDate if available)
   const handleOpenAssignShift = () => {
+    if (!selectedRecruiters.length || rosterStatus !== "ready") return;
     setCellEmployee(null);
     const dateStr = selectedDate || format(new Date(), "yyyy-MM-dd");
     setEditingShift(null);
@@ -4031,12 +4040,11 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
           <Stack direction="row" gap={1} useFlexGap alignItems="center"
             sx={{ flexWrap: "wrap", width: { xs: "100%", md: "auto" }, "& > *": { flexShrink: 0 },
               "& .MuiButton-root": { minHeight: 40, textTransform: "none" } }}>
-            <Tooltip title={selectedRecruiters.length === 0 ? "Select at least one employee in Filters & templates" : ""}>
-              <span>
-                <Button variant="contained" onClick={handleOpenAssignShift} disabled={selectedRecruiters.length === 0 || rosterStatus !== "ready"}
-                  sx={{ minHeight: 42 }}>Assign Shift</Button>
-              </span>
-            </Tooltip>
+            {!teamView && (
+              <Button variant="contained" onClick={handleOpenAssignShift} disabled={selectedRecruiters.length === 0 || rosterStatus !== "ready"}>
+                Assign Shift{selectedRecruiters.length ? ` (${selectedRecruiters.length})` : ""}
+              </Button>
+            )}
             <Button variant={showSmartShift ? "contained" : "outlined"} sx={{ minHeight: 42 }}
               onClick={() => setShowSmartShift(v => !v)}>
               {showSmartShift ? "Hide Smart Shift" : "Smart Shift"}
@@ -4148,19 +4156,58 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
         />
       )}
 
+      {teamView && (
+        <Stack spacing={0.75} sx={{ mb: 1.5 }}>
+          <Stack direction="row" gap={1.25} alignItems="center" flexWrap="wrap" useFlexGap>
+            <FormControl size="small" sx={{ flex: "1 1 185px", minWidth: 0 }}>
+              <InputLabel id="shift-team-department">Department</InputLabel>
+              <Select labelId="shift-team-department" label="Department" value={selectedDepartment}
+                sx={{ minHeight: 48 }} onChange={event => {
+                  rosterRequest.current += 1;
+                  setRosterStatus("loading");
+                  setSelectedDepartment(event.target.value);
+                  setSelectedRecruiters([]);
+                  setEmployeeSearch("");
+                }}>
+                <MenuItem value="">All departments</MenuItem>
+                {toArray(departments).map(dept => <MenuItem key={dept.id} value={dept.id}>{dept.name}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <EmployeePicker employees={recruiters} selected={selectedRecruiters} onSelect={setSelectedRecruiters}
+              search={employeeSearch} onSearch={setEmployeeSearch} disabled={rosterStatus !== "ready"}
+              emptyLabel="None selected" />
+            <Button variant="contained" onClick={handleOpenAssignShift} disabled={selectedRecruiters.length === 0 || rosterStatus !== "ready"}
+              aria-describedby="shift-selection-help" sx={{ minHeight: 48, flex: { xs: "1 1 100%", sm: "0 0 auto" } }}>
+              Assign Shift{selectedRecruiters.length ? ` (${selectedRecruiters.length})` : ""}
+            </Button>
+          </Stack>
+          <Typography id="shift-selection-help" variant="body2" color="text.secondary">
+            {selectedRecruiters.length
+              ? "Assign Shift applies to the selected employees. + Assign in a cell applies to that employee only."
+              : "Select one or more employees to assign a shift, or use + Assign in an individual cell."}
+          </Typography>
+          {employeeSearch && (
+            <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+              <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>Showing matches for “{employeeSearch}”</Typography>
+              <Button size="small" onClick={() => setEmployeeSearch("")}>Clear search</Button>
+            </Stack>
+          )}
+        </Stack>
+      )}
       <Paper sx={{ p: teamView ? 0 : 2, mb: 2, borderRadius: 1, border: `1px solid ${theme.palette.divider}` }} elevation={0}>
       {isMdDown || teamView ? (
         <Accordion disableGutters expanded={filtersOpen} onChange={(_, open) => setFiltersOpen(open)}>
           <AccordionSummary expandIcon={<ExpandMoreIcon />}>
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
               <Typography variant="subtitle2">Filters & templates</Typography>
-              {selectedDepartment && <Typography variant="body2">{toArray(departments).find(d => d.id === selectedDepartment)?.name}</Typography>}
-              {selectedRecruiters.length > 0 && <Typography variant="body2">{selectedRecruiters.length} selected</Typography>}
+              {!teamView && selectedDepartment && <Typography variant="body2">{toArray(departments).find(d => d.id === selectedDepartment)?.name}</Typography>}
+              {!teamView && selectedRecruiters.length > 0 && <Typography variant="body2">{selectedRecruiters.length} selected</Typography>}
               {statusFilter !== "all" && <Typography variant="body2">{statusFilter}</Typography>}
             </Stack>
           </AccordionSummary>
           <AccordionDetails sx={{ pt: 0 }}>
             <Grid container spacing={2} mt={1}>
+              {!teamView && <>
               <Grid item xs={12} sm={6} md={4}>
                 <FormControl fullWidth>
                   <InputLabel>Department</InputLabel>
@@ -4208,6 +4255,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
                 </FormControl>
               </Grid>
 
+              </>}
               <Grid item xs={12} sm={6} md={4}>
                 <FormControl fullWidth>
                   <InputLabel>Status Filter</InputLabel>
@@ -4411,7 +4459,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       </Stack>
 
       {teamView ? (
-        <TeamSchedule date={selectedDate} view={scheduleView} compact={compactDensity}
+        <TeamSchedule search={employeeSearch} date={selectedDate} view={scheduleView} compact={compactDensity}
           employees={recruiters.filter(r => !selectedRecruiters.length || selectedRecruiters.includes(r.id))}
           events={calendarEvents} availability={availabilityOverlay}
           onDate={selectPeriod}

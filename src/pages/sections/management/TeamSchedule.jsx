@@ -4,7 +4,7 @@ import {
   TableContainer, TableHead, TableRow, TextField,
   Tooltip, Typography, useMediaQuery, useTheme,
 } from "@mui/material";
-import { ChevronLeft, ChevronRight, Add, Search } from "@mui/icons-material";
+import { ChevronLeft, ChevronRight, Add } from "@mui/icons-material";
 import { addDays, format, parseISO, startOfWeek } from "date-fns";
 import { DateTime } from "luxon";
 
@@ -234,11 +234,10 @@ function ScheduleGrid({ dates, rows, compact, onEdit, onAssign }) {
   );
 }
 
-export default function TeamSchedule({ date, view, compact, employees, events, availability, onEdit, onAssign, onDate, loading, error }) {
+export default function TeamSchedule({ search = "", date, view, compact, employees, events, availability, onEdit, onAssign, onDate, loading, error }) {
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down("sm"));
   const week = view === "week" && !phone;
-  const [search, setSearch] = useState("");
   const dates = useMemo(() => teamDates(date, week), [date, week]);
   const rows = useMemo(() => scheduleRows({ employees, dates, events, availability, search }),
     [employees, dates, events, availability, search]);
@@ -259,9 +258,6 @@ export default function TeamSchedule({ date, view, compact, employees, events, a
         <Button onClick={() => onDate(format(new Date(), "yyyy-MM-dd"))}>Today</Button>
         <TextField type="date" size="small" value={date} inputProps={{ "aria-label": "Schedule date" }}
           onChange={e => { if (e.target.value) onDate(e.target.value); }} />
-        <TextField size="small" placeholder="Search employees" value={search} onChange={e => setSearch(e.target.value)}
-          inputProps={{ "aria-label": "Search employees" }} InputProps={{ startAdornment: <Search fontSize="small" /> }}
-          sx={{ ml: { md: "auto" }, width: { xs: "100%", sm: 220 } }} />
       </Stack>
       {phone && view === "week" && (
         <Box sx={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 0.5 }}>
