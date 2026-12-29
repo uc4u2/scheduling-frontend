@@ -16,7 +16,7 @@ describe("mobile manager navigation layout", () => {
     const toolbar = team.slice(team.indexOf("Shift Management\n"), team.indexOf('<Tab value="schedule"'));
     expect(toolbar).toContain('flexWrap: "wrap"');
     expect(toolbar).not.toContain("overflowX:");
-    expect(toolbar).toContain('disabled={selectedRecruiters.length === 0}');
+    expect(toolbar).toContain('disabled={selectedRecruiters.length === 0 || rosterStatus !== "ready"}');
   });
 
   it("keeps the AI Assistant between Website and Offers and supports a collapsed menu", () => {

@@ -149,6 +149,14 @@ Known fixed areas include:
 - Advanced management campaign/slot-related date pickers.
 - Payroll/time tracking/reporting filter date ranges where already migrated.
 
+## Shift Management
+
+The local workforce candidate uses the existing manager Team route and keeps the header and toolbar in normal flow. Team week runs Monday through Sunday. Team day uses employee-local time, and phones show an employee agenda for the selected day. The Calendar option retains FullCalendar and its existing drag, resize and confirmation workflows.
+
+TeamSchedule reads the enriched shift events already supplied by Team. The week summary counts whole work shifts starting in the displayed week using the existing UTC duration helper. Overnight shifts can appear on two dates. Only shift-linked time off is available from this feed. Select one employee to display their existing availability without querying each employee in the roster.
+
+Selecting an empty cell prepares the existing assignment form for one employee and date. The roster filters remain independent of this draft. The existing Submit Shift action and server checks remain responsible for creation. Team schedules do not calculate payroll or costs.
+
 ## Calendar / Event Badge Standard
 
 FullCalendar and calendar-style badges must not use large pill radii by default.

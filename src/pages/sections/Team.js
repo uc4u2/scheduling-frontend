@@ -64,6 +64,7 @@ import { alpha } from "@mui/material/styles";
 import { DateTime } from "luxon";
 import { formatDate, formatTime } from "../../utils/datetime";
 import { getUserTimezone } from "../../utils/timezone";
+import TeamSchedule, { teamDates } from "./management/TeamSchedule";
 import SmartShiftPlannerPanel from "./management/SmartShiftPlannerPanel";
 import WorkforceCostAnalytics from "./management/WorkforceCostAnalytics";
 import ShiftAdminAuditTimeline from "./ShiftAdminAuditTimeline";
@@ -1526,6 +1527,16 @@ const SecondTeam = () => {
 
   /* --------------------------- view & layout state --------------------------- */
   const [selectedDate, setSelectedDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!expanded) return;
+    const escape = event => {
+      if (event.key === "Escape" && !document.querySelector(".MuiModal-root:not(.MuiModal-hidden)")) setExpanded(false);
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [expanded]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const calendarHeight = "auto";
   // put this near your other utils in Team.js
 const asLocalDate = (ymd) => {
@@ -1543,7 +1554,10 @@ const asLocalDate = (ymd) => {
   const [showWeekends, setShowWeekends] = useState(true);
   const [workHoursOnly, setWorkHoursOnly] = useState(false);
   const [compactDensity, setCompactDensity] = useState(false);
+  const [scheduleView, setScheduleView] = useState("week");
+  const teamView = scheduleView !== "calendar";
   const [shiftManagementTab, setShiftManagementTab] = useState("schedule");
+  const teamRange = teamView && shiftManagementTab === "schedule";
   const [costInsightGroupBy, setCostInsightGroupBy] = useState("day");
   const [costInsightSlice, setCostInsightSlice] = useState("all");
   const [costInsightViewBy, setCostInsightViewBy] = useState("department");
@@ -1622,11 +1636,20 @@ const asLocalDate = (ymd) => {
   const [selectedDepartment, setSelectedDepartment] = useState("");
   const [recruiters, setRecruiters] = useState([]);
   const [selectedRecruiters, setSelectedRecruiters] = useState([]);
+  const [cellEmployee, setCellEmployee] = useState(null);
+  const assignmentEmployees = useMemo(
+    () => cellEmployee ? [cellEmployee.id] : selectedRecruiters,
+    [cellEmployee, selectedRecruiters]
+  );
   const [statusFilter, setStatusFilter] = useState("all");
   const [includeArchived, setIncludeArchived] = useState(false);
 
   /* --------------------------------- data ----------------------------------- */
   const [shifts, setShifts] = useState([]);
+  const [scheduleStatus, setScheduleStatus] = useState("loading");
+  const rangeRequest = useRef(0);
+  const rosterRequest = useRef(0);
+  const [rosterStatus, setRosterStatus] = useState("loading");
   const [selectedShiftIds, setSelectedShiftIds] = useState([]);
   const [timeEntriesMap, setTimeEntriesMap] = useState({});
   const [rosterMap, setRosterMap] = useState({});
@@ -1800,8 +1823,6 @@ const asLocalDate = (ymd) => {
       breakPaid: Boolean(shift.break_paid),
     });
     setSelectedAvailabilityIds(shift.availability_id ? [shift.availability_id] : []);
-    fetchAvailabilityForModal(shift.recruiter_id, shift.date);
-
     setModalOpen(true);
   };
 
@@ -1897,20 +1918,47 @@ const [formData, setFormData] = useState({
   const pendingRevertCallbackRef = useRef(null);
   const [pendingEventUpdate, setPendingEventUpdate] = useState(null);
   const [availabilityOverlay, setAvailabilityOverlay] = useState([]);
+  const availabilityRequest = useRef(0);
 
   /* ------------------------------ date range -------------------------------- */
   const [selectedMonth, setSelectedMonth] = useState(format(new Date(), "yyyy-MM"));
-  const [dateRange, setDateRange] = useState({
-    start: format(new Date(), "yyyy-MM-dd"),
-    end: format(addDays(new Date(), 30), "yyyy-MM-dd"),
+  const [dateRange, setDateRange] = useState(() => {
+    const dates = teamDates(selectedDate, true);
+    return { start: dates[0], end: dates[6] };
   });
+  const selectPeriod = (date, view = scheduleView) => {
+    const dates = teamDates(date, view === "week");
+    setSelectedDate(date);
+    setSelectedMonth(date.slice(0, 7));
+    setDateRange({ start: dates[0], end: dates[dates.length - 1] });
+  };
+  const switchSchedule = (_, view) => {
+    if (!view || view === scheduleView) return;
+    setScheduleView(view);
+    if (view === "calendar") {
+      const month = selectedDate.slice(0, 7);
+      setSelectedMonth(month);
+      setDateRange({ start: month + "-01", end: format(endOfMonth(asLocalDate(selectedDate)), "yyyy-MM-dd") });
+    } else selectPeriod(selectedDate, view);
+  };
+  const syncCalendarRange = ({ start, end, view }) => {
+    const first = formatDate(start);
+    const last = formatDate(addDays(end, -1));
+    const anchor = formatDate(view.calendar.getDate());
+    setSelectedDate(anchor);
+    setSelectedMonth(anchor.slice(0, 7));
+    setDateRange(previous => previous.start <= first && previous.end >= last
+      ? previous : { start: first, end: last });
+  };
   const openedShiftDeepLinkRef = useRef("");
 
   useEffect(() => {
     const params = new URLSearchParams(location.search || "");
     const shiftDate = params.get("shift_date");
-    if (!shiftDate) return;
-    if (shiftDate < dateRange.start || shiftDate > dateRange.end) {
+    if (!shiftDate || !DateTime.fromISO(shiftDate).isValid) return;
+    if (teamView) {
+      selectPeriod(shiftDate);
+    } else if (shiftDate < dateRange.start || shiftDate > dateRange.end) {
       setSelectedDate(shiftDate);
       setSelectedMonth(shiftDate.slice(0, 7));
       setDateRange({
@@ -1918,7 +1966,9 @@ const [formData, setFormData] = useState({
         end: format(addDays(asLocalDate(shiftDate), 7), "yyyy-MM-dd"),
       });
     }
-  }, [dateRange.end, dateRange.start, location.search]);
+    // Apply the deep link on entry only, so later navigation can leave that week.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search || "");
@@ -1938,6 +1988,12 @@ const [formData, setFormData] = useState({
     setDateRange({ start: first, end: last });
     setSelectedDate(first);
   }, []);
+
+  const changeSection = value => {
+    setShiftManagementTab(value);
+    setExpanded(false);
+    if (value === "schedule" && teamView) selectPeriod(selectedDate);
+  };
 
   const handleShiftInsightRangePreset = useCallback((preset) => {
     const today = new Date();
@@ -2124,7 +2180,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
   useEffect(() => {
     fetchShifts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recruiters, selectedRecruiters, dateRange, getAuthHeaders]);
+  }, [recruiters, selectedRecruiters, dateRange, getAuthHeaders, teamRange]);
 
 
   useEffect(() => {
@@ -2157,58 +2213,39 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
   }, []);
 
   useEffect(() => {
-    if (!selectedRecruiters.length) {
+    if (selectedRecruiters.length !== 1 || scheduleView === "calendar" || shiftManagementTab !== "schedule") {
       setAvailabilityOverlay([]);
       return;
     }
+    let current = true;
+    setAvailabilityOverlay([]);
     const fetchAvailability = async () => {
+      const recruiterId = selectedRecruiters[0];
       try {
-        const results = await Promise.all(
-          selectedRecruiters.map(async (rid) => {
-            try {
-              const res = await api.get(`/manager/recruiters/${rid}/availability`, {
-                params: {
-                  start_date: dateRange.start,
-                  end_date: dateRange.end,
-                },
-                headers: getAuthHeaders(),
-              });
-              const data = res.data;
-              const slots = (data?.availability || data || []).map((slot) => ({
-                ...slot,
-                recruiter_id: rid,
-              }));
-              return { recruiterId: rid, slots };
-            } catch {
-              return { recruiterId: rid, slots: [] };
-            }
-          })
-        );
-        const overlayEvents = results.flatMap(({ recruiterId, slots }) =>
-          slots.map((slot) => ({
-            id: `availability-${recruiterId}-${slot.id}`,
-            start: `${slot.date}T${slot.start_time}`,
-            end: `${slot.date}T${slot.end_time}`,
-            display: "background",
-            backgroundColor: slot.booked ? "rgba(244, 67, 54, 0.15)" : "rgba(76, 175, 80, 0.15)",
-            borderColor: slot.booked ? "rgba(244, 67, 54, 0.4)" : "rgba(76, 175, 80, 0.4)",
-            extendedProps: {
-              recruiterId,
-              availabilityId: slot.id,
-              booked: slot.booked,
-            },
-          }))
-        );
-        setAvailabilityOverlay(overlayEvents);
-      } catch (err) {
-        console.error("Failed to load availability", err);
+        const { data } = await api.get(`/manager/recruiters/${recruiterId}/availability`, {
+          params: { start_date: dateRange.start, end_date: dateRange.end },
+          headers: getAuthHeaders(),
+        });
+        if (!current) return;
+        const slots = data?.availability || data || [];
+        setAvailabilityOverlay(slots.map(slot => ({
+          id: `availability-${recruiterId}-${slot.id}`,
+          start: `${slot.date}T${slot.start_time}`,
+          end: `${slot.date}T${slot.end_time}`,
+          extendedProps: { recruiterId, booked: slot.booked },
+        })));
+      } catch {
+        if (current) setAvailabilityOverlay([]);
       }
     };
     fetchAvailability();
-  }, [selectedRecruiters, dateRange, getAuthHeaders]);
+    return () => { current = false; };
+  }, [selectedRecruiters, dateRange, getAuthHeaders, scheduleView, shiftManagementTab]);
 
   /* --------------------------------- fetchers -------------------------------- */
   const fetchRecruiters = async () => {
+    const request = ++rosterRequest.current;
+    setRosterStatus("loading");
     try {
       const params = new URLSearchParams();
       params.set("page", "1");
@@ -2229,8 +2266,12 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
         name: r.name || `${r.first_name || ""} ${r.last_name || ""}`.trim(),
         display_role: r.is_manager ? "Manager" : (r.role || "Employee"),
       }));
+      if (request !== rosterRequest.current) return;
       setRecruiters(list);
+      setRosterStatus("ready");
     } catch {
+      if (request !== rosterRequest.current) return;
+      setRosterStatus("error");
       setErrorMsg("Failed to fetch recruiters.");
     }
   };
@@ -2248,25 +2289,37 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
   }, [getAuthHeaders]);
 
   const fetchShifts = async () => {
+    const request = ++rangeRequest.current;
+    setScheduleStatus("loading");
     try {
       const ids = selectedRecruiters.length
         ? selectedRecruiters.join(",")
         : recruiters.map((r) => r.id).join(",");
       if (!ids) {
         setShifts([]);
+        setScheduleStatus("ready");
         return;
       }
       const res = await api.get("/automation/shifts/range", {
         params: {
-          start_date: dateRange.start,
-          end_date: dateRange.end,
+          // The range API compares UTC instants. Include adjacent UTC dates
+          // so local shifts near midnight remain visible at the edges.
+          start_date: teamRange ? formatDate(addDays(asLocalDate(dateRange.start), -1)) : dateRange.start,
+          end_date: teamRange ? formatDate(addDays(asLocalDate(dateRange.end), 1)) : dateRange.end,
           recruiter_ids: ids,
         },
         headers: getAuthHeaders(),
       });
       const data = res.data;
-      setShifts((data.shifts || []).map(enrichShift));
+      if (request !== rangeRequest.current) return;
+      const result = (data.shifts || []).map(enrichShift);
+      setShifts(teamRange ? result.filter(s =>
+        getShiftLocalDate(s) <= dateRange.end && getShiftLocalEndDate(s) >= dateRange.start
+      ) : result);
+      setScheduleStatus("ready");
     } catch {
+      if (request !== rangeRequest.current) return;
+      setScheduleStatus("error");
       setErrorMsg("Failed to fetch shifts.");
     }
   };
@@ -2304,8 +2357,9 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
 
   const fetchAvailabilityForModal = useCallback(
     async (recruiterId, referenceDate) => {
+      const request = ++availabilityRequest.current;
+      setModalAvailabilitySlots([]);
       if (!recruiterId) {
-        setModalAvailabilitySlots([]);
         return;
       }
       const fallbackDate = referenceDate || format(new Date(), "yyyy-MM-dd");
@@ -2321,9 +2375,9 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
           ...slot,
           id: slot.id,
         }));
-        setModalAvailabilitySlots(slots);
+        if (request === availabilityRequest.current) setModalAvailabilitySlots(slots);
       } catch {
-        setModalAvailabilitySlots([]);
+        if (request === availabilityRequest.current) setModalAvailabilitySlots([]);
       }
     },
     [getAuthHeaders]
@@ -2348,14 +2402,14 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
     if (!modalOpen) return;
     const recruiterId =
       editingShift?.recruiter_id ||
-      (selectedRecruiters.length === 1 ? selectedRecruiters[0] : null);
+      (assignmentEmployees.length === 1 ? assignmentEmployees[0] : null);
     if (!recruiterId) {
       setModalAvailabilitySlots([]);
       return;
     }
     const fallbackDate = formData.date || selectedDate || format(new Date(), "yyyy-MM-dd");
     fetchAvailabilityForModal(recruiterId, fallbackDate);
-  }, [modalOpen, editingShift, selectedRecruiters, formData.date, selectedDate, fetchAvailabilityForModal]);
+  }, [modalOpen, editingShift, assignmentEmployees, formData.date, selectedDate, fetchAvailabilityForModal]);
 
   useEffect(() => {
     let alive = true;
@@ -2473,6 +2527,8 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
           editable: !isOnLeave,
           classNames: [isOnLeave ? "shift-leave" : "shift-event"],
           extendedProps: {
+            hours: getShiftDurationHours(s),
+            timeOff: s.on_leave === true,
             location: s.location,
             note: s.note,
             recruiter_id: s.recruiter_id,
@@ -2535,7 +2591,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
     [filteredShifts, recruiters, departments, costInsightGroupBy, costInsightSlice]
   );
 
-  const canLinkAvailability = Boolean(editingShift) || selectedRecruiters.length === 1;
+  const canLinkAvailability = Boolean(editingShift) || assignmentEmployees.length === 1;
 
   /* ------------------------------- handlers --------------------------------- */
 
@@ -2605,11 +2661,11 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
     pendingRevertCallbackRef.current = null;
   };
 
-  const handleEventClick = (clickInfo) => {
+  const handleEventClick = (clickInfo, fromTeam = false) => {
     const shift = shifts.find((s) => String(s.id) === String(clickInfo.event.id));
     if (!shift) return;
     const xp = clickInfo.event.extendedProps || {};
-    if (xp.on_leave) {
+    if (xp.on_leave || (fromTeam && xp.timeOff)) {
       setSelectedLeaveDetail({
         employeeName: xp.recruiter_name || shift.recruiter?.name || `Employee #${shift.recruiter_id}`,
         leaveDisplayLabel: xp.leave_display_label || "Time off",
@@ -2666,11 +2722,11 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
     })();
     resetShiftTimeOffState(defaultHours);
     setSelectedAvailabilityIds(shift.availability_id ? [shift.availability_id] : []);
-    fetchAvailabilityForModal(shift.recruiter_id, shift.date);
     setModalOpen(true);
   };
 
-  const handleDateClick = (clickInfo) => {
+  const handleDateClick = (clickInfo, employee = null) => {
+    setCellEmployee(employee);
     setEditingShift(null);
     setFormData({
       ...defaultBreakPolicyForm,
@@ -2692,11 +2748,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
     });
     resetShiftTimeOffState("");
     setSelectedAvailabilityIds([]);
-    if (selectedRecruiters.length === 1) {
-      fetchAvailabilityForModal(selectedRecruiters[0], formatDate(clickInfo.date));
-    } else {
-      setModalAvailabilitySlots([]);
-    }
+    setModalAvailabilitySlots([]);
     setModalOpen(true);
   };
 
@@ -2759,6 +2811,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
 
   // NEW: launch assign modal explicitly (uses selectedDate if available)
   const handleOpenAssignShift = () => {
+    setCellEmployee(null);
     const dateStr = selectedDate || format(new Date(), "yyyy-MM-dd");
     setEditingShift(null);
     setFormData({
@@ -2782,9 +2835,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
     });
     setSelectedAvailabilityIds([]);
     setModalAvailabilitySlots([]);
-    if (selectedRecruiters.length === 1) {
-      fetchAvailabilityForModal(selectedRecruiters[0], dateStr);
-    }
+
     setModalOpen(true);
   };
 
@@ -3016,7 +3067,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       : [formData.date];
 
     // sync month picker with chosen dates
-    if (dates.length > 0) {
+    if (dates.length > 0 && scheduleView === "calendar") {
       const first = dates[0];
       const last = dates[dates.length - 1];
       setDateRange({ start: first, end: last });
@@ -3028,7 +3079,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
     let failures = [];
 
     const usingAvailabilitySlots = selectedAvailabilityIds.length > 0;
-    if (usingAvailabilitySlots && selectedRecruiters.length !== 1) {
+    if (usingAvailabilitySlots && assignmentEmployees.length !== 1) {
       setErrorMsg("Assign availability slots to one employee at a time.");
       setIsSubmitting(false);
       return;
@@ -3037,7 +3088,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
     const userId = parseInt(localStorage.getItem("userId"), 10);
 
     if (usingAvailabilitySlots) {
-      const recruiterId = selectedRecruiters[0];
+      const recruiterId = assignmentEmployees[0];
       const slots = modalAvailabilitySlots.filter((slot) =>
         selectedAvailabilityIds.includes(slot.id)
       );
@@ -3079,7 +3130,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       }
     } else {
       for (let dateStr of dates) {
-        for (let recruiterId of selectedRecruiters) {
+        for (let recruiterId of assignmentEmployees) {
           if (hasConflict(recruiterId, dateStr, formData.startTime, formData.endTime)) {
             conflicts.push(`🟡 Conflict - Recruiter ${recruiterId} on ${dateStr}`);
             continue;
@@ -3123,6 +3174,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
     }
 
     setModalOpen(false);
+    setCellEmployee(null);
     setSelectedAvailabilityIds([]);
     fetchShifts();
     setIsSubmitting(false);
@@ -3853,6 +3905,10 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
     <Box
       sx={{
         bgcolor: { xs: "transparent", md: "background.default" },
+        ...(expanded && {
+          position: "fixed", inset: 0, zIndex: theme.zIndex.drawer + 1, overflow: "auto",
+          bgcolor: "background.default",
+        }),
         pt: 2,
         mt: 0,
         px: { xs: 1, md: 2 },
@@ -3966,148 +4022,30 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
           )}
         </Box>
         {shiftManagementTab === "schedule" && (
-          isSmDown ? (
-            <Stack spacing={1.25} sx={{ width: "100%" }}>
-              <Typography variant="caption" color="text.secondary" fontWeight={700}>
-                Quick actions
-              </Typography>
-              <Box
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                  gap: 1,
-                  width: "100%",
-                }}
-              >
-                <Button size="small" sx={{ minHeight: 40 }} variant="outlined" onClick={() => setScheduleGuideOpen(true)}>
-                  Schedule guide
-                </Button>
-                <Button size="small" sx={{ minHeight: 40 }} variant="outlined" onClick={() => setScheduleAuditOpen(true)}>
-                  Activity log
-                </Button>
-                <Button
-                  size="small"
-                  sx={{ minHeight: 40 }}
-                  variant={showSmartShift ? "contained" : "outlined"}
-                  onClick={() => setShowSmartShift((v) => !v)}
-                >
-                  {showSmartShift ? "Hide Smart Shift" : "Smart Shift"}
-                </Button>
-                <Button size="small" sx={{ minHeight: 40 }} variant="outlined" onClick={openTemplateModal}>
-                  Edit Templates
-                </Button>
-                <Button size="small" sx={{ minHeight: 40 }} variant="outlined" onClick={handleExportToExcel}>
-                  Export
-                </Button>
-                <Button size="small" sx={{ minHeight: 40 }} variant="outlined" onClick={fetchShifts}>
-                  Refresh
-                </Button>
-                <Tooltip title={selectedRecruiters.length === 0 ? "Select at least one employee in Filters & templates" : ""}>
-                  <span style={{ display: "contents" }}>
-                    <Button
-                      size="small"
-                      sx={{ minHeight: 40 }}
-                      variant="contained"
-                      onClick={handleOpenAssignShift}
-                      disabled={selectedRecruiters.length === 0}
-                    >
-                      Assign Shift
-                    </Button>
-                  </span>
-                </Tooltip>
-                <Paper
-                  variant="outlined"
-                  sx={{
-                    px: 1,
-                    py: 0.75,
-                    borderRadius: 1.5,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 1,
-                  }}
-                >
-                  <Typography variant="caption" fontWeight={800}>
-                    Show time off
-                  </Typography>
-                  <Switch
-                    size="small"
-                    checked={showTimeOffOnCalendar}
-                    onChange={(event) => setShowTimeOffOnCalendar(event.target.checked)}
-                  />
-                </Paper>
-              </Box>
-            </Stack>
-          ) : (
-          <Stack
-            direction="row"
-            spacing={1}
-            alignItems="center"
-            useFlexGap
-            sx={{
-              flexWrap: "wrap",
-              width: { xs: "100%", md: "auto" },
-              pb: { xs: 0.5, md: 0 },
-              "& > *": { flexShrink: 0 },
-            }}
-          >
-            <Button size={isSmDown ? "small" : "medium"} sx={{ minHeight: isSmDown ? 36 : undefined }} variant="outlined" onClick={() => setScheduleGuideOpen(true)}>
-              Schedule guide
-            </Button>
-            <Button size={isSmDown ? "small" : "medium"} sx={{ minHeight: isSmDown ? 36 : undefined }} variant="outlined" onClick={() => setScheduleAuditOpen(true)}>
-              Activity log
-            </Button>
-            <Button
-              size={isSmDown ? "small" : "medium"}
-              sx={{ minHeight: isSmDown ? 36 : undefined }}
-              variant={showSmartShift ? "contained" : "outlined"}
-              onClick={() => setShowSmartShift((v) => !v)}
-            >
-              {showSmartShift ? "Hide Smart Shift" : "Smart Shift"}
-            </Button>
-            <Button size={isSmDown ? "small" : "medium"} sx={{ minHeight: isSmDown ? 36 : undefined }} variant="outlined" onClick={openTemplateModal}>
-              Edit Templates
-            </Button>
-            <Button size={isSmDown ? "small" : "medium"} sx={{ minHeight: isSmDown ? 36 : undefined }} variant="outlined" onClick={handleExportToExcel}>
-              Export
-            </Button>
-            <FormControlLabel
-              sx={{
-                m: 0,
-                px: 1,
-                py: 0.25,
-                border: "1px solid",
-                borderColor: showTimeOffOnCalendar ? "primary.main" : "divider",
-                borderRadius: 1,
-                bgcolor: showTimeOffOnCalendar ? alpha(theme.palette.primary.main, 0.06) : "background.paper",
-              }}
-              control={
-                <Switch
-                  size="small"
-                  checked={showTimeOffOnCalendar}
-                  onChange={(event) => setShowTimeOffOnCalendar(event.target.checked)}
-                />
-              }
-              label={<Typography variant="caption" fontWeight={800}>Show time off on calendar</Typography>}
-            />
-            <Button size={isSmDown ? "small" : "medium"} sx={{ minHeight: isSmDown ? 36 : undefined }} variant="outlined" onClick={fetchShifts}>
-              Refresh
-            </Button>
-            <Tooltip title={selectedRecruiters.length === 0 ? "Select at least one employee in the filters" : ""}>
+          <Stack direction="row" gap={1} useFlexGap alignItems="center"
+            sx={{ flexWrap: "wrap", width: { xs: "100%", md: "auto" }, "& > *": { flexShrink: 0 },
+              "& .MuiButton-root": { minHeight: 40, textTransform: "none" } }}>
+            <Tooltip title={selectedRecruiters.length === 0 ? "Select at least one employee in Filters & templates" : ""}>
               <span>
-                <Button
-                  size={isSmDown ? "small" : "medium"}
-                  sx={{ minHeight: isSmDown ? 36 : undefined }}
-                  variant="contained"
-                  onClick={handleOpenAssignShift}
-                  disabled={selectedRecruiters.length === 0}
-                >
-                  Assign Shift
-                </Button>
+                <Button variant="contained" onClick={handleOpenAssignShift} disabled={selectedRecruiters.length === 0 || rosterStatus !== "ready"}
+                  sx={{ minHeight: 42 }}>Assign Shift</Button>
               </span>
             </Tooltip>
+            <Button variant={showSmartShift ? "contained" : "outlined"} sx={{ minHeight: 42 }}
+              onClick={() => setShowSmartShift(v => !v)}>
+              {showSmartShift ? "Hide Smart Shift" : "Smart Shift"}
+            </Button>
+            <Button variant="outlined" onClick={openTemplateModal}>Edit Templates</Button>
+            <Button variant="outlined" onClick={handleExportToExcel}>Export</Button>
+            <Button variant="outlined" onClick={rosterStatus === "error" ? fetchRecruiters : fetchShifts}>Refresh</Button>
+            <Button onClick={() => setScheduleGuideOpen(true)}>Schedule guide</Button>
+            <Button onClick={() => setScheduleAuditOpen(true)}>Activity log</Button>
+            {!teamView && (
+              <FormControlLabel sx={{ m: 0 }} label="Show time off on calendar"
+                control={<Switch size="small" checked={showTimeOffOnCalendar}
+                  onChange={event => setShowTimeOffOnCalendar(event.target.checked)} />} />
+            )}
           </Stack>
-          )
         )}
 	      </Stack>
 
@@ -4140,7 +4078,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
                   key={value}
                   variant={shiftManagementTab === value ? "contained" : "outlined"}
                   color={shiftManagementTab === value ? "primary" : "inherit"}
-                  onClick={() => setShiftManagementTab(value)}
+                  onClick={() => changeSection(value)}
                   sx={{
                     minHeight: 44,
                     borderRadius: 1.5,
@@ -4156,7 +4094,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
           ) : (
             <Tabs
               value={shiftManagementTab}
-              onChange={(_, value) => setShiftManagementTab(value)}
+              onChange={(_, value) => changeSection(value)}
               variant="standard"
               sx={{
                 px: { xs: 0, sm: 1 },
@@ -4182,7 +4120,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
 	
 	      {shiftManagementTab === "schedule" ? (
 	      <>
-	      {showTimeOffOnCalendar && (
+	      {!teamView && showTimeOffOnCalendar && (
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
           <Chip size="small" label="Work shift" sx={{ bgcolor: alpha(theme.palette.primary.main, 0.1), border: `1px solid ${alpha(theme.palette.primary.main, 0.35)}` }} />
           <Chip size="small" label="Time off" sx={{ bgcolor: ui.leave.bg, color: ui.leave.text, border: `1px dashed ${ui.leave.border}` }} />
@@ -4204,21 +4142,29 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
         />
       )}
 
-      <Paper sx={{ p: 2, mb: 2, borderRadius: 1, border: `1px solid ${theme.palette.divider}` }} elevation={0}>
-      {isMdDown ? (
-        <Accordion disableGutters sx={{ mb: 2 }} defaultExpanded={false}>
+      <Paper sx={{ p: teamView ? 0 : 2, mb: 2, borderRadius: 1, border: `1px solid ${theme.palette.divider}` }} elevation={0}>
+      {isMdDown || teamView ? (
+        <Accordion disableGutters expanded={filtersOpen} onChange={(_, open) => setFiltersOpen(open)}>
           <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-            <Typography variant="subtitle2">Filters & templates</Typography>
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              <Typography variant="subtitle2">Filters & templates</Typography>
+              {selectedDepartment && <Typography variant="body2">{toArray(departments).find(d => d.id === selectedDepartment)?.name}</Typography>}
+              {selectedRecruiters.length > 0 && <Typography variant="body2">{selectedRecruiters.length} selected</Typography>}
+              {statusFilter !== "all" && <Typography variant="body2">{statusFilter}</Typography>}
+            </Stack>
           </AccordionSummary>
           <AccordionDetails sx={{ pt: 0 }}>
             <Grid container spacing={2} mt={1}>
-              <Grid item xs={12}>
+              <Grid item xs={12} sm={6} md={4}>
                 <FormControl fullWidth>
                   <InputLabel>Department</InputLabel>
                   <Select
                     value={selectedDepartment}
                     label="Department"
-                    onChange={(e) => setSelectedDepartment(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedDepartment(e.target.value);
+                      setSelectedRecruiters([]);
+                    }}
                   >
                     <MenuItem value="">
                       <em>All</em>
@@ -4232,7 +4178,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
                 </FormControl>
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid item xs={12} sm={6} md={4}>
                 <FormControl fullWidth>
                   <InputLabel>Select Employees</InputLabel>
                   <Select
@@ -4256,7 +4202,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
                 </FormControl>
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid item xs={12} sm={6} md={4}>
                 <FormControl fullWidth>
                   <InputLabel>Status Filter</InputLabel>
                   <Select
@@ -4272,7 +4218,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
                   </Select>
                 </FormControl>
               </Grid>
-              <Grid item xs={12}>
+              <Grid item xs={12} sm={6} md={4}>
                 <FormControlLabel
                   control={
                     <Checkbox
@@ -4284,16 +4230,20 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
                 />
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid item xs={12} sm={6} md={4}>
                 <ThemedMonthField
                   label="Month"
                   value={selectedMonth}
-                  onChange={(e) => handleMonthChange(e.target.value)}
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    if (teamView) selectPeriod(e.target.value + "-01");
+                    else handleMonthChange(e.target.value);
+                  }}
                   fullWidth
                 />
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid item xs={12} sm={6} md={4}>
                 <FormControl fullWidth>
                   <InputLabel>Shift Template</InputLabel>
                   <Select
@@ -4317,7 +4267,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
                 </FormControl>
               </Grid>
 
-              <Grid item xs={12} />
+
             </Grid>
           </AccordionDetails>
         </Accordion>
@@ -4329,7 +4279,10 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
               <Select
                 value={selectedDepartment}
                 label="Department"
-                onChange={(e) => setSelectedDepartment(e.target.value)}
+                onChange={(e) => {
+                  setSelectedDepartment(e.target.value);
+                  setSelectedRecruiters([]);
+                }}
               >
                 <MenuItem value="">
                   <em>All</em>
@@ -4435,7 +4388,29 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       )}
       </Paper>
 
-      {/* =============================== WEEK/DAY MODE ============================== */}
+      <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap gap={1} sx={{ mb: 2 }}>
+        <ToggleButtonGroup size="small" exclusive value={scheduleView} onChange={switchSchedule}
+          aria-label="Schedule view" sx={{ "& .MuiToggleButton-root": { minHeight: 40, textTransform: "none" } }}>
+          <ToggleButton value="week">Team week</ToggleButton>
+          <ToggleButton value="day">Team day</ToggleButton>
+          <ToggleButton value="calendar">Calendar</ToggleButton>
+        </ToggleButtonGroup>
+        <Button size="small" onClick={() => setCompactDensity(value => !value)}
+          aria-pressed={compactDensity}>{compactDensity ? "Standard" : "Compact"}</Button>
+        {!isSmDown && <Button size="small" onClick={() => setExpanded(value => !value)}
+          aria-pressed={expanded}>{expanded ? "Exit expanded view" : "Expand schedule"}</Button>}
+      </Stack>
+
+      {teamView ? (
+        <TeamSchedule date={selectedDate} view={scheduleView} compact={compactDensity}
+          employees={recruiters.filter(r => !selectedRecruiters.length || selectedRecruiters.includes(r.id))}
+          events={calendarEvents} availability={availabilityOverlay}
+          onDate={selectPeriod}
+          loading={rosterStatus === "loading" || scheduleStatus === "loading"}
+          error={rosterStatus === "error" || scheduleStatus === "error"}
+          onEdit={event => handleEventClick({ event }, true)}
+          onAssign={(employee, date) => handleDateClick({ date: asLocalDate(date) }, employee)} />
+      ) : (
       <>
           {isSmDown && (
             <Paper
@@ -4482,6 +4457,8 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
               key={`${innerCalView}-${granularity}-${timeFmt12h}-${showWeekends}-${workHoursOnly}-${compactDensity}`}
               height={calendarHeight}
               initialView={innerCalView}
+              initialDate={selectedDate}
+              datesSet={syncCalendarRange}
             />
           </Paper>
 
@@ -4506,6 +4483,9 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
               ))}
           </Stack>
 
+      </>
+      )}
+      <>
           {/* Floating panel for pending update */}
           {pendingEventUpdate && (
             <Box
@@ -4568,7 +4548,6 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
                     setSelectedAvailabilityIds(
                       shift.availability_id ? [shift.availability_id] : []
                     );
-                    fetchAvailabilityForModal(shift.recruiter_id, shift.date);
                     setPendingEventUpdate(null);
 
                     pendingRevertCallbackRef.current = null;
@@ -4739,6 +4718,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
         open={modalOpen}
         onClose={() => {
           setModalOpen(false);
+          setCellEmployee(null);
           setEditingShift(null);
           setSelectedAvailabilityIds([]);
           setModalAvailabilitySlots([]);
@@ -4831,6 +4811,11 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
               <Typography variant="h6" sx={{ mb: editingShift && editingShiftRecruiter ? 1.5 : 0 }}>
                 {editingShift ? "Edit Shift" : "Add New Shift"}
               </Typography>
+              {!editingShift && cellEmployee && (
+                <Typography fontWeight={600} sx={{ overflowWrap: "anywhere" }}>
+                  {cellEmployee.name} · {resolveRecruiterTimezone(cellEmployee.id)}
+                </Typography>
+              )}
             {editingShift && editingShiftRecruiter ? (
               <Paper
                 variant="outlined"
