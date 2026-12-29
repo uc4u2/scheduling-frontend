@@ -29,6 +29,10 @@ import {
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
+import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
+import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
+import { alpha } from "@mui/material/styles";
 import { DateTime } from "luxon";
 import { api, smartShifts } from "../../../utils/api";
 import { isoFromParts } from "../../../utils/datetime";
@@ -156,6 +160,48 @@ const formatLeaveConflictReason = (conflict = {}) => {
     : "";
   return `${prefix}: ${leaveType} ${status}${hoursLabel}. ${base}${conservative}`;
 };
+
+const tones = {
+  blue: ["#174D9F", "#F0F6FF", "#A9CFFF"],
+  indigo: ["#5140A3", "#F5F3FF", "#CEC5FF"],
+  emerald: ["#096047", "#ECFDF5", "#80E8BD"],
+  amber: ["#824609", "#FFF5DD", "#FFD28A"],
+};
+
+const toneStyle = tone => ({ palette }) => {
+  const [ink, surface, light] = tones[tone];
+  const dark = palette.mode === "dark";
+  return {
+    color: dark ? light : ink,
+    backgroundColor: dark ? alpha(light, 0.11) : surface,
+    borderColor: alpha(dark ? light : ink, 0.18),
+  };
+};
+
+function PlanningHeader({ number, tone, icon: Icon, title, headingRef, children }) {
+  return (
+    <Stack direction="row" alignItems="center" justifyContent="space-between" useFlexGap flexWrap="wrap"
+      gap={1} sx={[toneStyle(tone), {
+        mx: { xs: -1.25, md: -2 }, mt: { xs: -1.25, md: -2 }, mb: 2,
+        px: { xs: 1.25, md: 2 }, py: 1.25, borderTopLeftRadius: "inherit", borderTopRightRadius: "inherit",
+        borderBottom: "1px solid", borderInlineStart: "4px solid currentColor",
+      }]}>
+      <Stack direction="row" alignItems="center" gap={1} minWidth={0}>
+        <Icon aria-hidden="true" fontSize="small" />
+        <Typography variant="body2" fontWeight={750} aria-hidden="true">{number}</Typography>
+        <Typography component="h2" variant="h6" fontWeight={750} ref={headingRef} tabIndex={-1}>{title}</Typography>
+      </Stack>
+      {children}
+    </Stack>
+  );
+}
+
+function StatusChip({ tone, label }) {
+  return <Chip label={label} variant="outlined" sx={[toneStyle(tone), {
+    fontWeight: 650, fontSize: "0.875rem", height: "auto", minHeight: 32,
+    "& .MuiChip-label": { whiteSpace: "normal", py: 0.45, lineHeight: 1.4 },
+  }]} />;
+}
 
 const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = [], onApplied }) => {
   const autoTimezone = useMemo(() => detectTimezone(), []);
@@ -1088,13 +1134,14 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
   };
 
   const subCardSx = {
-    p: { xs: 1, md: 1.5 },
-    minWidth: 0,
-    borderRadius: 1,
-    border: "1px solid",
-    borderColor: "divider",
-    boxShadow: "none",
-    backgroundColor: "background.paper",
+    p: { xs: 1.25, md: 2 }, minWidth: 0, borderRadius: 1,
+    bgcolor: theme => theme.palette.mode === "dark" ? theme.palette.action.hover : "#F8FAFC",
+  };
+
+  const fieldGridSx = {
+    display: "grid", gap: 1.5, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
+    "& .MuiFormControl-root": { minWidth: 0 },
+    "& .MuiInputBase-root": { minHeight: 44, bgcolor: "background.paper" },
   };
 
   const subCardTitleSx = {
@@ -1111,8 +1158,9 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
   ].filter(Boolean).join(" · ");
 
   return (
-    <Stack spacing={2} sx={{ mb: 2, overflowWrap: "anywhere", "& .MuiChip-root": { maxWidth: "100%" } }}>
-      <Paper sx={shellCardSx} variant="outlined">
+    <Stack spacing={2} sx={{ mb: 3, pb: 2, borderBottom: "1px solid", borderColor: "divider",
+      overflowWrap: "anywhere", "& .MuiChip-root": { maxWidth: "100%" } }}>
+      <Box sx={{ ...shellCardSx, bgcolor: "action.hover" }}>
         <Stack direction={{ xs: "column", lg: "row" }} justifyContent="space-between"
           alignItems={{ xs: "stretch", lg: "center" }} sx={{ gap: 1 }}>
           <Box>
@@ -1133,7 +1181,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
             </Button>
           </Stack>
         </Stack>
-      </Paper>
+      </Box>
 
       {policyError && <Alert severity="warning" action={<Button onClick={loadManagerPolicy}>Retry</Button>}>Employee availability settings could not be loaded.</Alert>}
       {error ? <Alert severity="error">{error}</Alert> : null}
@@ -1170,7 +1218,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
       ) : null}
 
       <Paper sx={shellCardSx} variant="outlined">
-        <Typography component="h2" variant="h6" fontWeight={800} sx={{ mb: 1.25 }}>Planning &amp; Employees</Typography>
+        <PlanningHeader number="01" tone="blue" icon={CalendarMonthOutlinedIcon} title="Planning & Employees" />
         {isLongPlanningRange ? (
           <Alert severity="warning" sx={{ mb: 1.5 }}>
             Long planning ranges generate preview-limited suggestions. For faster and more targeted runs, start with about one month or one department at a time, then expand.
@@ -1181,86 +1229,81 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           <Box
             sx={{
               display: "grid",
-              gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "repeat(2, minmax(0, 1fr))" },
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))",
               gap: 2,
-              alignItems: "start",
+              alignItems: "stretch",
             }}
           >
-          <Paper
-            variant="outlined"
-            sx={{
-              ...subCardSx,
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
-            <Stack sx={{ minHeight: "100%" }} spacing={1.5}>
+          <Box sx={subCardSx}>
+            <Stack spacing={1.5}>
             <Typography sx={subCardTitleSx}>Planning Period</Typography>
-            <Stack
-              direction={{ xs: "column", md: "row" }}
-              spacing={1.25}
-              flexWrap="wrap"
-              useFlexGap
-              sx={{ alignContent: "flex-start" }}
-            >
+            <Box sx={fieldGridSx}>
               <ThemedDateField
                 fullWidth
+                size="small"
                 label="Start date"
                 value={range.start_date}
                 onChange={(e) => setRange((p) => ({ ...p, start_date: e.target.value }))}
-                sx={{ width: { xs: "100%", md: "auto" } }}
               />
               <ThemedDateField
                 fullWidth
+                size="small"
                 label="End date"
                 value={range.end_date}
                 onChange={(e) => setRange((p) => ({ ...p, end_date: e.target.value }))}
-                sx={{ width: { xs: "100%", md: "auto" } }}
               />
               {showAdvanced ? (
                 <TextField
                   fullWidth
+                  size="small"
                   label="Timezone"
                   value={range.timezone}
                   onChange={(e) => setRange((p) => ({ ...p, timezone: e.target.value }))}
                   placeholder={autoTimezone}
-                  sx={{ width: { xs: "100%", md: "auto" } }}
+                  sx={{ gridColumn: "1 / -1" }}
                 />
               ) : null}
-            </Stack>
+            </Box>
 
-            <Typography variant="body2" aria-live="polite">
+            <Typography variant="body2" fontWeight={700} aria-live="polite">
               {planningRangeDays > 0 ? `Planning period: ${planningRangeDays} ${planningRangeDays === 1 ? "day" : "days"}` : "Choose valid start and end dates."}
             </Typography>
             <Stack direction="row" gap={0.5} alignItems="center" flexWrap="wrap" useFlexGap>
               <Typography variant="body2" color="text.secondary">Set end date from start</Typography>
               {[1, 4, 12, MAX_SUGGEST_RANGE_WEEKS].map(weeks => (
-                <Button key={weeks} size="small" disabled={!range.start_date} onClick={() => applyRangeByWeeks(weeks)}>
+                <Button key={weeks} variant="outlined" size="small" sx={{ minWidth: 44 }}
+                  disabled={!range.start_date} onClick={() => applyRangeByWeeks(weeks)}>
                   {weeks}w
                 </Button>
               ))}
             </Stack>
+            <Divider />
+            <Stack spacing={0.5}>
+              <Typography variant="body2" color="text.secondary">Planning timezone</Typography>
+              <Typography fontWeight={650}>{range.timezone || autoTimezone}</Typography>
             </Stack>
-          </Paper>
+            <Stack direction="row" useFlexGap flexWrap="wrap" gap={2}>
+              <Box>
+                <Typography variant="body2" color="text.secondary">Shift windows</Typography>
+                <Typography fontWeight={700}>{plannerDemandSummary.matchingSlots}</Typography>
+              </Box>
+              <Box>
+                <Typography variant="body2" color="text.secondary">Requested seats</Typography>
+                <Typography fontWeight={700}>{plannerDemandSummary.requestedSeats}</Typography>
+              </Box>
+              <Box>
+                <Typography variant="body2" color="text.secondary">Weekly target</Typography>
+                <Typography fontWeight={700}>{targetShiftsPerWeek} shifts</Typography>
+              </Box>
+            </Stack>
+            </Stack>
+          </Box>
 
-          <Paper
-            variant="outlined"
-            sx={{
-              ...subCardSx,
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
-            <Stack sx={{ minHeight: "100%" }} spacing={1.35}>
+          <Box sx={subCardSx}>
+            <Stack spacing={1.5}>
             <Typography sx={subCardTitleSx}>Choose your team</Typography>
-            <Stack
-              direction={{ xs: "column", md: "row" }}
-              spacing={1.25}
-              flexWrap="wrap"
-              useFlexGap
-              sx={{ alignContent: "flex-start" }}
-            >
-              <FormControl sx={{ minWidth: { xs: "100%", md: 220 }, width: { xs: "100%", md: "auto" } }}>
+            <Box sx={fieldGridSx}>
+              <FormControl size="small" fullWidth>
                 <InputLabel>Department filter</InputLabel>
                 <Select
                   label="Department filter"
@@ -1274,7 +1317,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 </Select>
               </FormControl>
 
-              <FormControl sx={{ minWidth: { xs: "100%", md: 260 }, width: { xs: "100%", md: "auto" }, flex: 1 }}>
+              <FormControl size="small" fullWidth>
                 <InputLabel>Employees</InputLabel>
                 <Select
                   multiple
@@ -1304,7 +1347,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                   {selectableRecruiters.map((r) => (
                     <MenuItem key={r.id} value={Number(r.id)}>
                       <Checkbox checked={effectiveRecruiterIds.includes(Number(r.id))} />
-                      <Stack direction="column" spacing={0.15}>
+                      <Stack direction="column" spacing={0.15} sx={{ minWidth: 0, whiteSpace: "normal", overflowWrap: "anywhere" }}>
                         <Typography variant="body2">
                           {r.name || `${r.first_name || ""} ${r.last_name || ""}`.trim() || `#${r.id}`}
                         </Typography>
@@ -1316,7 +1359,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                   ))}
                 </Select>
               </FormControl>
-            </Stack>
+            </Box>
 
               <FormControlLabel
                 sx={{ ml: { xs: 0, md: 0.5 } }}
@@ -1340,10 +1383,10 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
             </Stack>
 
             <Stack direction="row" spacing={0.85} sx={{ mt: 0.15 }} flexWrap="wrap" useFlexGap>
-              <Chip label={`Selected: ${effectiveRecruiterIds.length}`} variant="outlined" />
-              <Chip label={`Eligible: ${checkingAvailability ? "Unknown" : effectiveSuggestRecruiterIds.length}`} color="primary" />
-              <Chip label={`Excluded: ${checkingAvailability ? "Unknown" : excluded}`} variant="outlined" />
-              {readyCount !== null && <Chip label={`Availability on file: ${readyCount} of ${effectiveRecruiterIds.length}`} variant="outlined" />}
+              <StatusChip tone="blue" label={`Selected: ${effectiveRecruiterIds.length}`} />
+              <StatusChip tone="emerald" label={`Eligible: ${checkingAvailability ? "Unknown" : effectiveSuggestRecruiterIds.length}`} />
+              <StatusChip tone="amber" label={`Excluded: ${checkingAvailability ? "Unknown" : excluded}`} />
+              {readyCount !== null && <StatusChip tone="indigo" label={`Availability on file: ${readyCount} of ${effectiveRecruiterIds.length}`} />}
               <Button size="small" variant="outlined" sx={{ width: { xs: "100%", sm: "auto" } }} onClick={() => setShowUnscheduled((v) => !v)}>
                 {showUnscheduled ? "Hide unscheduled" : "View unscheduled"}
               </Button>
@@ -1374,15 +1417,12 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 ) : (
                   <Stack spacing={0.75}>
                     {unscheduledRecruiters.map((r) => (
-                      <Stack key={r.id} direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                      <Stack key={r.id} direction="row" gap={1} useFlexGap flexWrap="wrap" alignItems="center" justifyContent="space-between">
                         <Typography variant="body2">
                           {r.name || `${r.first_name || ""} ${r.last_name || ""}`.trim() || `#${r.id}`}
                         </Typography>
-                        <Chip
-                          size="small"
-                          color={availability?.submitted.has(Number(r.id)) ? "success" : "default"}
-                          label={availabilityLabel(r.id)}
-                        />
+                        <StatusChip tone={availability?.submitted.has(Number(r.id)) ? "indigo" : "amber"}
+                          label={availabilityLabel(r.id)} />
                       </Stack>
                     ))}
                   </Stack>
@@ -1390,11 +1430,11 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               </Paper>
             </Collapse>
             </Stack>
-          </Paper>
+          </Box>
           </Box>
 
           <Accordion disableGutters expanded={showAdvanced} onChange={(_, open) => setShowAdvanced(open)}
-            sx={{ boxShadow: "none", border: "1px solid", borderColor: "divider" }}>
+            sx={{ boxShadow: "none", bgcolor: "action.hover", "&:before": { display: "none" } }}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
               <Box>
                 <Typography fontWeight={700}>Advanced settings</Typography>
@@ -1445,36 +1485,12 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 <Button variant="outlined" size="small" onClick={handleSelectBelowTargetEmployees}>Select below target</Button>
               </Stack>
               <Chip label={`Employees in department: ${filteredRecruiters.length}`} variant="outlined" />
-              <Chip
-                label={`In scope: ${selectableRecruiters.length}`}
-                color={includeManagers ? "secondary" : "primary"}
-                variant="outlined"
-              />
-              <Chip
-                label={`Has shifts in range: ${scheduledCount}`}
-                color={scheduledCount > 0 ? "success" : "default"}
-                variant={scheduledCount > 0 ? "filled" : "outlined"}
-              />
-              <Chip
-                label={`Fully scheduled: ${fullScheduledCount}`}
-                color={fullScheduledCount > 0 ? "success" : "default"}
-                variant={fullScheduledCount > 0 ? "filled" : "outlined"}
-              />
-              <Chip
-                label={`Partial: ${partialScheduledCount}`}
-                color={partialScheduledCount > 0 ? "warning" : "default"}
-                variant={partialScheduledCount > 0 ? "filled" : "outlined"}
-              />
-              <Chip
-                label={`Below target this range: ${belowTargetRecruiters.length}`}
-                color={belowTargetRecruiters.length > 0 ? "warning" : "default"}
-                variant={belowTargetRecruiters.length > 0 ? "filled" : "outlined"}
-              />
-              <Chip
-                label={`Unscheduled: ${unscheduledCount}`}
-                color={unscheduledCount > 0 ? "warning" : "default"}
-                variant={unscheduledCount > 0 ? "filled" : "outlined"}
-              />
+              <StatusChip tone="blue" label={`In scope: ${selectableRecruiters.length}`} />
+              <StatusChip tone="emerald" label={`Has shifts in range: ${scheduledCount}`} />
+              <StatusChip tone="emerald" label={`Fully scheduled: ${fullScheduledCount}`} />
+              <StatusChip tone="amber" label={`Partial: ${partialScheduledCount}`} />
+              <StatusChip tone="amber" label={`Below target this range: ${belowTargetRecruiters.length}`} />
+              <StatusChip tone="amber" label={`Unscheduled: ${unscheduledCount}`} />
               </Stack>
             </AccordionDetails>
           </Accordion>
@@ -1483,21 +1499,9 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
       <Paper variant="outlined" sx={shellCardSx}>
         <Stack spacing={1.5}>
           <Box sx={{ minWidth: 0 }}>
-            <Stack
-              direction={{ xs: "column", md: "row" }}
-              justifyContent="space-between"
-              alignItems={{ xs: "flex-start", md: "center" }}
-              spacing={1}
-              sx={{ mb: 1.5 }}
-            >
-              <Box>
-                <Typography ref={coverageRef} tabIndex={-1} component="h2" variant="h6" fontWeight={800}>Coverage Requirements</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Headcount is the number of people needed per shift. Smart Shift checks hours, leave and existing shifts.
-                </Typography>
-              </Box>
-              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ width: { xs: "100%", md: "auto" } }}>
-                <Button variant="outlined" sx={{ width: { xs: "100%", sm: "auto" } }} onClick={applyCoveragePreset}>Load sample coverage</Button>
+            <PlanningHeader number="02" tone="indigo" icon={GroupsOutlinedIcon} title="Coverage Requirements" headingRef={coverageRef}>
+              <Stack direction="row" gap={0.75} flexWrap="wrap" useFlexGap>
+                <Button size="small" onClick={applyCoveragePreset}>Load sample coverage</Button>
                 <Button
                   variant="outlined"
                   sx={{ width: { xs: "100%", sm: "auto" } }}
@@ -1508,20 +1512,15 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                   Add coverage row
                 </Button>
               </Stack>
-            </Stack>
-
-            <Stack spacing={1.1}>
+            </PlanningHeader>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.75 }}>
+              Set the number of employees needed for each shift. Smart Shift checks availability, leave and existing shifts.
+            </Typography>
+            <Stack spacing={1.5}>
           {coverage.map((c, idx) => (
             <Paper
               key={`cov-${idx}`}
-              sx={{
-                p: 1.35,
-                borderRadius: 1.25,
-                border: "1px solid",
-                borderColor: "divider",
-                backgroundColor: "background.paper",
-                boxShadow: "0 2px 10px rgba(15,23,42,0.03)",
-              }}
+              sx={{ p: { xs: 1.25, md: 1.75 }, minWidth: 0, containerType: "inline-size", boxShadow: "none" }}
               variant="outlined"
             >
               {(() => {
@@ -1567,56 +1566,31 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                   </Stack>
                 </Stack>}
 
-                <Stack
-                  direction={{ xs: "column", xl: "row" }}
-                  spacing={1.25}
-                  justifyContent="space-between"
-                  alignItems={{ xl: "flex-start" }}
-                >
-                  <Stack
-                    direction={{ xs: "column", md: "row" }}
-                    spacing={1.25}
-                    sx={{ flex: 1, minWidth: 0 }}
-                    flexWrap="wrap"
-                    useFlexGap
-                  >
-                    <Stack direction="row" spacing={0.25} alignItems="center" sx={{ minWidth: 0 }}>
-                    <FormControl size="small" sx={{ minWidth: { xs: 0, md: 240 }, width: { xs: "100%", md: "auto" }, flex: { xs: 1, md: "none" } }}>
-                        <InputLabel>Days of week</InputLabel>
+                <Box sx={{
+                  ...fieldGridSx,
+                  gridTemplateColumns: "minmax(0, 1fr)",
+                  "@container (min-width: 370px)": { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" },
+                  "@container (min-width: 780px)": { gridTemplateColumns: "1.35fr 1fr 1fr 1fr auto" },
+                }}>
+                    <FormControl size="small" fullWidth>
+                        <InputLabel>Working days</InputLabel>
                         <Select
                           multiple
-                          label="Days of week"
+                          label="Working days"
                           value={c.days_of_week}
                           onChange={(e) =>
                             setCoverage((prev) => prev.map((it, i) => (i === idx ? { ...it, days_of_week: e.target.value } : it)))
                           }
-                          renderValue={(selected) =>
-                            selected
-                              .map((d) => DOW.find((x) => x.value === d)?.label || d)
-                              .join(", ")
-                          }
+                          renderValue={selected => selected.length === 7 ? "Every day" :
+                            selected.length === 5 && [0, 1, 2, 3, 4].every(day => selected.includes(day))
+                              ? "Monday – Friday"
+                              : selected.map(day => DOW[day].label).join(", ")}
                         >
                           {DOW.map((d) => (
                             <MenuItem key={d.value} value={d.value}>{d.label}</MenuItem>
                           ))}
                         </Select>
                       </FormControl>
-                      <Tooltip title="Which weekdays this coverage row should repeat on inside the selected date range.">
-                        <IconButton size="small" sx={{ mt: 0.25 }}>
-                          <HelpOutlineIcon fontSize="inherit" />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
-
-                  </Stack>
-
-                  <Stack
-                    direction={{ xs: "column", md: "row" }}
-                    spacing={1.25}
-                    alignItems={{ xl: "flex-start" }}
-                    flexWrap="wrap"
-                    useFlexGap
-                  >
                     <ThemedTimeField
                       size="small"
                       label="Start"
@@ -1633,46 +1607,31 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                         setCoverage((prev) => prev.map((it, i) => (i === idx ? { ...it, end_time: e.target.value } : it)))
                       }
                     />
-                    <Stack direction="row" spacing={0.25} alignItems="center" sx={{ width: { xs: "100%", md: 140 } }}>
-                      <TextField
-                        size="small"
-                        label="Headcount"
-                        type="number"
-                        value={c.headcount}
-                        onChange={(e) =>
-                          setCoverage((prev) => prev.map((it, i) => (i === idx ? { ...it, headcount: e.target.value } : it)))
-                        }
-                        sx={{ width: { xs: "100%", md: 110 } }}
-                      />
-                      <Tooltip title="How many employees are needed for this shift window.">
-                        <IconButton size="small" sx={{ mt: 0.25 }}>
-                          <HelpOutlineIcon fontSize="inherit" />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
-
+                    <TextField
+                      size="small"
+                      label="Employees needed"
+                      type="number"
+                      value={c.headcount}
+                      onChange={(e) =>
+                        setCoverage((prev) => prev.map((it, i) => (i === idx ? { ...it, headcount: e.target.value } : it)))
+                      }
+                    />
                     <Button
                       color="error"
                       disabled={coverage.length <= 1}
-                      sx={{ alignSelf: { xs: "flex-start", md: "center" } }}
+                      sx={{ justifySelf: "start", alignSelf: "center" }}
                       onClick={() => setCoverage((prev) => prev.filter((_, i) => i !== idx))}
                     >
                       Remove
                     </Button>
-                  </Stack>
-                </Stack>
+                </Box>
 
                 {coverageSummary ? (
                   <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
                     <Chip size="small" variant="outlined" label={`Matching days: ${coverageSummary.matchingDays}`} />
                     <Chip size="small" variant="outlined" label={`Requested seats: ${coverageSummary.requestedSeats}`} />
-                    <Chip size="small" color="success" variant={generatedSeats > 0 ? "filled" : "outlined"} label={`Generated: ${generatedSeats}`} />
-                    <Chip
-                      size="small"
-                      color={missingSeats > 0 ? "warning" : "default"}
-                      variant={missingSeats > 0 ? "filled" : "outlined"}
-                      label={`Missing seats: ${missingSeats}`}
-                    />
+                    <StatusChip tone="emerald" label={`Generated: ${generatedSeats}`} />
+                    <StatusChip tone={missingSeats ? "amber" : "emerald"} label={`Missing seats: ${missingSeats}`} />
                   </Stack>
                 ) : null}
 
@@ -1757,15 +1716,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
             </Stack>
           </Box>
 
-          <Paper
-            variant="outlined"
-            sx={{
-              ...subCardSx,
-              py: 1.1,
-              px: 1.5,
-              backgroundColor: "background.paper",
-            }}
-          >
+          <Box sx={{ ...subCardSx, py: 1.25 }}>
             <Stack
               direction={{ xs: "column", lg: "row" }}
               spacing={1}
@@ -1791,34 +1742,32 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 </Button>
               </Stack>
             </Stack>
-          </Paper>
+          </Box>
         </Stack>
       </Paper>
 
       <Paper sx={shellCardSx} variant="outlined">
-        <Stack direction="row" gap={1} flexWrap="wrap" useFlexGap alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
-          <Typography component="h2" variant="h6" fontWeight={800} ref={reviewRef} tabIndex={-1}>Review &amp; Apply</Typography>
-                <Button
-                  variant="contained"
-                  color="success"
-                  sx={{ width: { xs: "100%", sm: "auto" } }}
-                  onClick={handleApply}
-                  disabled={loading || !latestRun?.run_id || !selectedSuggestions.length}
-                >
-                  Apply Selected
-                </Button>
-        </Stack>
+        <PlanningHeader number="03" tone="emerald" icon={FactCheckOutlinedIcon} title="Review & Apply" headingRef={reviewRef}>
+          <Button
+            variant={latestRun?.run_id && selectedSuggestions.length && !loading ? "contained" : "outlined"}
+            sx={{ width: { xs: "100%", sm: "auto" }, minHeight: 42 }}
+            onClick={handleApply}
+            disabled={loading || !latestRun?.run_id || !selectedSuggestions.length}
+          >
+            Apply Selected
+          </Button>
+        </PlanningHeader>
         {latestRun && (
           <Stack spacing={1.25} sx={{ mb: 2 }}>
             {latestRun.range && <Typography variant="body2" color="text.secondary">
               Plan: {latestRun.range.start_date} – {latestRun.range.end_date} · {latestRun.range.timezone}
             </Typography>}
             <Stack direction="row" gap={0.75} flexWrap="wrap" useFlexGap>
-              <Chip variant="outlined" label={`Requested: ${runDemand?.requestedSeats ?? "Unavailable"}`} />
-              <Chip variant="outlined" label={`Generated for period: ${latestRun.suggested_count ?? suggestions.length}`} />
+              <StatusChip tone="indigo" label={`Requested: ${runDemand?.requestedSeats ?? "Unavailable"}`} />
+              <StatusChip tone="emerald" label={`Generated for period: ${latestRun.suggested_count ?? suggestions.length}`} />
               {viewingWeek && <Chip variant="outlined" label={`This week: ${weekCount}`} />}
-              <Chip color="primary" label={`Selected: ${selectedSuggestions.length}`} />
-              <Chip color={missing > 0 ? "warning" : "default"} label={`Missing coverage: ${missing ?? "Unavailable"}`} />
+              <StatusChip tone="blue" label={`Selected: ${selectedSuggestions.length}`} />
+              <StatusChip tone={missing === 0 ? "emerald" : "amber"} label={`Missing coverage: ${missing ?? "Unavailable"}`} />
               <Chip variant="outlined" label={`Already applied: ${committed}`} />
             </Stack>
             {weekCount > 0 && (
@@ -1964,7 +1913,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                             </Typography>
 
                             <Chip size="small" variant="outlined" label={s.coverage_id?.replace(/^coverage-(\d+)$/, "Coverage $1") || "Coverage"} />
-                            {warnings ? <Chip size="small" color="warning" label={`${s.conflicts.length} warning(s)`} /> : null}
+                            {warnings ? <StatusChip tone="amber" label={`${s.conflicts.length} warning(s)`} /> : null}
                             {s.location_id ? (
                               <Chip
                                 size="small"
@@ -1976,7 +1925,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                               />
                             ) : null}
                             {warnings ? (
-                              <Typography variant="caption" color="warning.dark" sx={{ maxWidth: 520 }}>
+                              <Typography variant="body2" sx={{ maxWidth: 520 }}>
                                 {Array.from(new Set(s.conflicts.map(formatLeaveConflictReason))).join(" ")}
                               </Typography>
                             ) : null}
@@ -2012,7 +1961,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
         disableGutters
         expanded={runsExpanded}
         onChange={(_, expanded) => setRunsExpanded(expanded)}
-        sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1, overflow: "hidden" }}
+        sx={{ boxShadow: "none", bgcolor: "action.hover", borderRadius: 1, overflow: "hidden" }}
       >
         <AccordionSummary expandIcon={<ExpandMoreIcon />}>
           <Stack
@@ -2026,7 +1975,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
               <Chip size="small" label={`${runsTotal} total run${runsTotal === 1 ? "" : "s"}`} />
               <Chip size="small" label={`Page ${runsPage}`} />
-              {runDetail?.run ? <Chip size="small" color="primary" label="Active run loaded" /> : null}
+              {runDetail?.run ? <StatusChip tone="blue" label="Active run loaded" /> : null}
             </Stack>
           </Stack>
         </AccordionSummary>
@@ -2405,8 +2354,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
             <Stack spacing={1}>
               <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                 <Chip label={`Employees: ${reportData?.summary?.employees ?? 0}`} />
-                <Chip label={`With availability: ${reportData?.summary?.with_availability ?? 0}`} color="success" />
-                <Chip label={`Without availability: ${reportData?.summary?.without_availability ?? 0}`} color="warning" />
+                <StatusChip tone="emerald" label={`With availability: ${reportData?.summary?.with_availability ?? 0}`} />
+                <StatusChip tone="amber" label={`Without availability: ${reportData?.summary?.without_availability ?? 0}`} />
                 <Chip label={`Overrides enabled: ${reportData?.summary?.availability_override_enabled ?? 0}`} color="info" />
                 <Chip label={`Blocked days total: ${reportData?.summary?.blocked_days_total ?? 0}`} />
                 <Chip label={`Range days: ${reportData?.summary?.date_span_days ?? 0}`} />
@@ -2449,8 +2398,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                             : "default"
                         }
                       />
-                      <Chip size="small" label={`Schedulable: ${row?.summary?.schedulable_days ?? 0}`} color="success" />
-                      <Chip size="small" label={`Blocked: ${row?.summary?.blocked_days ?? 0}`} color={(row?.summary?.blocked_days ?? 0) > 0 ? "warning" : "default"} />
+                      <StatusChip tone="emerald" label={`Schedulable: ${row?.summary?.schedulable_days ?? 0}`} />
+                      <StatusChip tone="amber" label={`Blocked: ${row?.summary?.blocked_days ?? 0}`} />
                     </Stack>
                   </Paper>
                 ))
