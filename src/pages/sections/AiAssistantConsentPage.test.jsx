@@ -161,3 +161,35 @@ test("employee can consent once or choose read only and must consent again", asy
   }));
   window.localStorage.removeItem("token");
 });
+
+test("workforce access is opt-in even when the connector requests the entire profile", async () => {
+  window.localStorage.setItem("token", "manager-fixture");
+  tenantAssistant.authorization.mockResolvedValue({
+    profile: "manager", business: { name: "Salon" }, account: { display_name: "Pat" },
+    requested_scopes: [
+      { scope: "schedules.read", description: "Suggest shifts" },
+      { scope: "schedules.write", description: "Assign suggestions", requires: ["schedules.read"] },
+      { scope: "workforce.read", description: "View team schedules", requires: ["schedules.read"] },
+      { scope: "workforce.write", description: "Propose transfers", requires: ["workforce.read", "schedules.write"] },
+    ],
+    recommended_scopes: ["schedules.read", "schedules.write", "workforce.read", "workforce.write"],
+  });
+  tenantAssistant.decide.mockResolvedValue({});
+  render(<AiAssistantConsentPage />);
+  fireEvent.click(await screen.findByRole("button", { name: /Customize access/i }));
+  const group = await screen.findByRole("button", { name: /Team/i });
+  fireEvent.click(group);
+  const read = screen.getByRole("checkbox", { name: "View team schedules" });
+  const write = screen.getByRole("checkbox", { name: "Propose transfers" });
+  expect(read).not.toBeChecked();
+  expect(write).toBeDisabled();
+  fireEvent.click(read);
+  fireEvent.click(write);
+  fireEvent.click(screen.getByRole("checkbox", { name: /I approve/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Connect assistant" }));
+  await waitFor(() => expect(tenantAssistant.decide).toHaveBeenLastCalledWith("demo", {
+    decision: "approve", consent: true, confirm_write_access: true,
+    scopes: ["schedules.read", "schedules.write", "workforce.read", "workforce.write"],
+  }));
+  window.localStorage.removeItem("token");
+});

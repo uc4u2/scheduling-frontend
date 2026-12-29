@@ -184,3 +184,32 @@ test("stale booking changes are explained once and do not show raw errors", asyn
   expect(await screen.findByText(/calendar changed.*fresh preview/)).toBeVisible();
   expect(screen.queryByText("stale_availability")).toBeNull();
 });
+
+test("workforce approval requires every page and sends the displayed review digest", async () => {
+  const shifts = Array.from({ length: 41 }, (_, i) => "Maya Chen · February " + (i + 1));
+  mockOperations.mockResolvedValue({ items: [pending({
+    tool_name: "shifts_apply", review_hash: "reviewed-plan", preview: { action: "Assign shifts", count: 41, shifts },
+  })] });
+  mockDecide.mockResolvedValue({ id: "op_1", state: "succeeded" });
+  render(<AiAssistantApprovalsPage />);
+  const approve = await screen.findByRole("button", { name: "Approve" });
+  expect(approve.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(approve.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByText(shifts[40])).toBeTruthy();
+  expect(approve.disabled).toBe(false);
+  fireEvent.click(approve);
+  await waitFor(() => expect(mockDecide).toHaveBeenCalledWith("op_1", {
+    decision: "approve", execution_input: { review_hash: "reviewed-plan" },
+  }));
+});
+
+test("an incomplete assignment preview cannot be approved", async () => {
+  mockOperations.mockResolvedValue({ items: [pending({
+    tool_name: "shifts_assign", review_hash: "plan", preview: { total: 4, employees: ["Maya"], dates: ["2027-01-11"] },
+  })] });
+  render(<AiAssistantApprovalsPage />);
+  expect((await screen.findByRole("button", { name: "Approve" })).disabled).toBe(true);
+  expect(screen.getByText(/Incomplete preview/)).toBeTruthy();
+});

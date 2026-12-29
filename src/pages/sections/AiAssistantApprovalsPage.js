@@ -143,6 +143,51 @@ const previewLines = (preview) => {
   return lines;
 };
 
+const reviewPageSize = 20;
+
+function WorkforceReview({ item, onReviewed }) {
+  const [seen, setSeen] = useState([0]);
+  const [page, setPage] = useState(0);
+  const { shifts, employees, dates, preserved, pending_leave_warnings: warnings, ...summary } = item.preview || {};
+  const rows = shifts || employees || [];
+  const expected = shifts ? summary.count : dates ? summary.total : summary.new_rules;
+  const valid = Array.isArray(rows) && rows.length > 0 && rows.every(row => typeof row === "string") &&
+    expected === rows.length * (dates?.length || summary.weekdays?.length || 1);
+  if (!valid) return <Alert severity="error">Incomplete preview. Request a new proposal.</Alert>;
+  const totalPages = Math.ceil(rows.length / reviewPageSize);
+  const start = page * reviewPageSize;
+  const move = next => {
+    setPage(next);
+    const pages = [...new Set([...seen, next])];
+    setSeen(pages);
+    onReviewed(pages.length === totalPages);
+  };
+  return (
+    <Stack spacing={1} sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+      <Typography variant="subtitle1">{summary.action} · {expected} {summary.new_rules ? "rules" : "shifts"}</Typography>
+      <Typography variant="body2">Review every page before approving. Times are local to each employee.</Typography>
+      {previewLines(summary).map(line => <Typography key={line} variant="body2">{line}</Typography>)}
+      {dates && <Box component="details" open>
+        <summary>Dates for each employee ({dates.length})</summary>
+        <Typography variant="body2">{dates.join(" · ")}</Typography>
+      </Box>}
+      {warnings?.length > 0 && <Alert severity="warning">Pending leave · {warnings.join(" · ")}</Alert>}
+      {preserved?.length > 0 && <Typography variant="body2">Preserved · {preserved.join(", ")}</Typography>}
+      <Box component="ol" start={start + 1} sx={{ pl: 3, my: 0 }}>
+        {rows.slice(start, start + reviewPageSize).map((entry, index) => (
+          <Typography component="li" key={start + index} variant="body2" sx={{ py: 0.5 }}>{entry}</Typography>
+        ))}
+      </Box>
+      {totalPages > 1 && <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} alignItems="center">
+        <Button disabled={!page} onClick={() => move(page - 1)}>Previous</Button>
+        <Typography variant="body2" aria-live="polite">Page {page + 1} of {totalPages} · {seen.length} viewed</Typography>
+        <Button disabled={page + 1 === totalPages} onClick={() => move(page + 1)}>Next</Button>
+      </Stack>}
+      {totalPages === 1 && <Button onClick={() => onReviewed(true)}>I reviewed these changes</Button>}
+    </Stack>
+  );
+}
+
 const recordHref = (item) => {
   const type = item?.target?.type;
   const id = item?.target?.id;
@@ -196,6 +241,7 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
   const [busyId, setBusyId] = useState("");
   const [confirmations, setConfirmations] = useState({});
   const [passwords, setPasswords] = useState({});
+  const [reviewed, setReviewed] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -232,6 +278,9 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
     setBusyId(operationId);
     setMessage(null);
     const payload = { decision };
+    if (decision === "approve" && item.review_hash) {
+      payload.execution_input = { review_hash: item.review_hash };
+    }
     if (decision === "approve" && item.preview?.requires_transfer_confirmation) {
       payload.execution_input = {
         confirmation: confirmations[operationId] || "",
@@ -313,6 +362,9 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
                 validPreview ? <AvailabilityPreview item={item} /> : (
                   <Alert severity="error">{t("settings.aiAssistants.approvals.loadError", "This preview could not be loaded.")}</Alert>
                 )
+              ) : item.review_hash ? (
+                <WorkforceReview key={item.review_hash} item={item}
+                  onReviewed={complete => setReviewed(current => ({ ...current, [item.review_hash]: complete }))} />
               ) : permissionChange ? <PermissionPreview preview={item.preview} /> : (
                 <Stack component="ul" sx={{ m: 0, pl: 2 }}>
                   {previewLines(item.preview).map((line) => (
@@ -366,7 +418,7 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
               )}
               {item.state === "pending_approval" && (
                 <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                  <Button variant="contained" disabled={!validPreview || busyId === item.id || (needsTransfer && !transferReady)} onClick={() => decide(item, "approve")}>
+                  <Button variant="contained" disabled={!validPreview || busyId === item.id || (needsTransfer && !transferReady) || (item.review_hash && !reviewed[item.review_hash])} onClick={() => decide(item, "approve")}>
                     {t("settings.aiAssistants.approvals.approve", "Approve")}
                   </Button>
                   <Button variant="outlined" disabled={busyId === item.id} onClick={() => decide(item, "reject")}>

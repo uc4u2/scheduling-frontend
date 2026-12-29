@@ -21,16 +21,17 @@ import { tenantAssistant } from "../../utils/api";
 const groups = [
   ["booking", ["services", "availability", "bookings", "packages"]],
   ["clients", ["customers"]],
-  ["team", ["employees", "schedules", "attendance", "leave", "training"]],
+  ["team", ["employees", "schedules", "workforce", "attendance", "leave", "training"]],
   ["finance", ["finance", "invoices", "payments", "payroll", "billing", "tax"]],
   ["website", ["website", "media", "domains", "products", "orders", "shipping", "marketing", "analytics"]],
   ["business", ["assistant", "company", "ownership"]],
 ];
 
 const defaultReads = ["assistant.whoami", "customers.read", "employee.schedule.read"];
-const writeScopes = ["employee.availability.write", "employees.permissions.write"];
+const writeScopes = ["employee.availability.write", "employees.permissions.write", "workforce.write"];
 
 function accessLabel(item, t) {
+  if (item.scope.startsWith("workforce.")) return item.description;
   const scope = item.scope.replaceAll(".", "_");
   return t(`settings.aiAssistants.scopeLabels.${scope}`, item.description);
 }
@@ -118,6 +119,10 @@ function AccessSummary({ record, selected }) {
         <Typography variant="body2">{has("employee.availability.write")
           ? t("settings.aiAssistants.employeeApproval", "Your manager controls your access. You approve each change in Schedulaa.")
           : t("settings.aiAssistants.employeeReadOnly", "Read only")}</Typography>
+      ) : has("workforce.write") ? (
+        <Typography variant="body2" fontWeight={600}>
+          Review affected employees, dates and times in Schedulaa. Each workforce change requires your approval.
+        </Typography>
       ) : selected.some(scope => !scope.endsWith(".read") && scope !== "assistant.whoami") && (
         <Typography variant="body2" fontWeight={600}>
           {t("settings.aiAssistants.managerApproval", "You approve booking, availability and permission changes separately.")}
@@ -237,7 +242,7 @@ export default function AiAssistantConsentPage() {
         setRecord(payload);
         const choices = payload.recommended_scopes || defaultReads;
         const requested = payload.requested_scopes || [];
-        const allowed = requested.filter(item => choices.includes(item.scope) &&
+        const allowed = requested.filter(item => !item.scope.startsWith("workforce.") && choices.includes(item.scope) &&
           requirements(item).every(parent => choices.includes(parent)));
         setSelected(allowed.map(item => item.scope));
       })
