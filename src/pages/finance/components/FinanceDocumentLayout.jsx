@@ -26,7 +26,8 @@ export const documentFilters = {
 export const documentFlag = (color = "default") => ({ palette }) => {
   const dark = palette.mode === "dark";
   const ink = color === "default" ? palette.text.primary : palette[color][dark ? "light" : "dark"];
-  const foreground = !dark && color === "warning" ? "#824609" : ink;
+  const lightInk = { warning: "#824609", secondary: "#105B55" };
+  const foreground = dark ? ink : lightInk[color] || ink;
   return {
     color: foreground,
     backgroundColor: alpha(ink, 0.06),

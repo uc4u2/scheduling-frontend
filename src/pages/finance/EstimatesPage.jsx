@@ -1399,11 +1399,11 @@ export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
       <Table size="small" role="table">
         <TableHead role="rowgroup">
           <TableRow role="row">
-            <TableCell sx={{ width: expanded ? 130 : "19%" }}>{tEstimate("table.headers.estimateNumber", "Estimate #")}</TableCell>
+            <TableCell sx={{ width: expanded ? 130 : "18%" }}>{tEstimate("table.headers.estimateNumber", "Estimate #")}</TableCell>
             {expanded && <TableCell sx={{ minWidth: 220 }}>{tEstimate("table.headers.title", "Title")}</TableCell>}
-            <TableCell sx={{ width: expanded ? 220 : "18%" }}>{tEstimate("table.headers.client", "Client")}</TableCell>
+            <TableCell sx={{ width: expanded ? 220 : "17%" }}>{tEstimate("table.headers.client", "Client")}</TableCell>
             <TableCell sx={{ width: expanded ? 130 : "10%" }}>{tEstimate("table.headers.issueDate", "Issue date")}</TableCell>
-            <TableCell sx={{ width: expanded ? 210 : "18%" }}>{tEstimate("table.headers.status", "Status")}</TableCell>
+            <TableCell sx={{ width: expanded ? 210 : "20%" }}>{tEstimate("table.headers.status", "Status")}</TableCell>
             <TableCell align="right" sx={{ width: expanded ? 150 : "14%" }}>{tEstimate("table.headers.total", "Total")}</TableCell>
             {expanded && <>
               <TableCell>{tEstimate("table.headers.sent", "Sent")}</TableCell>
@@ -1438,7 +1438,8 @@ export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
                   <Stack spacing={0.5} sx={{
                     maxWidth: 176,
                     "& .MuiChip-root": { width: "100%", minHeight: 28, justifyContent: "flex-start" },
-                    "& .MuiChip-root:first-of-type": { fontWeight: 700 },
+                    "& .MuiChip-root .MuiChip-label": { fontSize: "0.8125rem", px: 0.75 },
+                    "& .MuiChip-root:first-of-type": { fontWeight: 650 },
                     "& .MuiChip-root:not(:first-of-type)": { fontWeight: 500, borderColor: "transparent" },
                   }}>
                     <FinanceStatusChip variant="document" status={item.status} />
