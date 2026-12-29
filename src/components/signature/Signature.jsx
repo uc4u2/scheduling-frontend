@@ -56,7 +56,11 @@ export const navigationSurface = {
 export function SignatureBoundary({ token, eligible, location, api, children }) {
   const base = useTheme();
   const { pathname, search } = location;
-  const [scope, setScope] = useState(() => readScope() === globalScope ? null : readScope());
+  // A pending policy must not trigger the desktop employee Home redirect to My Time.
+  const [scope, setScope] = useState(() => {
+    const requested = readScope();
+    return requested === globalScope ? undefined : requested;
+  });
   const [verified, setVerified] = useState(null);
   const [checked, setChecked] = useState(null);
   const [choice, setChoice] = useState(null);
@@ -72,7 +76,7 @@ export function SignatureBoundary({ token, eligible, location, api, children }) 
       current?.abort();
       const requested = readScope();
       if (requested !== globalScope || !token || !operational) {
-        setScope(requested === globalScope ? null : requested);
+        setScope(requested === globalScope ? undefined : requested);
       } else if (document.visibilityState !== "hidden") {
         const controller = new AbortController();
         current = controller;
@@ -130,7 +134,8 @@ export function SignatureBoundary({ token, eligible, location, api, children }) 
   const active = available && (scope === globalScope ? choice !== verified : choice === verified);
   const accountKey = available ? verified.key : null;
   useEffect(() => active ? observeScheduleWrites(api, accountKey) : undefined, [active, api, accountKey]);
-  const checking = Boolean(operational && scope && token && (checked?.scope !== scope || checked?.token !== token));
+  const checking = Boolean(operational && token && (scope === undefined ||
+    (scope && (checked?.scope !== scope || checked?.token !== token))));
   const value = useMemo(() => ({
     active, available, checking, api, account: available ? verified.account : null,
     scope: accountKey, retainHome: Boolean(token && token === homeSession),

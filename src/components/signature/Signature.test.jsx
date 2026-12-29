@@ -2,7 +2,7 @@ import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import MobileManagerHome from "../manager/MobileManagerHome";
 import api from "../../utils/api";
-import { PreviewSwitch, SignatureBoundary, signatureConfigEvent, signatureScope } from "./Signature";
+import { PreviewSwitch, SignatureBoundary, signatureConfigEvent, signatureScope, useSignature } from "./Signature";
 
 jest.mock("../../utils/api", () => ({ get: jest.fn() }));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key, fallback) => fallback || key, i18n: {} }) }));
@@ -157,6 +157,24 @@ describe("global workspace presentation", () => {
     rerender(tree("b"));
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("holds the desktop employee home redirect until the policy is resolved", async () => {
+    let resolve;
+    global.fetch.mockReturnValue(new Promise(done => { resolve = done; }));
+    function HomeGate() {
+      const { checking, available } = useSignature();
+      return <span>{checking ? "Waiting" : available ? "Home" : "My Time"}</span>;
+    }
+    render(
+      <SignatureBoundary eligible token="session" api={api} location={new URL("https://example.test/employee/home")}>
+        <HomeGate />
+      </SignatureBoundary>
+    );
+    expect(screen.getByText("Waiting")).toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalled();
+    await act(async () => { resolve({ ok: true, json: async () => ({ enabled: false }) }); });
+    expect(screen.getByText("My Time")).toBeInTheDocument();
   });
 
   it("keeps Classic on unavailable policy and excluded routes", async () => {
