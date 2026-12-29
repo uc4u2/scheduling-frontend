@@ -188,7 +188,9 @@ Team Week and Team Day show Department, Select Employees and Assign Shift
 together above the schedule. The shared manager picker in
 `src/components/manager/EmployeePicker.jsx` filters names without changing
 selected IDs. Select All Filtered adds matching employees to the selection.
-Clear Selection leaves bulk assignment disabled. The separate shift summary
+Clear Selection leaves no employees assigned. Clicking Assign Shift with
+an empty selection opens the picker. The assignment form still requires
+explicit selection. The separate shift summary
 search still includes dates, status and notes. Changing departments clears
 the selection. Manual and recurring submissions use the existing assignment
 handler.

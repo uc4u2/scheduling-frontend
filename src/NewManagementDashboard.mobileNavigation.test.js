@@ -16,7 +16,11 @@ describe("mobile manager navigation layout", () => {
     const toolbar = team.slice(team.indexOf("Shift Management\n"), team.indexOf('<Tab value="schedule"'));
     expect(toolbar).toContain('flexWrap: "wrap"');
     expect(toolbar).not.toContain("overflowX:");
-    expect(toolbar).toContain('disabled={selectedRecruiters.length === 0 || rosterStatus !== "ready"}');
+    const controls = team.slice(team.indexOf('id="shift-team-department"'), team.indexOf("Filters & templates"));
+    expect(controls).toContain('disabled={rosterStatus !== "ready"}');
+    expect(controls).toContain("onClick={handleOpenAssignShift}");
+    expect(team).toContain("if (!selectedRecruiters.length) {");
+    expect(team).toContain("employeePickerRef.current?.click()");
   });
 
   it("keeps the AI Assistant between Website and Offers and supports a collapsed menu", () => {

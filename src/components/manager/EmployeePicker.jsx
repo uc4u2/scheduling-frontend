@@ -4,7 +4,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import SearchIcon from "@mui/icons-material/Search";
 
 // Search narrows the visible roster. Only explicit selection actions change the IDs.
-export default function EmployeePicker({ employees, selected, onSelect, search, onSearch, disabled, emptyLabel }) {
+export default function EmployeePicker({ employees, selected, onSelect, search, onSearch, disabled, emptyLabel, triggerRef }) {
   const [anchor, setAnchor] = useState(null);
   const term = search.trim().toLowerCase();
   const matches = employees.filter(employee => employee.name.toLowerCase().includes(term));
@@ -22,7 +22,7 @@ export default function EmployeePicker({ employees, selected, onSelect, search, 
 
   return (
     <>
-      <Button variant="outlined" disabled={disabled} onClick={event => setAnchor(event.currentTarget)}
+      <Button ref={triggerRef} variant="outlined" disabled={disabled} onClick={event => setAnchor(event.currentTarget)}
         aria-haspopup="dialog" aria-expanded={Boolean(anchor)} endIcon={<ExpandMoreIcon />}
         sx={{ flex: "1 1 250px", minWidth: 0, minHeight: 48, justifyContent: "space-between", textAlign: "left" }}>
         <Box sx={{ minWidth: 0 }}>
