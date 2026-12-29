@@ -1,6 +1,6 @@
 import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import ClientBookingView from "./ClientBookingView";
+import ClientBookingView, { bookingDeliveryNotice } from "./ClientBookingView";
 import api from "../../../utils/api";
 
 jest.mock("../../../utils/api", () => ({
@@ -101,9 +101,10 @@ it("requires a second, explicit confirmation of the calendar artist and time bef
   }), expect.any(Object)));
 });
 
-async function submitRepeatedHour(requirePayment) {
+async function submitRepeatedHour(requirePayment, response = { appointment_id: 9, payment_url: "https://example.test/pay" }, missingEmail = false) {
   jest.clearAllMocks();
   api.get.mockImplementation(url => Promise.resolve({ data: {
+    "/booking/clients": [{ id: 8, full_name: "Existing Client" }],
     "/booking/services": [{ id: 1, name: "Fixture service", base_price: 50 }],
     "/manager/recruiters": [{ id: 2, full_name: "Fixture provider" }],
     "/booking/employee-services": [{ service: { id: 1 }, recruiter: { id: 2 } }]
@@ -112,7 +113,7 @@ async function submitRepeatedHour(requirePayment) {
     ? { items: payload.items.map(item => ({ ...item, price: "50.00", packages: [] })), errors: [], currency: "CAD", total: "50.00", covered: "0.00", payable_later: "50.00", pay_later_allowed: true }
     : url === "/api/manager/manual-payments"
     ? { checkout_url: "https://example.test/invoice" }
-    : { appointment_id: 9, payment_url: "https://example.test/pay" }
+    : response
   }));
   render(<ClientBookingView slug="fixture" token="synthetic-token" />);
   const selects = await screen.findAllByRole("combobox");
@@ -122,9 +123,14 @@ async function submitRepeatedHour(requirePayment) {
   fireEvent.click(await screen.findByRole("option", { name: "Fixture provider" }));
   fireEvent.click(screen.getByRole("button", { name: "Select second occurrence" }));
   expect(screen.queryByLabelText("Client Name")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "+ Add New Client" }));
-  fireEvent.change(screen.getByLabelText("Client Name"), { target: { value: "Synthetic Client" } });
-  fireEvent.change(screen.getByLabelText("Client Email"), { target: { value: "client@example.test" } });
+  if (missingEmail) {
+    fireEvent.change(screen.getByLabelText("Search existing clients"), { target: { value: "Existing" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Existing Client/ }));
+  } else {
+    fireEvent.click(screen.getByRole("button", { name: "+ Add New Client" }));
+    fireEvent.change(screen.getByLabelText("Client Name"), { target: { value: "Synthetic Client" } });
+    fireEvent.change(screen.getByLabelText("Client Email"), { target: { value: "client@example.test" } });
+  }
   if (!requirePayment) fireEvent.click(screen.getByLabelText("Require payment before confirming booking"));
   fireEvent.click(screen.getByRole("button", { name: "Create Appointment" }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/manager/book-client", expect.objectContaining({
@@ -136,7 +142,9 @@ async function submitRepeatedHour(requirePayment) {
 
 it("submits the selected repeated-hour occurrence with a payment request", async () => {
   await submitRepeatedHour(true);
-  expect(await screen.findByText(/payment request sent/i)).toBeInTheDocument();
+  expect(await screen.findByText(/Payment required before confirmation/)).toHaveTextContent("Email delivery is unconfirmed.");
+  expect(screen.getByRole("button", { name: "Copy payment link" })).toBeEnabled();
+  expect(screen.queryByText(/request sent/i)).not.toBeInTheDocument();
   expect(api.post.mock.calls.filter(([url]) => url !== "/api/manager/booking-draft/preview")).toHaveLength(1);
 });
 
@@ -188,4 +196,44 @@ it("selects an existing client and creates two draft appointments through one fi
     items: [expect.objectContaining({ service_id: 1, artist_id: 2 }), expect.objectContaining({ service_id: 3, artist_id: 4 })]
   }));
   expect(api.post.mock.calls.some(([url]) => url === "/api/manager/book-client")).toBe(false);
+});
+
+it("does not promise a payment link or sent email when the server returns only an appointment", async () => {
+  await submitRepeatedHour(true, { appointment_id: 9 });
+  expect(await screen.findByText(/No payment link was returned/)).toHaveTextContent("Email delivery is unconfirmed.");
+  expect(screen.queryByRole("button", { name: "Copy payment link" })).not.toBeInTheDocument();
+  expect(api.post.mock.calls.filter(([url]) => url.endsWith("/book-client"))).toHaveLength(1);
+});
+
+it.each([
+  [{ queued: 1 }, "Customer email queued."],
+  [{ failed_to_queue: 1, queued: 1 }, "Customer email needs attention. Check delivery before contacting the client."],
+  [{ customer_status: "sent" }, "Customer email sent."],
+  [{ disabled: 1 }, "Customer email was not sent."],
+  [{ status: "pending" }, "Email delivery is unconfirmed."],
+  [undefined, "Email delivery is unconfirmed."],
+])("labels only the reported delivery outcome for %j", (email_delivery, expected) => {
+  expect(bookingDeliveryNotice({ email_delivery, payment_required: true })).toEqual(expected);
+});
+
+it.each([true, false])("handles clipboard success or refusal without resubmitting a booking (%s)", async copied => {
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  const writeText = copied ? jest.fn().mockResolvedValue() : jest.fn().mockRejectedValue(new Error("denied"));
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    await submitRepeatedHour(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Copy payment link" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(copied ? "Payment link copied" : "Copy unavailable");
+    expect(writeText).toHaveBeenCalledWith("https://example.test/pay");
+    expect(api.post.mock.calls.filter(([url]) => url.endsWith("/book-client"))).toHaveLength(1);
+  } finally {
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else delete navigator.clipboard;
+  }
+});
+
+it("identifies a missing email independently of link availability", async () => {
+  await submitRepeatedHour(true, { appointment_id: 9, payment_required: true, payment_url: "https://example.test/pay" }, true);
+  expect(await screen.findByText(/No client email is available/)).not.toHaveTextContent("sent");
+  expect(screen.getByRole("button", { name: "Copy payment link" })).toBeEnabled();
 });

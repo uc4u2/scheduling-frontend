@@ -227,7 +227,7 @@ const mapLocationPermissionState = (state) => {
 
 /* eslint-disable react-hooks/exhaustive-deps */
 
-const SecondEmployeeShiftView = ({ employeePolish = false, isManager = false }) => {
+const SecondEmployeeShiftView = ({ employeePolish = false, isManager = false, hideHeading = false }) => {
   const { t } = useTranslation();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
@@ -1906,7 +1906,7 @@ const polishedPanelSx = employeePolish
         alignItems={{ xs: "flex-start", sm: "center" }}
         justifyContent="space-between"
       >
-        {!isSmDown && (
+        {!isSmDown && !hideHeading && (
           <Box>
             <Typography variant="h5" fontWeight={700}>
               My Time

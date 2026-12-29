@@ -1,3 +1,4 @@
+import { useBookingSurface } from "../../components/signature/BookingSurfaces";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -93,6 +94,7 @@ const settingsEqual = (left, right) =>
   Object.keys(EMPTY_SETTINGS).every((key) => left?.[key] === right?.[key]);
 
 export default function SettingsBookingEmails() {
+  const surface = useBookingSurface();
   const token = useMemo(() => localStorage.getItem("token") || "", []);
   const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
   const [settings, setSettings] = useState(EMPTY_SETTINGS);
@@ -232,7 +234,7 @@ export default function SettingsBookingEmails() {
   }
 
   return (
-    <Stack spacing={2.5}>
+    <Stack spacing={2.5} sx={surface}>
       <Box>
         <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
           <Typography variant="h6">Booking Emails</Typography>

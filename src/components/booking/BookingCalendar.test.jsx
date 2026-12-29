@@ -1,6 +1,6 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { initialScroll, useCalendarView, SlotActions } from "./BookingCalendar";
+import BookingCalendar, { EventLabel, initialScroll, useCalendarView, SlotActions } from "./BookingCalendar";
 
 const date = "2027-01-12";
 const zone = "America/Toronto";
@@ -65,4 +65,37 @@ test("a group service flagged by the calendar cannot start a partial block", () 
   render(<SlotActions slot={slot} onBlock={jest.fn()} onEdit={jest.fn()} onClose={jest.fn()}/>);
   expect(screen.queryByRole("button", { name: "Block time" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Edit availability" })).toBeEnabled();
+});
+
+test("a touch cannot select a different artist after the agenda refreshes", () => {
+  const eventClick = jest.fn();
+  const onMismatch = jest.fn();
+  const renderAgenda = artist => (
+    <BookingCalendar mobile ready view="timeGridWeek" date={date} calendarRef={{ current: null }}
+      onMismatch={onMismatch} props={{ timeZone: zone, eventClick, weekends: true,
+        events: [{ ...event("09:00", "10:00", "availability"), id: "slot", title: "Available",
+          extendedProps: { __kind: "availability", availability_id: 42, recruiter_id: artist } }] }}/>
+  );
+  const { rerender } = render(renderAgenda(71));
+  const button = screen.getByRole("button", { name: /Available/ });
+  const down = new Event("pointerdown", { bubbles: true });
+  Object.defineProperty(down, "pointerType", { value: "touch" });
+  fireEvent(button, down);
+  rerender(renderAgenda(72));
+  fireEvent.click(button, { detail: 1 });
+  expect(eventClick).not.toHaveBeenCalled();
+  expect(onMismatch).toHaveBeenCalledTimes(1);
+  fireEvent.click(button, { detail: 0 });
+  expect(eventClick).toHaveBeenCalledWith(expect.objectContaining({
+    event: expect.objectContaining({ extendedProps: expect.objectContaining({ recruiter_id: 72 }) }),
+  }));
+});
+
+test("Signature uses only the authorized appointment fields and explicit status", () => {
+  const restricted = event("09:00", "10:00");
+  restricted.extendedProps.service_name = "Consultation";
+  restricted.extendedProps.bookingMeta = { status: "completed", payment_status: "paid" };
+  render(<EventLabel event={restricted} zone={zone} signature />);
+  expect(screen.getByText("Consultation · Completed")).toBeInTheDocument();
+  expect(screen.queryByText(/payment|customer|client|price/i)).not.toBeInTheDocument();
 });

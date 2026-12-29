@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Alert,
   Box,
@@ -23,9 +24,13 @@ import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import SwapHorizOutlinedIcon from "@mui/icons-material/SwapHorizOutlined";
 import ManagementFrame from "../ui/ManagementFrame";
+import { useSignature } from "../signature/Signature";
+import { WorkspaceDock } from "../signature/Workspace";
+import { Today } from "../signature/Today";
 import ManagerDashboardActionIcon from "./ManagerDashboardActionIcon";
 import ManagerDashboardPreferencesEditor from "./ManagerDashboardPreferencesEditor";
 import {
+  MANAGER_DASHBOARD_PRESETS,
   WORKFORCE_DASHBOARD_ACTION_IDS,
   resolveManagerDashboardAction,
 } from "./managerDashboardActions";
@@ -51,7 +56,7 @@ const getAccessLabel = (user) => {
   return "Authorized workspace";
 };
 
-const ShortcutCard = ({ action, onClick }) => {
+const ShortcutCard = ({ action, count, onClick }) => {
   const theme = useTheme();
   return (
     <Paper
@@ -61,8 +66,10 @@ const ShortcutCard = ({ action, onClick }) => {
       onClick={onClick}
       sx={{
         width: "100%",
-        minHeight: { xs: 92, sm: 104 },
-        p: 1.5,
+        minHeight: { xs: 76, sm: 104 },
+        height: "100%",
+        containerType: "inline-size",
+        p: { xs: 1, sm: 1.5 },
         borderRadius: 1,
         cursor: "pointer",
         textAlign: "left",
@@ -78,11 +85,15 @@ const ShortcutCard = ({ action, onClick }) => {
         "&:focus-visible": { outline: `3px solid ${alpha(theme.palette.primary.main, 0.35)}`, outlineOffset: 2 },
       }}
     >
-      <Stack direction="row" alignItems="flex-start" spacing={1.1}>
+      <Stack direction="row" alignItems={{ xs: "center", sm: "flex-start" }}
+        sx={{
+          gap: { xs: 0.75, sm: 1.1 },
+          "@container (max-width: 136px)": { flexDirection: "column", alignItems: "flex-start" },
+        }}>
         <Box
           sx={{
-            width: 36,
-            height: 36,
+            width: { xs: 28, sm: 36 },
+            height: { xs: 28, sm: 36 },
             borderRadius: 1,
             display: "grid",
             placeItems: "center",
@@ -94,14 +105,15 @@ const ShortcutCard = ({ action, onClick }) => {
           <ManagerDashboardActionIcon icon={action.icon} fontSize="small" />
         </Box>
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography sx={{ fontSize: 13.5, fontWeight: 800, lineHeight: 1.25 }}>{action.label}</Typography>
+          <Typography sx={{ fontSize: { xs: 13, sm: 13.5 }, fontWeight: 800, lineHeight: 1.25, overflowWrap: "anywhere" }}>{action.label}</Typography>
+          {count > 0 && <Typography variant="caption" color="primary" fontWeight={700}>{count} pending</Typography>}
           <Typography
             sx={{
               mt: 0.45,
               fontSize: 11.5,
               color: "text.secondary",
               lineHeight: 1.35,
-              display: "-webkit-box",
+              display: { xs: "none", sm: "-webkit-box" },
               WebkitLineClamp: 2,
               WebkitBoxOrient: "vertical",
               overflow: "hidden",
@@ -110,7 +122,7 @@ const ShortcutCard = ({ action, onClick }) => {
             {action.description}
           </Typography>
         </Box>
-        <ArrowForwardRoundedIcon sx={{ color: alpha(theme.palette.text.primary, 0.38), fontSize: 18, flexShrink: 0 }} />
+        <ArrowForwardRoundedIcon sx={{ display: { xs: "none", sm: "block" }, color: alpha(theme.palette.text.primary, 0.38), fontSize: 18, flexShrink: 0 }} />
       </Stack>
     </Paper>
   );
@@ -147,9 +159,35 @@ const WorkforceCard = ({ label, helper, value, icon, onClick }) => {
   );
 };
 
+export function ManagerDock({ preferences, currentUserInfo, allowedViewKeys, onOpenAction, onHome, onMore, current }) {
+  const { t } = useTranslation();
+  const destinations = {
+    "appointments-beauty": ["booking-calendar", "clients"],
+    "services-retail": ["product-orders", "products"],
+    "contractor-field": ["work-orders", "dispatch"],
+    "team-shifts": ["shift-management", "employees"],
+    balanced: ["master-calendar", "clients"],
+  };
+  const available = new Set(preferences?.available_action_ids);
+  const ids = destinations[preferences?.preset_key] || (preferences?.action_ids || []).filter(id => !id.startsWith("ai-"));
+  const dock = ids.filter(id => available.has(id)).map(id => resolveManagerDashboardAction(id, currentUserInfo))
+    .filter(action => action && allowedViewKeys.includes(action.viewKey)).map(action => ({
+      ...action, selected: action.viewKey === current,
+      icon: <ManagerDashboardActionIcon icon={action.icon} />, onClick: () => onOpenAction(action),
+    }));
+  const compactLabels = {
+    "booking-calendar": t("signature.calendar", "Calendar"), "product-orders": t("signature.orders", "Orders"),
+    "shift-management": t("signature.shifts", "Shifts"), clients: t("signature.clients", "Clients"),
+  };
+  return <WorkspaceDock actions={dock.map(action => ({ ...action, shortLabel: compactLabels[action.id] }))}
+    current={current} onHome={onHome} onMore={onMore} />;
+}
+
 const MobileManagerHome = ({
+  onHome, onMore, onSetup, allowedViewKeys,
   currentUserInfo,
   swapRequests,
+  offerCount,
   dashboardPreferences,
   preferencesLoading = false,
   preferencesSaving = false,
@@ -161,6 +199,8 @@ const MobileManagerHome = ({
 }) => {
   const theme = useTheme();
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const { active } = useSignature();
+  const { t } = useTranslation();
   const greeting = resolveGreeting();
   const managerName = getManagerName(currentUserInfo);
   const swapCount = Array.isArray(swapRequests) ? swapRequests.length : null;
@@ -171,13 +211,14 @@ const MobileManagerHome = ({
   const available = useMemo(() => new Set(availableIds), [availableIds]);
   const actions = useMemo(
     () => (dashboardPreferences?.action_ids || [])
+      .filter(id => available.has(id))
       .filter((id) => !(
         dashboardPreferences?.show_workforce_cards
         && WORKFORCE_DASHBOARD_ACTION_IDS.has(id)
       ))
       .map((id) => resolveManagerDashboardAction(id, currentUserInfo))
       .filter(Boolean),
-    [currentUserInfo, dashboardPreferences?.action_ids, dashboardPreferences?.show_workforce_cards]
+    [available, currentUserInfo, dashboardPreferences?.action_ids, dashboardPreferences?.show_workforce_cards]
   );
 
   const workforceCards = [
@@ -193,9 +234,83 @@ const MobileManagerHome = ({
     return result;
   };
 
+  const toAction = (id) => {
+    const action = available.has(id) && resolveManagerDashboardAction(id, currentUserInfo);
+    if (!action || !allowedViewKeys?.includes(action.viewKey)) return null;
+    return {
+      ...action,
+      icon: <ManagerDashboardActionIcon icon={action.icon} />,
+      onClick: () => onOpenAction(action),
+      count: id === "ai-approvals" ? dashboardPreferences.pending_approval_count
+        : id === "offers" ? offerCount : id === "swap-approvals" ? swapCount : null,
+    };
+  };
+  const primaryId = {
+    "appointments-beauty": "new-appointment", "services-retail": "product-orders",
+    "contractor-field": "work-orders", "team-shifts": "shift-management", balanced: "master-calendar",
+  }[dashboardPreferences?.preset_key];
+  const quick = active ? actions.map(action => toAction(action.id)).filter(Boolean)
+    .map(item => ({ ...item, primary: item.id === primaryId })) : [];
+  const dock = quick.filter(action => !action.id.startsWith("ai-")).slice(0, 2);
+  const assistant = toAction("ai-assistant");
+  const pending = ["ai-approvals", "swap-approvals", "offers"].map(toAction).filter(Boolean);
+  const preset = MANAGER_DASHBOARD_PRESETS.find(item => item.id === dashboardPreferences?.preset_key);
+  const calendar = toAction("booking-calendar");
+  const showVisits = ["appointments-beauty", "services-retail", "balanced"].includes(preset?.id) ||
+    (!preset && quick.some(item => item.id === "booking-calendar"));
+  const openCalendar = calendar && ((visit) => {
+    const params = new URLSearchParams({ panel: "slots" });
+    if (visit) {
+      params.set("date", visit.start.toISODate());
+      params.set("recruiterId", String(visit.provider_id));
+      params.set("focus", "day-slots");
+    }
+    onOpenAction({ ...calendar, href: "/manager/advanced-management?" + params });
+  });
+  const tools = <>
+    {dashboardPreferences?.show_workforce_cards && workforceCards.length > 0 && (
+      <Stack direction="row" flexWrap="wrap" gap={1} useFlexGap>
+        {workforceCards.map(({ actionId, label, icon }) => {
+          const item = toAction(actionId);
+          return item && <Button key={actionId} startIcon={icon} onClick={item.onClick}>
+            {label}{item.count > 0 ? ` · ${item.count}` : ""}
+          </Button>;
+        })}
+      </Stack>
+    )}
+    {assistant && !quick.some(item => item.id === assistant.id) &&
+      <Button onClick={assistant.onClick} startIcon={assistant.icon}>{assistant.label}</Button>}
+  </>;
+  const primaryAction = toAction(primaryId);
+  const controls = <>
+    {primaryAction && !quick.slice(0, 4).some(item => item.id === primaryId) &&
+      <Button variant="contained" onClick={primaryAction.onClick}>{primaryAction.label}</Button>}
+    {onSetup && <Button onClick={onSetup}>{t("signature.setup", "Business setup")}</Button>}
+    {canUseEmployeeView && <Button onClick={onEmployeeView}>{t("signature.employee", "Employee view")}</Button>}
+    <Button variant="contained" startIcon={<SettingsOutlinedIcon />} onClick={() => setCustomizeOpen(true)}>
+      {t("signature.customize", "Customize")}
+    </Button>
+  </>;
   return (
-    <ManagementFrame>
-      <Stack spacing={2}>
+    <ManagementFrame contentSx={active ? { display: "contents" } : undefined}>
+      {active ? (
+        <Stack spacing={2}>
+          {preferencesError && <Alert severity="warning">{preferencesError}</Alert>}
+          <Today workspace="manager" title={preset?.label || getAccessLabel(currentUserInfo)}
+            account={managerName} loading={preferencesLoading || !currentUserInfo} pending={pending}
+            actions={quick} controls={controls} tools={tools} showVisits={showVisits} openCalendar={openCalendar}>
+            {!showVisits && dock.length > 0 && <Paper variant="outlined" sx={{ p: 2 }}>
+              <Typography component="h2" fontSize={18} fontWeight={750}>{preset?.label || "Workspace"}</Typography>
+              {dock.map(item => <Button key={item.id} fullWidth startIcon={item.icon} onClick={item.onClick}
+                sx={{ justifyContent: "flex-start", minHeight: 52, borderBottom: "1px solid", borderColor: "divider" }}>
+                {item.label}
+              </Button>)}
+            </Paper>}
+          </Today>
+          <ManagerDock preferences={dashboardPreferences} currentUserInfo={currentUserInfo}
+            allowedViewKeys={allowedViewKeys} onOpenAction={onOpenAction} onHome={onHome} onMore={onMore} current="home" />
+        </Stack>
+      ) : <Stack spacing={2}>
         <Paper
           variant="outlined"
           sx={{
@@ -296,7 +411,9 @@ const MobileManagerHome = ({
               <Grid container spacing={1.1}>
                 {actions.map((action) => (
                   <Grid item xs={6} sm={4} md={3} key={action.id}>
-                    <ShortcutCard action={action} onClick={() => onOpenAction(action)} />
+                    <ShortcutCard action={action} onClick={() => onOpenAction(action)}
+                      count={action.id === "ai-approvals" ? dashboardPreferences.pending_approval_count
+                        : action.id === "offers" ? offerCount : action.id === "swap-approvals" ? swapCount : null} />
                   </Grid>
                 ))}
               </Grid>
@@ -307,11 +424,17 @@ const MobileManagerHome = ({
             )
           )}
         </Box>
-      </Stack>
+      </Stack>}
 
-      <Dialog open={customizeOpen} onClose={() => !preferencesSaving && setCustomizeOpen(false)} fullWidth maxWidth="md">
+      <Dialog open={customizeOpen} onClose={() => !preferencesSaving && setCustomizeOpen(false)} fullWidth maxWidth="md"
+        PaperProps={active ? { sx: {
+          backgroundImage: "none", borderRadius: { xs: 1, md: 2 }, m: { xs: 1, md: 3 },
+          width: { xs: "calc(100% - 16px)", md: "100%" },
+          maxHeight: "calc(100dvh - 24px)", "& .MuiDialogContent-root": { px: { xs: 1.5, md: 3 } },
+          "& .MuiIconButton-root": { minWidth: 44, minHeight: 44 },
+        } } : undefined}>
         <DialogTitle sx={{ pr: 6 }}>
-          Customize mobile dashboard
+          {active ? "Customize dashboard" : "Customize mobile dashboard"}
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.4 }}>
             This layout follows your account across phones and tablets.
           </Typography>

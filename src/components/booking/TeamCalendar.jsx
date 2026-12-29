@@ -1,5 +1,6 @@
 import React, { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Autocomplete, Avatar, Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Tooltip, Typography } from "@mui/material";
+import { eventStatus, statusLabel } from "../signature/BookingSurfaces";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import moment from "moment-timezone";
 import { availableMinutes, countBookings, durationLabel, groupOverlaps, teamColumns, teamDay } from "./calendarPresentation";
@@ -35,7 +36,7 @@ function ArtistHeading({ artist, start, end, showFree }) {
   );
 }
 
-function TeamEvent({ event, artist, zone, offset, height, renderLabel, onEvent }) {
+function TeamEvent({ event, artist, zone, offset, height, renderLabel, onEvent, palette }) {
   const y = Math.max(0, offset(event.start));
   const size = Math.min(height, offset(event.end)) - y;
   const p = event.extendedProps;
@@ -46,10 +47,12 @@ function TeamEvent({ event, artist, zone, offset, height, renderLabel, onEvent }
   const service = single && (p.bookingMeta?.service?.name || p.service_name);
   const start = moment.tz(event.start, zone);
   const end = moment.tz(event.end, zone);
-  const description = [artist.name, event.title, name, service || (single && p.meeting_title),
+  const label = palette && statusLabel[eventStatus(p)];
+  const description = [artist.name, event.title, name, service || (single && p.meeting_title), label,
     start.format("ddd, MMM D, h:mm A") + " – " + end.format(start.isSame(end, "day") ? "h:mm A" : "MMM D, h:mm A"),
     zone, duration, p.protected && !p.booked && "Protected"]
     .filter(Boolean).join(" · ");
+  const color = palette?.[eventStatus(p)] || event;
   const locked = p.protected && !p.booked && !p.blocked;
   return (
     <Tooltip title={description} placement="right" arrow disableTouchListener>
@@ -57,7 +60,7 @@ function TeamEvent({ event, artist, zone, offset, height, renderLabel, onEvent }
       onClick={() => onEvent(event)}
       sx={{ position: "absolute", top: y, height: size, left: 2, right: 2, overflow: "hidden",
         textAlign: "left", cursor: "pointer", border: 0, borderLeft: "4px solid",
-        borderColor: event.borderColor, bgcolor: event.backgroundColor, color: "text.primary",
+        borderColor: color.borderColor, bgcolor: color.backgroundColor, color: "text.primary",
         borderRadius: 0.75, p: 0, pr: locked && size >= 16 ? 2 : 0,
         "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", zIndex: 1 } }}>
       {size >= 14 && renderLabel(event, size < 36 ? "single" : "double")}
@@ -69,7 +72,7 @@ function TeamEvent({ event, artist, zone, offset, height, renderLabel, onEvent }
 }
 
 export default function TeamCalendar({ date, zone, events, team, mobile, onSelect, renderList, renderLabel, onEvent,
-  density, setDensity, gridActions, ready, initialScroll }) {
+  density, setDensity, gridActions, ready, initialScroll, palette, failed }) {
   const [from, setFrom] = useState(8);
   const [until, setUntil] = useState(18);
   const [activeOnly, setActiveOnly] = useState(false);
@@ -78,10 +81,13 @@ export default function TeamCalendar({ date, zone, events, team, mobile, onSelec
   const grid = useRef(null);
   const position = useRef(null);
   const { rows, start, end } = useMemo(() => teamDay(events, date, zone), [date, zone, events]);
-  const selectedIds = selected.filter(id => team.artists.some(artist => String(artist.id) === id));
-  const columns = teamColumns(team.artists, rows, { query, selected: selectedIds, activeOnly })
-    .filter(artist => team.selected === "all" || String(artist.id) === String(team.selected));
-  const visible = columns.flatMap(artist => artist.items).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  const selectedIds = useMemo(() => selected.filter(id =>
+    team.artists.some(artist => String(artist.id) === id)), [team.artists, selected]);
+  const columns = useMemo(() => teamColumns(team.artists, rows, { query, selected: selectedIds, activeOnly })
+    .filter(artist => team.selected === "all" || String(artist.id) === String(team.selected)),
+    [team.artists, rows, query, selectedIds, activeOnly, team.selected]);
+  const visible = useMemo(() => columns.flatMap(artist => artist.items)
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start)), [columns]);
   const scale = densityScale[density];
   const height = end.diff(start, "minutes") * scale;
   const offset = value => (+new Date(value) - +start) / 60000 * scale;
@@ -123,7 +129,8 @@ export default function TeamCalendar({ date, zone, events, team, mobile, onSelec
   return (
     <Stack spacing={0.75} sx={{ minWidth: 0 }}>
       <Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap"
-        sx={{ "& select": { minHeight: 36, color: "text.primary", bgcolor: "background.paper" } }}>
+        sx={{ "& select": { minHeight: 36, color: "text.primary", bgcolor: "background.paper" },
+          ...(palette && { py: 0.75, "& .MuiFormControlLabel-root": { m: 0 }, "& .MuiOutlinedInput-root": { borderRadius: 1.5 } }) }}>
         {mobile ? (
           <Autocomplete size="small" sx={{ flex: "1 1 120px", minWidth: 0 }}
             options={mobileArtists} getOptionLabel={artist => artist.name}
@@ -143,8 +150,8 @@ export default function TeamCalendar({ date, zone, events, team, mobile, onSelec
             </MenuItem>)}
           </TextField>
         )}
-        {!mobile && <TextField size="small" label="Search artists" value={query} onChange={e => setQuery(e.target.value)}
-          sx={{ width: 160 }}/>}
+        {!mobile && <TextField size="small" label="Search artists" InputLabelProps={palette ? { shrink: true } : undefined} value={query} onChange={e => setQuery(e.target.value)}
+          sx={{ width: palette ? 205 : 160 }}/>}
         <FormControlLabel control={<Checkbox size="small" checked={activeOnly} onChange={e => setActiveOnly(e.target.checked)}/>}
           label="With activity"/>
         {!mobile && (query || activeOnly || selectedIds.length > 0 || team.selected !== "all") &&
@@ -164,7 +171,7 @@ export default function TeamCalendar({ date, zone, events, team, mobile, onSelec
           </Box>
         </>}
       </Stack>
-      {!columns.length ? <Stack alignItems="start">
+      {palette && (!ready || failed) ? null : !columns.length ? <Stack alignItems="start">
         <Typography>No artists match these filters.</Typography>
         <Button onClick={resetFilters}>Clear artist filters</Button>
       </Stack> : mobile ? renderList(visible) : (
@@ -175,7 +182,7 @@ export default function TeamCalendar({ date, zone, events, team, mobile, onSelec
           {[{ id: "hours", name: "Time" }, ...columns].map(artist =>
             <Box key={artist.id} sx={{ position: "sticky", top: 0, left: artist.id === "hours" ? 0 : undefined,
               zIndex: artist.id === "hours" ? 4 : 2, bgcolor: "background.paper", fontWeight: 700,
-              p: 1, borderBottom: 1, borderColor: "divider" }}>
+              p: 1, borderBottom: 1, borderColor: "divider", ...(palette && { bgcolor: "background.default" }) }}>
               {artist.id === "hours" ? "Time" : <ArtistHeading artist={artist} start={start} end={end} showFree={team.showFree}/>}
             </Box>)}
           <Box sx={{ height, position: "sticky", left: 0, zIndex: 1, bgcolor: "background.paper" }}>
@@ -190,7 +197,7 @@ export default function TeamCalendar({ date, zone, events, team, mobile, onSelec
               {hourMarks.map(tick => <Box key={+tick} sx={{ position: "absolute", top: offset(tick),
                 width: "100%", borderTop: 1, borderColor: "divider" }}/>)}
               {groupOverlaps(artist.items, 2).map(event => <TeamEvent key={event.id} event={event}
-                artist={artist} zone={zone} offset={offset} height={height} renderLabel={renderLabel} onEvent={onEvent}/>)}
+                artist={artist} zone={zone} offset={offset} height={height} renderLabel={renderLabel} onEvent={onEvent} palette={palette}/>)}
             </Box>
           ))}
         </Box>

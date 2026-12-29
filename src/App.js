@@ -32,7 +32,8 @@ import { getSupportWorkspaceContext } from "./utils/supportWorkspaceAccess";
 import { normalizeClientOrderReturnPath } from "./utils/transactionalFrameBridge";
 
 // Components
-import MainNav from "./landing/components/MainNav";
+import WorkspaceShell from "./components/signature/WorkspaceShell";
+import { SignatureBoundary } from "./components/signature/Signature";
 import Footer from "./components/Footer";
 import PublicLayout from "./layouts/PublicLayout";
 import LandingLayout from "./layouts/LandingLayout";
@@ -914,15 +915,10 @@ const AppContent = ({ token, setToken }) => {
   }
 
   const content = (
+    <SignatureBoundary token={token} location={location} api={api} eligible={showAppChrome && !isCustomDomain}>
     <BillingBannerProvider>
       <BillingUpgradeController />
-      {showAppChrome && (
-        <>
-          <MainNav token={token} setToken={setToken} />
-        </>
-      )}
-
-      <Box className="main-content">
+      <WorkspaceShell token={token} setToken={setToken} showAppChrome={showAppChrome}>
         <Routes>
           <Route path="/public/company-marketing/unsubscribe/:token" element={<CompanyMarketingUnsubscribeBridge />} />
           <Route path="/admin/login" element={<PlatformAdminLogin />} />
@@ -1473,7 +1469,7 @@ const AppContent = ({ token, setToken }) => {
           {/* 404 */}
           <Route path="*" element={<Typography sx={{ mt: 5, textAlign: "center" }}>Page Not Found</Typography>} />
         </Routes>
-      </Box>
+      </WorkspaceShell>
 
       {showAppChrome && <Footer />}
       {!isEmbed && showChatBot && !chatbotSuppressedByOverlay && !chatbotSuppressedByRoute && (
@@ -1484,6 +1480,7 @@ const AppContent = ({ token, setToken }) => {
         />
       )}
     </BillingBannerProvider>
+    </SignatureBoundary>
   );
 
   return effectiveTheme ? (

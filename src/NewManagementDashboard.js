@@ -1,3 +1,4 @@
+import { useBookingSurface, useBookingDialog } from "./components/signature/BookingSurfaces";
 // src/pages/NewManagementDashboard.js
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -108,7 +109,8 @@ import GlobalBillingBanner from "./components/billing/GlobalBillingBanner";
 import SettingsAiAssistants from "./pages/sections/SettingsAiAssistants";
 
 import { useNavigate, useLocation } from "react-router-dom";
-import api from "./utils/api";
+import api, { stripeConnect } from "./utils/api";
+import { isSupportedCurrency, normalizeCurrency } from "./utils/currency";
 import { withManagerBookingPaymentBreakdown } from "./utils/bookingPaymentBreakdown";
 import { beginKioskCustomerHandoff } from "./utils/kioskHandoff";
 import jsPDF from "jspdf";
@@ -176,7 +178,8 @@ import ClientProfileSettings from "./pages/client/ClientProfileSettings";
 import ManagerJobOpeningsPage from "./pages/manager/ManagerJobOpeningsPage";
 import EmployeeManagementHelpDrawer from "./pages/sections/management/components/EmployeeManagementHelpDrawer";
 import EmployeeProfileAuditTimeline from "./pages/Payroll/EmployeeProfileAuditTimeline";
-import MobileManagerHome from "./components/manager/MobileManagerHome";
+import MobileManagerHome, { ManagerDock } from "./components/manager/MobileManagerHome";
+import { navigationSurface, useSignature } from "./components/signature/Signature";
 import useManagerDashboardPreferences from "./components/manager/useManagerDashboardPreferences";
 import BusinessFinanceShell from "./pages/finance/BusinessFinanceShell";
 import OwnershipTransferDialog from "./components/manager/OwnershipTransferDialog";
@@ -824,7 +827,33 @@ const AvailableShiftsPanel = ({ token, openFullScreenOnMount = false, onCloseFul
 /* ─────────────────────────────────────────────────────────
    BookingCheckoutPanel — calendar + quick actions
 ─────────────────────────────────────────────────────────── */
+const checkoutStatus = booking => {
+  const status = String(booking.payment_status || "").toLowerCase();
+  return ["partial", "partial_payment", "partially_paid"].includes(status) ? "partially_paid" : status;
+};
+
+function checkoutCurrency(booking) {
+  const contract = booking?.currency_contract;
+  if (contract && contract.status !== "resolved") return "";
+  const code = normalizeCurrency(contract ? contract.currency : booking?.currency);
+  return isSupportedCurrency(code) ? code : "";
+}
+
+function checkoutBalance(booking) {
+  const amount = booking.amount_contract;
+  const currency = checkoutCurrency(booking);
+  if (amount?.status !== "resolved" || !currency ||
+      !Number.isSafeInteger(amount.remaining_cents) || amount.remaining_cents <= 0) return null;
+  return new Intl.NumberFormat(undefined, { style: "currency", currency,
+    currencyDisplay: "code" }).format(amount.remaining_cents / 100);
+}
+
 export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
+  const surface = useBookingSurface();
+  const checkoutDialog = useBookingDialog();
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [paymentFilter, setPaymentFilter] = useState("");
+  const [connect, setConnect] = useState(null);
   const { t } = useTranslation();
   const theme = useTheme();
   const navigate = useNavigate();
@@ -879,6 +908,19 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
   const canCollectPaymentsSelf = Boolean(currentUserInfo?.can_collect_payments_self);
   const isSelfOnly = currentUserInfo?.effective_permissions?.checkout_scope === "self" ||
     (currentUserInfo?.effective_permissions?.checkout_scope == null && canCollectPaymentsSelf && !isManager && !canManageShifts);
+  const compactCheckout = Boolean(surface && isSmall);
+  const checkProvider = Boolean(surface && detailsOpen && isManager && !isSelfOnly);
+  useEffect(() => {
+    setConnect(null);
+    if (!checkProvider || !stripeConnect) return;
+    let current = true;
+    stripeConnect.getStatus().then(result => {
+      if (current) setConnect(result);
+    }).catch(() => {
+      if (current) setConnect({ unavailable: true });
+    });
+    return () => { current = false; };
+  }, [checkProvider, currentUserInfo?.id, currentUserInfo?.company_id]);
   const canManageAvailability = currentUserInfo?.effective_permissions?.can_manage_team_availability ?? (isManager || canManageShifts);
   const pillButtonSx = (active) => ({
     textTransform: "none",
@@ -1078,7 +1120,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
     })
     .filter(Boolean);
 
-  const selectedDayBookings = useMemo(
+  const dayBookings = useMemo(
     () => bookingsForCalendarDate(filteredBookings, selectedDate, calendarTimezone),
     [calendarTimezone, filteredBookings, selectedDate]
   );
@@ -1363,8 +1405,11 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
   const openBookingDetails = useCallback((booking) => {
     if (!booking) return;
     setSelected(booking);
+    const amount = booking.amount_contract;
+    const remaining = amount?.status === "resolved" && Number.isSafeInteger(amount.remaining_cents) &&
+      amount.remaining_cents >= 0 ? amount.remaining_cents / 100 : null;
     const baseCandidate =
-      booking?.base_amount ??
+      booking?.base_amount ?? remaining ??
       booking?.base_price ??
       booking?.service?.base_price ??
       booking?.amount ??
@@ -1372,7 +1417,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
       0;
     const baseValue = Number.isFinite(Number(baseCandidate)) ? Number(baseCandidate) : 0;
     const hasBase =
-      booking?.base_amount != null ||
+      remaining != null || booking?.base_amount != null ||
       booking?.base_price != null ||
       booking?.service?.base_price != null ||
       booking?.amount != null ||
@@ -1453,6 +1498,10 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
     calendarRef.current?.getApi()?.changeView(nextView);
   };
 
+  const selectedDayBookings = compactCheckout && paymentFilter
+    ? dayBookings.filter(b => checkoutStatus(b) === paymentFilter) : dayBookings;
+  const paymentOptions = [...new Set(["paid", "unpaid", "partially_paid", ...filteredBookings.map(checkoutStatus)])].filter(Boolean);
+
   const handleToday = () => {
     const today = calendarDateKey(new Date(), calendarTimezone);
     setSelectedDate(today);
@@ -1522,7 +1571,6 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
       });
       return;
     }
-    const currency = (selected?.currency || "USD").toUpperCase();
     const description = `Booking #${selected.id} • ${selected?.service?.name || "Service"}`;
     try {
       const payload = withManagerBookingPaymentBreakdown({
@@ -1609,7 +1657,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
 
   const handleOfflinePaymentRecorded = async (result) => {
     const totalCents = result?.payment?.total_cents;
-    const currency = result?.payment?.currency || selected?.currency || "USD";
+    const currency = result?.payment?.currency || checkoutCurrency(selected);
     const totalLabel = Number.isInteger(totalCents) ? ` ${(totalCents / 100).toFixed(2)} ${currency}` : "";
     setSnackbar({ open: true, message: `Offline payment recorded.${totalLabel}`, severity: "success" });
     setDetailsOpen(false);
@@ -1728,7 +1776,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
   const offlinePaymentBlocked = ["paid", "package", "refunded", "partially_refunded", "partial_refund"].includes(paymentKey);
   const bookingCanBeManaged = isManager && !["cancelled", "completed"].includes(statusKey);
   const hasCardOnFile = Boolean(selected?.has_card_on_file || selected?.card_on_file);
-  const currency = (selected?.currency || "USD").toUpperCase();
+  const currency = checkoutCurrency(selected);
   const baseCents = toCents(baseAmount);
   const extraCents = toCents(extraAmount);
   const tipCents =
@@ -1751,8 +1799,10 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
       : invoiceUrl
       ? "Copy payment link"
       : "Create payment link";
+  const providerBlocked = checkProvider && (connect?.connected === false || connect?.charges_enabled === false);
+  const needsProvider = paymentMethod !== "offline" && !(paymentMethod === "payment-link" && invoiceUrl);
   const paymentActionDisabled =
-    !selected ||
+    !selected || (needsProvider && (providerBlocked || !currency)) ||
     (paymentMethod === "offline" ? offlinePaymentBlocked : isPaid(paymentKey)) ||
     (paymentMethod === "saved-card" && !hasCardOnFile);
 
@@ -1881,7 +1931,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
           },
         }}
       />
-      <Stack spacing={{ xs: 1.5, sm: 2 }} sx={{ minWidth: 0 }}>
+      <Stack spacing={{ xs: 1.5, sm: 2 }} sx={{ ...surface, minWidth: 0 }}>
         <Stack direction="row" spacing={1} alignItems="center">
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography variant="h5" fontWeight={700} sx={{ fontSize: { xs: "1.25rem", sm: undefined } }}>
@@ -1982,7 +2032,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
                   </FormControl>
                 </>
               )}
-              <ToggleButtonGroup
+              {(!compactCheckout || showCalendar) && <ToggleButtonGroup
                 value={calendarView}
                 exclusive
                 onChange={handleCalendarViewChange}
@@ -1997,12 +2047,35 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
                 <ToggleButton value="timeGridDay">Day</ToggleButton>
                 <ToggleButton value="timeGridWeek">Week</ToggleButton>
                 <ToggleButton value="dayGridMonth">Month</ToggleButton>
-              </ToggleButtonGroup>
+              </ToggleButtonGroup>}
             </Stack>
           </AccordionDetails>
         </Accordion>
 
-        <Paper
+        {compactCheckout && <Stack spacing={1}>
+          <Stack direction="row" spacing={1}>
+            <Button variant="outlined" onClick={handleToday}>Today</Button>
+            <Button variant="outlined" aria-pressed={showCalendar} onClick={() => {
+              if (!showCalendar) setCalendarView("timeGridDay");
+              setShowCalendar(!showCalendar);
+            }}>{showCalendar ? "Day list" : "Calendar"}</Button>
+          </Stack>
+          <TextField type="date" size="small" label="Selected date" InputLabelProps={{ shrink: true }}
+            value={selectedDate} onChange={event => {
+              if (event.target.value) {
+                setSelectedDate(event.target.value);
+                calendarRef.current?.getApi()?.gotoDate(event.target.value);
+              }
+            }}/>
+          <TextField select label="Payment status" size="small" value={paymentFilter}
+            onChange={event => setPaymentFilter(event.target.value)}>
+            <MenuItem value="">All payments</MenuItem>
+            {paymentOptions.map(status => <MenuItem key={status} value={status} sx={{ textTransform: "capitalize" }}>
+              {status.replaceAll("_", " ")}
+            </MenuItem>)}
+          </TextField>
+        </Stack>}
+        {(!compactCheckout || showCalendar) && <Paper
           className="booking-checkout-calendar"
           sx={{
             p: { xs: 1, sm: 2 },
@@ -2046,7 +2119,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
             eventDisplay="block"
             nowIndicator
           />
-        </Paper>
+        </Paper>}
 
         <Paper
           ref={selectedDayBookingsRef}
@@ -2086,7 +2159,9 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
             <Stack spacing={1}>
               {selectedDayBookings.map((booking) => {
                 const bookingStatus = String(booking.status || "booked").replaceAll("_", " ");
-                const paymentStatus = String(booking.payment_status || "unpaid").replaceAll("_", " ");
+                const paymentStatus = (surface ? checkoutStatus(booking) || "Status unavailable" :
+                  String(booking.payment_status || "unpaid")).replaceAll("_", " ");
+                const balance = surface && booking.status !== "cancelled" && checkoutBalance(booking);
                 const cancelled = String(booking.status || "").toLowerCase() === "cancelled";
                 return (
                   <Paper
@@ -2120,10 +2195,12 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
                         <Typography fontWeight={800}>{formatBookingCalendarTime(booking, undefined, calendarTimezone)}</Typography>
                       </Box>
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography fontWeight={700} noWrap>{booking?.service?.name || "Service"}</Typography>
+                        <Typography fontWeight={700} noWrap={!surface}>{booking?.service?.name || "Service"}</Typography>
                         <Typography variant="body2" color="text.secondary">
-                          {booking?.client?.full_name || booking?.client?.email || "Client"} • {booking?.recruiter?.full_name || "Provider"}
+                          {booking?.client?.full_name || booking?.client?.email || "Client"} • {booking?.recruiter?.full_name ||
+                            (surface && recruiterDisplayName(recruiters.find(r => String(r.id) === String(booking.recruiter?.id || booking.recruiter_id)))) || "Provider"}
                         </Typography>
+                        {balance && <Typography variant="body2" fontWeight={700}>Remaining · {balance}</Typography>}
                       </Box>
                       <Stack direction="row" gap={0.75} flexWrap="wrap">
                         <Chip size="small" label={bookingStatus} sx={{ textTransform: "capitalize" }} />
@@ -2437,6 +2514,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
       </Dialog>
 
       <Dialog
+        sx={checkoutDialog}
         open={detailsOpen}
         onClose={() => setDetailsOpen(false)}
         maxWidth="md"
@@ -2504,7 +2582,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
                         <Chip size="small" label={selected.status || "booked"} sx={{ textTransform: "capitalize" }} />
                         <Chip
                           size="small"
-                          label={selected.payment_status || "unpaid"}
+                          label={selected.payment_status || (surface ? "Status unavailable" : "unpaid")}
                           color={isPaid(paymentKey) ? "success" : "default"}
                           variant="outlined"
                           sx={{ textTransform: "capitalize" }}
@@ -2609,7 +2687,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
                     Amount due
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    Currency: {currency}
+                    Currency: {currency || "Unavailable"}
                   </Typography>
                 </Stack>
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
@@ -2700,6 +2778,15 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
                     This booking is already marked as paid. Payment actions are disabled.
                   </Alert>
                 ) : null}
+                {!currency && !isPaid(paymentKey) && <Alert severity="warning" sx={{ mb: 1.5 }}>
+                  {selected?.currency_contract?.message || "Refresh this booking to verify its currency before collecting online."}
+                </Alert>}
+                {providerBlocked && !isPaid(paymentKey) && <Alert severity="warning" sx={{ mb: 1.5 }}>
+                  Stripe payments are unavailable. Check the business connection or use an eligible offline payment.
+                </Alert>}
+                {checkProvider && connect?.unavailable && <Alert severity="info" sx={{ mb: 1.5 }}>
+                  Stripe connection status is unavailable. Payment eligibility will be checked on submission.
+                </Alert>}
                 <FormControl component="fieldset" fullWidth>
                   <RadioGroup
                     aria-label="Payment method"
@@ -2846,6 +2933,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
           sx={{
             px: { xs: 2, sm: 3 },
             py: { xs: 1.25, sm: 1.5 },
+            pb: surface ? "max(12px, env(safe-area-inset-bottom))" : undefined,
             borderTop: `1px solid ${theme.palette.divider}`,
             justifyContent: "space-between",
             gap: 1,
@@ -2856,7 +2944,7 @@ export const BookingCheckoutPanel = ({ token, currentUserInfo }) => {
             variant="contained"
             onClick={handlePrimaryPaymentAction}
             disabled={paymentActionDisabled}
-            sx={{ minHeight: 42 }}
+            sx={{ minHeight: 44, flex: surface ? 1 : undefined }}
           >
             {paymentActionLabel}
           </Button>
@@ -2987,16 +3075,18 @@ const NewManagementDashboard = ({
   token,
   initialView,
   sectionOnly = false,
+  navigationOnly = false,
   supportMode = false,
   supportCapabilities = [],
 }) => {
   const theme = useTheme();
+  const { active: signature, available: preview, checking, retainHome, account } = useSignature();
   const isRtl = theme.direction === "rtl";
   const navigate = useNavigate();
   const location = useLocation();
   const { t, i18n } = useTranslation();
   const tManager = (key, fallback) => t(key, { defaultValue: fallback });
-  const [currentUserInfo, setCurrentUserInfo] = useState(null);
+  const [currentUserInfo, setCurrentUserInfo] = useState(navigationOnly ? account : null);
   const isManager = useMemo(() => {
     if (currentUserInfo) return Boolean(currentUserInfo.is_manager);
     const stored = (typeof window !== "undefined" && window.localStorage.getItem("role")) || "";
@@ -3008,7 +3098,7 @@ const NewManagementDashboard = ({
     savedOffers: navigationSavedOffers = [],
     notificationServices: navigationNotificationServices = [],
     package: navigationWebsiteDesignPackage,
-  } = useWebsiteDesignOffer({ enabled: isManager });
+  } = useWebsiteDesignOffer({ enabled: isManager && !navigationOnly });
   // The badge is a notification count, not a count of every purchase option.
   // A claimed/saved offer stays available on Offers without remaining pending.
   const eligibleWebsiteDesignAssignments = navigationNotificationAssignments.filter((assignment) => navigationNotificationServices.some((service) => service.service_key === assignment.promotion?.service_key && service.available && service.original_amount === assignment.promotion?.original_amount && String(service.currency || "").toLowerCase() === String(assignment.promotion?.currency || "").toLowerCase()));
@@ -3248,8 +3338,8 @@ const NewManagementDashboard = ({
   }, [isMobileViewport]);
 
   useEffect(() => {
-    localStorage.setItem("manager_selected_view", selectedView);
-  }, [selectedView]);
+    if (!navigationOnly) localStorage.setItem("manager_selected_view", selectedView);
+  }, [selectedView, navigationOnly]);
 
   useEffect(() => {
     if (selectedView === "time-tracking" && previousSelectedViewRef.current !== "time-tracking") {
@@ -3267,8 +3357,8 @@ const NewManagementDashboard = ({
         setCurrentUserInfo(null);
       }
     };
-    if (token) fetchUser();
-  }, [token]);
+    if (token && !navigationOnly) fetchUser();
+  }, [token, navigationOnly]);
 
   useEffect(() => {
     const loadBillingStatus = async () => {
@@ -3282,28 +3372,28 @@ const NewManagementDashboard = ({
         }
       }
     };
-    if (token && isManager) {
+    if (token && isManager && !navigationOnly) {
       loadBillingStatus();
     }
-  }, [token, isManager]);
+  }, [token, isManager, navigationOnly]);
 
   useEffect(() => {
-    if (supportMode) return;
-    if (hasManagerWorkspaceAccess && !isMobileViewport && selectedView === "__landing__") {
+    if (supportMode || navigationOnly) return;
+    if (hasManagerWorkspaceAccess && !isMobileViewport && !preview && !checking && !retainHome && selectedView === "__landing__") {
       const desktopDefault = allowedViewKeys.find((key) => key !== "__landing__") || "employee-management";
       setSelectedView(desktopDefault);
     }
-  }, [allowedViewKeys, hasManagerWorkspaceAccess, isMobileViewport, selectedView, supportMode]);
+  }, [allowedViewKeys, hasManagerWorkspaceAccess, isMobileViewport, preview, checking, retainHome, selectedView, supportMode, navigationOnly]);
 
   useEffect(() => {
-    if (supportMode) return;
+    if (supportMode || navigationOnly) return;
     if (!hasManagerWorkspaceAccess || !isMobileViewport) return;
     if (initialView) return;
     if (location.pathname !== "/manager/dashboard") return;
     if (selectedView !== "__landing__") {
       setSelectedView("__landing__");
     }
-  }, [hasManagerWorkspaceAccess, initialView, isMobileViewport, location.pathname, selectedView, supportMode]);
+  }, [hasManagerWorkspaceAccess, initialView, isMobileViewport, location.pathname, selectedView, supportMode, navigationOnly]);
 
   useEffect(() => {
     if (initialView && initialView !== selectedView) {
@@ -3324,14 +3414,14 @@ const NewManagementDashboard = ({
   }, [menuItems, selectedView]);
 
   useEffect(() => {
-    if (supportMode) return;
+    if (supportMode || navigationOnly) return;
     if (!currentUserInfo) return;
     if (isManager) return;
     if (!allowedViewKeys.length) return;
     if (!allowedViewKeys.includes(selectedView)) {
       setSelectedView(allowedViewKeys[0]);
     }
-  }, [currentUserInfo, isManager, allowedViewKeys, selectedView, supportMode]);
+  }, [currentUserInfo, isManager, allowedViewKeys, selectedView, supportMode, navigationOnly]);
 
   // Landing activity feed
   useEffect(() => {
@@ -3353,24 +3443,24 @@ const NewManagementDashboard = ({
 
   // Employee management data loading
   useEffect(() => {
-    if (token && ["employee-management", "roles-permissions"].includes(selectedView)) {
+    if (!navigationOnly && token && ["employee-management", "roles-permissions"].includes(selectedView)) {
       fetchDepartments();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, selectedView]);
 
   useEffect(() => {
-    if (token && selectedView === "employee-management") fetchEmployees();
+    if (!navigationOnly && token && selectedView === "employee-management") fetchEmployees();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, departmentFilter, selectedView, includeArchivedEmployees, isManager]);
 
   useEffect(() => {
-    if (token && selectedView === "employee-management" && isManager) fetchConversionRequests();
+    if (!navigationOnly && token && selectedView === "employee-management" && isManager) fetchConversionRequests();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, selectedView, isManager]);
 
   useEffect(() => {
-    if (token && selectedView === "overview") {
+    if (!navigationOnly && token && selectedView === "overview") {
       fetchEmployees({ ignoreFilter: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3660,11 +3750,18 @@ const NewManagementDashboard = ({
       : allowedViewKeys[0] || selectedView;
     switch (effectiveView) {
       case "__landing__":
-        if (hasManagerWorkspaceAccess && isMobileViewport) {
+        if (hasManagerWorkspaceAccess && (isMobileViewport || preview || checking || retainHome)) {
           return (
+            <>
+            <Box sx={{ display: { xs: "block", lg: signature || !allowedViewKeys.includes("operations-launcher") ? "block" : "none" } }}>
             <MobileManagerHome
+              allowedViewKeys={allowedViewKeys}
+              onHome={() => handleNavSelect("__landing__")}
+              onMore={() => setMobileDrawerOpen(true)}
+              onSetup={allowedViewKeys.includes("operations-launcher") ? () => handleNavSelect("operations-launcher") : null}
               currentUserInfo={currentUserInfo}
               swapRequests={swapRequests}
+              offerCount={websiteDesignOfferBadgeCount}
               dashboardPreferences={dashboardPreferences.preferences}
               preferencesLoading={dashboardPreferences.loading}
               preferencesSaving={dashboardPreferences.saving}
@@ -3674,6 +3771,11 @@ const NewManagementDashboard = ({
               onEmployeeView={() => navigate("/employee/my-time")}
               canUseEmployeeView={isManager}
             />
+            </Box>
+            {!isMobileViewport && allowedViewKeys.includes("operations-launcher") && (
+              <Box sx={{ display: signature ? "none" : "block" }}><OperationsLauncher /></Box>
+            )}
+            </>
           );
         }
         return (
@@ -4849,6 +4951,7 @@ const NewManagementDashboard = ({
     backdropFilter: "none",
     opacity: 1,
     boxShadow: `0 22px 54px ${alpha(theme.palette.common.black, theme.palette.mode === "dark" ? 0.42 : 0.16)}`,
+    ...(signature && navigationSurface),
   };
 
   const drawerContent = (
@@ -4881,7 +4984,8 @@ const NewManagementDashboard = ({
             </IconButton>
           </>
         ) : (
-          <IconButton onClick={() => setIsDrawerOpen((prev) => !prev)} size="small">
+          <IconButton aria-label={drawerExpanded ? "Collapse manager navigation" : "Expand manager navigation"}
+            onClick={() => setIsDrawerOpen((prev) => !prev)} size="small">
             <MenuIcon />
           </IconButton>
         )}
@@ -4925,8 +5029,9 @@ const NewManagementDashboard = ({
           />
         )}
         <List>
-          {isMobileViewport && hasManagerWorkspaceAccess && !navigationQuery.trim() && (
+          {(isMobileViewport || preview) && hasManagerWorkspaceAccess && !navigationQuery.trim() && (
             <ListItemButton
+              aria-label="Manager Home"
               selected={selectedView === "__landing__"}
               onClick={() => handleNavSelect("__landing__")}
               sx={navItemSx(selectedView === "__landing__")}
@@ -4981,6 +5086,7 @@ const NewManagementDashboard = ({
               <Box key={item.key}>
                 <Tooltip title={item.tooltip || item.label} placement="right" arrow>
                   <ListItemButton
+                    aria-expanded={isOpen}
                     selected={groupActive}
                     onClick={() => {
                       let defaultView = selectedView;
@@ -5015,6 +5121,7 @@ const NewManagementDashboard = ({
                     {item.children.map((child) => (
                       <ListItemButton
                         key={child.key}
+                        aria-label={child.label}
                         selected={selectedView === child.key}
                         disabled={child.key === "shift-monitoring"}
                         onClick={(event) => {
@@ -5063,8 +5170,9 @@ const NewManagementDashboard = ({
   }
 
   return (
-    <Box sx={{ display: "flex", minHeight: "100vh", width: "100%" }}>
-      <CssBaseline />
+    <Box sx={{ display: "flex", minHeight: navigationOnly ? 0 : "100vh",
+      width: navigationOnly ? "auto" : "100%", flexShrink: navigationOnly ? 0 : undefined }}>
+      {!navigationOnly && <CssBaseline />}
       <Box
         component="nav"
         sx={{ width: { lg: drawerWidthCurrent }, flexShrink: { lg: 0 } }}
@@ -5113,7 +5221,7 @@ const NewManagementDashboard = ({
         </Drawer>
       </Box>
 
-      <Box
+      {!navigationOnly && <Box
         component="main"
         sx={{
           flexGrow: 1,
@@ -5128,6 +5236,7 @@ const NewManagementDashboard = ({
           maxWidth: "none",
           mt: 0,
           overflowX: "hidden",
+          ...(signature && { backgroundImage: "none", pb: { xs: "calc(96px + env(safe-area-inset-bottom))", md: 3 } }),
         }}
       >
         {billingStatusError && (
@@ -5137,8 +5246,13 @@ const NewManagementDashboard = ({
         )}
         {selectedView !== "team" && <GlobalBillingBanner />}
         {renderView()}
-      </Box>
-      <WebsiteDesignOfferPopup
+        {signature && hasManagerWorkspaceAccess && ["overview", "employee-profiles", "training", "communications",
+          "dispatch-tracking", "finance-overview", "finance-work-orders", "clients"].includes(selectedView) &&
+          <ManagerDock preferences={dashboardPreferences.preferences} currentUserInfo={currentUserInfo}
+            current={selectedView} allowedViewKeys={allowedViewKeys} onOpenAction={handleDashboardAction}
+            onHome={() => handleNavSelect("__landing__")} onMore={() => setMobileDrawerOpen(true)} />}
+      </Box>}
+      {!navigationOnly && <WebsiteDesignOfferPopup
         enabled={Boolean(token && isManager && currentUserInfo && !supportMode)}
         currentUserInfo={currentUserInfo}
         offer={navigationWebsiteDesignOffer}
@@ -5149,7 +5263,7 @@ const NewManagementDashboard = ({
         suppress={selectedView === "offers" || location.pathname.includes("/manager/offers")}
         onBuildItYourself={() => handleNavSelect("website-pages")}
         onOpenOffers={(serviceKey, promotionCode) => handleNavSelect("offers", serviceKey && serviceKey !== "website_design_basic" ? { requestedTier: { key: serviceKey, code: promotionCode } } : { websiteDesignDetail: true })}
-      />
+      />}
     </Box>
   );
 };

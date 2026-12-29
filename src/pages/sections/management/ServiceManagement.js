@@ -47,6 +47,7 @@ import {
   ExpandMore,
 } from "@mui/icons-material";
 import api from "../../../utils/api";
+import { useSignature } from "../../../components/signature/Signature";
 import CategoryAutocomplete from "../../../components/common/CategoryAutocomplete";
 import CategoryManagerDialog from "../../../components/common/CategoryManagerDialog";
 import TutorialHelpCard from "../../../components/tutorials/TutorialHelpCard";
@@ -94,6 +95,7 @@ const toDateTimeLocalInput = (value) => {
 
 const ServiceManagement = ({ token, supportMode = false }) => {
   const { t, i18n } = useTranslation();
+  const { active: signature } = useSignature();
 
   const [services, setServices] = useState([]);
   const [serviceCategories, setServiceCategories] = useState([]);
@@ -141,10 +143,12 @@ const ServiceManagement = ({ token, supportMode = false }) => {
           />
         ),
       },
-      { field: "name", headerName: t("manager.service.columns.name"), flex: 1 },
+      { field: "name", headerName: t("manager.service.columns.name"), flex: 1,
+        ...(signature && { minWidth: 165 }) },
       {
         field: "category",
         headerName: t("manager.service.columns.category"),
+        ...(signature && { minWidth: 140 }),
         flex: 1,
         valueGetter: (params) => params.row.category || "Uncategorized",
       },
@@ -198,7 +202,7 @@ const ServiceManagement = ({ token, supportMode = false }) => {
         ),
       },
     ],
-    [i18n.language, t]
+    [i18n.language, t, signature]
   );
 
   const localeText = useMemo(
@@ -557,8 +561,9 @@ const ServiceManagement = ({ token, supportMode = false }) => {
   };
 
   return (
-    <Box p={3}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}>
+    <Box p={signature ? { xs: 1.5, sm: 3 } : 3}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}
+        sx={signature ? { flexWrap: "wrap", gap: 1 } : undefined}>
         <Typography variant="h4">{t("manager.service.title")}</Typography>
         <Button
           variant="outlined"
@@ -604,6 +609,8 @@ const ServiceManagement = ({ token, supportMode = false }) => {
 
       <Paper>
         <DataGrid
+          sx={signature ? { "& .MuiDataGrid-cell": { whiteSpace: "nowrap" },
+            "& .MuiDataGrid-footerContainer": { flexWrap: "wrap" } } : undefined}
           rows={services}
           loading={loading}
           autoHeight

@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useBookingSurface } from "../signature/BookingSurfaces";
+import { useSignature } from "../signature/Signature";
 import {
   Alert,
   Box,
@@ -11,6 +13,7 @@ import {
   Paper,
   Stack,
   Switch,
+  TextField,
   Typography,
 } from "@mui/material";
 import ArrowDownwardOutlinedIcon from "@mui/icons-material/ArrowDownwardOutlined";
@@ -21,6 +24,7 @@ import ManagerDashboardActionIcon from "./ManagerDashboardActionIcon";
 import {
   MANAGER_DASHBOARD_ACTION_BY_ID,
   MANAGER_DASHBOARD_PRESETS,
+  MANAGER_DASHBOARD_SECTIONS,
   WORKFORCE_DASHBOARD_ACTION_IDS,
   availableManagerDashboardActions,
 } from "./managerDashboardActions";
@@ -66,7 +70,14 @@ export default function ManagerDashboardPreferencesEditor({
   const [actionIds, setActionIds] = useState([]);
   const [showWorkforceCards, setShowWorkforceCards] = useState(false);
   const [presetKey, setPresetKey] = useState("custom");
+  const { active: signature } = useSignature();
+  const surface = useBookingSurface();
   const [localError, setLocalError] = useState("");
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const matching = availableActions.filter(action =>
+    [action.label, action.section, action.description].some(value => value.toLowerCase().includes(query))
+  );
 
   useEffect(() => {
     setActionIds(orderedIntersection(preferences?.action_ids || [], availableIds, maxActions));
@@ -141,30 +152,47 @@ export default function ManagerDashboardPreferencesEditor({
   }
 
   return (
-    <Stack spacing={1.5}>
+    <Stack spacing={1.5} sx={signature ? {
+      ...surface,
+      "& > .MuiPaper-root": { boxShadow: "none", borderRadius: 2, p: { xs: 1.5, sm: 2 } },
+      "& .MuiPaper-root[aria-pressed=true]": { borderColor: "primary.main", bgcolor: "action.selected" },
+      "& .MuiFormControlLabel-root:hover": { bgcolor: "action.hover" },
+    } : undefined}>
       {(error || localError) && <Alert severity="warning">{localError || error}</Alert>}
 
       <EditorSection component="section" aria-labelledby="dashboard-presets-heading">
-        <Typography id="dashboard-presets-heading" variant="subtitle1" fontWeight={800}>Start with a workspace preset</Typography>
+        <Typography id="dashboard-presets-heading" variant="subtitle1" fontWeight={800}>
+          {signature ? "Workspace presets" : "Start with a workspace preset"}
+        </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
           Presets only arrange shortcuts. They never change permissions.
         </Typography>
-        <Grid container spacing={1.25} sx={{ mt: 0.5 }}>
-          {MANAGER_DASHBOARD_PRESETS.map((preset) => {
-            const supportedCount = orderedIntersection(preset.actionIds, availableIds, maxActions).length;
-            if (!supportedCount) return null;
-            const active = presetKey === preset.id;
-            return (
-              <Grid item xs={12} sm={6} lg={3} key={preset.id}>
+        <Box sx={{ mt: 1.5, containerType: "inline-size" }}>
+          <Box sx={{
+            display: "flex", flexWrap: "wrap", gap: 1.25,
+            "& > button": { flex: "1 1 100%" },
+            "@container (min-width: 380px)": { "& > button": { flexBasis: "calc((100% - 10px) / 2)" } },
+            "@container (min-width: 570px)": { "& > button": { flexBasis: "calc((100% - 20px) / 3)" } },
+            "@container (min-width: 900px)": { "& > button": { flexBasis: "calc((100% - 40px) / 5)" } },
+          }}>
+            {MANAGER_DASHBOARD_PRESETS.map((preset) => {
+              if (preset.id === "appointments-beauty" && !availableIds.includes("booking-calendar")) return null;
+              const supportedCount = orderedIntersection(preset.actionIds, availableIds, maxActions).length;
+              if (!supportedCount) return null;
+              const active = presetKey === preset.id;
+              return (
                 <Paper
+                  key={preset.id}
                   component="button"
                   type="button"
                   variant="outlined"
                   onClick={() => applyPreset(preset)}
                   aria-pressed={active}
                   sx={(theme) => ({
-                    width: "100%",
+                    minWidth: 0,
                     minHeight: 84,
+                    ...(signature && { backgroundImage: "none", boxShadow: "none", borderRadius: 1,
+                      "&:focus-visible": { outline: "3px solid #e77427", outlineOffset: 2 } }),
                     p: 1.25,
                     textAlign: "left",
                     cursor: "pointer",
@@ -181,10 +209,10 @@ export default function ManagerDashboardPreferencesEditor({
                     {preset.description}
                   </Typography>
                 </Paper>
-              </Grid>
-            );
-          })}
-        </Grid>
+              );
+            })}
+          </Box>
+        </Box>
       </EditorSection>
 
       <EditorSection component="section" aria-labelledby="dashboard-actions-heading">
@@ -216,12 +244,12 @@ export default function ManagerDashboardPreferencesEditor({
             return (
               <Grid item xs={12} md={6} key={actionId}>
                 <Paper variant="outlined" sx={{ p: 1, borderRadius: 1, height: "100%" }}>
-                  <Stack direction="row" alignItems="center" spacing={1}>
+                  <Stack direction="row" alignItems="center" spacing={{ xs: 0.25, sm: 1 }}>
                     <Box sx={{ color: "primary.main", display: "grid", placeItems: "center" }}>
                       <ManagerDashboardActionIcon icon={action.icon} fontSize="small" />
                     </Box>
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography fontWeight={750}>{action.label}</Typography>
+                      <Typography fontWeight={750} sx={{ fontSize: { xs: 14, sm: 16 }, overflowWrap: "anywhere" }}>{action.label}</Typography>
                       <Typography variant="caption" color="text.secondary">{action.section}</Typography>
                     </Box>
                     <IconButton size="small" aria-label={`Move ${action.label} up`} onClick={() => move(index, -1)} disabled={index === 0}>
@@ -246,45 +274,56 @@ export default function ManagerDashboardPreferencesEditor({
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, mb: 1 }}>
           Select tools to add them to your ordered quick actions above.
         </Typography>
-        <Grid container spacing={0.75}>
-          {availableActions.map((action) => (
-            <Grid item xs={12} sm={6} lg={4} key={action.id}>
-              <FormControlLabel
-                sx={{
-                  width: "100%",
-                  m: 0,
-                  px: 1,
-                  py: 0.5,
-                  minHeight: 44,
-                  border: "1px solid",
-                  borderColor: "divider",
-                  borderRadius: 1,
-                  alignItems: "center",
-                }}
-                control={<Checkbox checked={selected.has(action.id)} onChange={() => toggleAction(action.id)} />}
-                label={
-                  <Stack direction="row" spacing={0.75} alignItems="center">
-                    <Typography variant="body2" fontWeight={700}>{action.label}</Typography>
-                    {action.addon && (
-                      <Chip
-                        label="Add-on"
-                        size="small"
-                        sx={(theme) => ({
-                          height: 22,
-                          borderRadius: 1,
-                          color: theme.palette.warning.dark,
-                          backgroundColor: theme.palette.warning.light,
-                          border: `1px solid ${theme.palette.warning.main}`,
-                          fontWeight: 700,
-                        })}
-                      />
-                    )}
-                  </Stack>
-                }
-              />
+        <TextField size="small" label="Search tools" type="search" fullWidth value={search}
+          onChange={event => setSearch(event.target.value)} />
+        {!matching.length && <Typography sx={{ mt: 1 }}>No matching tools</Typography>}
+        {MANAGER_DASHBOARD_SECTIONS.map(section => {
+          const tools = matching.filter(action => action.section === section);
+          if (!tools.length) return null;
+          return <Box key={section} sx={{ mt: 1.5 }}>
+            <Typography component="h3" variant="subtitle2" fontWeight={800} sx={{ mb: 0.75 }}>{section}</Typography>
+            <Grid container spacing={0.75}>
+              {tools.map((action) => (
+                <Grid item xs={12} sm={6} lg={4} key={action.id}>
+                  <FormControlLabel
+                    sx={{
+                      width: "100%",
+                      m: 0,
+                      px: 1,
+                      py: 0.5,
+                      minHeight: 44,
+                      border: "1px solid",
+                      borderColor: signature && selected.has(action.id) ? "primary.main" : "divider",
+                      bgcolor: signature && selected.has(action.id) ? "action.selected" : undefined,
+                      borderRadius: 1,
+                      alignItems: "center",
+                    }}
+                    control={<Checkbox checked={selected.has(action.id)} onChange={() => toggleAction(action.id)} />}
+                    label={
+                      <Stack direction="row" spacing={0.75} alignItems="center">
+                        <Typography variant="body2" fontWeight={700}>{action.label}</Typography>
+                        {action.addon && (
+                          <Chip
+                            label="Add-on"
+                            size="small"
+                            sx={(theme) => ({
+                              height: 22,
+                              borderRadius: 1,
+                              color: theme.palette.warning.dark,
+                              backgroundColor: theme.palette.warning.light,
+                              border: `1px solid ${theme.palette.warning.main}`,
+                              fontWeight: 700,
+                            })}
+                          />
+                        )}
+                      </Stack>
+                    }
+                  />
+                </Grid>
+              ))}
             </Grid>
-          ))}
-        </Grid>
+          </Box>;
+        })}
       </EditorSection>
 
       {workforceAvailable && (
@@ -316,13 +355,15 @@ export default function ManagerDashboardPreferencesEditor({
         direction={{ xs: "column-reverse", sm: "row" }}
         justifyContent="space-between"
         gap={1}
-        sx={{ pt: 0.5 }}
+        sx={signature ? { position: "sticky", bottom: 0, zIndex: 1, bgcolor: "background.paper",
+          borderTop: "1px solid", borderColor: "divider", py: 1.5, pb: "max(12px, env(safe-area-inset-bottom))",
+          "@media (max-height: 520px)": { position: "static" } } : { pt: 0.5 }}
       >
         <Button startIcon={<RestartAltOutlinedIcon />} onClick={restoreDefault} disabled={saving}>
           Restore recommended layout
         </Button>
         <Button variant="contained" onClick={submit} disabled={saving || !actionIds.length}>
-          {saving ? "Saving…" : "Save mobile dashboard"}
+          {saving ? "Saving…" : signature ? "Save dashboard" : "Save mobile dashboard"}
         </Button>
       </Stack>
     </Stack>

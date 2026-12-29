@@ -1,3 +1,4 @@
+import { useBookingDialog, useBookingSurface, sheet } from "./components/signature/BookingSurfaces";
 // src/pages/sections/MySetmoreCalendar.js
 // UI decisions:
 // - Use theme tokens for all calendar colors and surfaces (no hard-coded hex in renderers).
@@ -55,6 +56,8 @@ import { useTranslation } from "react-i18next";
  * Adds employee-side actions if manager permitted in /api/employee/permissions.
  */
 export default function MySetmoreCalendar({ token, initialDate, permissions = {}, onAddAvailability }) {
+  const surface = useBookingSurface();
+  const dialog = useBookingDialog();
   const { t } = useTranslation();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
@@ -740,6 +743,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
   return (
     <Box
       sx={{
+        ...surface,
         display: "flex",
         flexDirection: "column",
         minHeight: 0,
@@ -1022,7 +1026,8 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
           </Collapse>
           <BookingCalendar calendarRef={calRef} props={baseCalProps} mobile={isSmDown}
             view={calendarView} changeView={setCalendarView} date={selectedDate}
-            selectDate={setSelectedDate} ready={!loading}/>
+            selectDate={setSelectedDate} ready={!loading}
+            onMismatch={() => setErr("The calendar changed. Select the time again.")} failed={err === "Failed to load your availability."}/>
         </Paper>
 
         <Paper sx={{ p: 2, flex: "0 0 auto", display: { xs: "none", sm: "block" } }} elevation={1}>
@@ -1081,7 +1086,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
         onBlocked={() => { setSlotDialog(null); setMsg("Time blocked"); fetchEvents(); }}/>}
 
       {/* Day Actions dialog */}
-      <Dialog open={dayDialogOpen} onClose={() => setDayDialogOpen(false)} maxWidth="xs" fullWidth>
+      <Dialog sx={dialog} open={dayDialogOpen} onClose={() => setDayDialogOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>
           {dayMode === "close-day" && "Close entire day"}
           {dayMode === "close-before" && "Close BEFORE time"}
@@ -1135,7 +1140,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
         </DialogActions>
       </Dialog>
 
-      {appointmentAction && <Dialog open onClose={() => !appointmentSaving && setAppointmentAction(null)}>
+      {appointmentAction && <Dialog sx={dialog} open onClose={() => !appointmentSaving && setAppointmentAction(null)}>
         <DialogTitle>{appointmentAction === "cancel" ? "Cancel this appointment?" : "Mark this appointment as a no-show?"}</DialogTitle>
         <DialogContent>{detail?.title} · {moment.tz(detail?.start, zone).format("ddd, MMM D, h:mm A")} · {zone}</DialogContent>
         <DialogActions>
@@ -1154,6 +1159,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
           PaperProps={{
             role: "dialog", "aria-label": "Booking details",
             sx: {
+              ...(surface && sheet),
               maxHeight: "85dvh",
               borderTopLeftRadius: theme.shape.borderRadius,
               borderTopRightRadius: theme.shape.borderRadius,
@@ -1172,7 +1178,7 @@ export default function MySetmoreCalendar({ token, initialDate, permissions = {}
           </Box>
         </Drawer>
       ) : (
-        <Dialog open={detailOpen} onClose={() => setDetailOpen(false)} maxWidth="sm" fullWidth>
+        <Dialog sx={dialog} open={detailOpen} onClose={() => setDetailOpen(false)} maxWidth="sm" fullWidth>
           <DialogTitle sx={{ fontWeight: 800, letterSpacing: 0.2 }}>Booking Details</DialogTitle>
           <DialogContent
             dividers

@@ -1,4 +1,5 @@
 import React from "react";
+import { useSignature } from "../../components/signature/Signature";
 import { Alert, Button, Stack } from "@mui/material";
 import { useLocation, useNavigate } from "react-router-dom";
 import RecruiterTabs from "../../components/recruiter/RecruiterTabs";
@@ -9,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import useEmployeePermissions from "../../components/recruiter/useEmployeePermissions";
 
 const RecruiterMyTimePage = ({ token }) => {
+  const { active } = useSignature();
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
@@ -59,7 +61,7 @@ const RecruiterMyTimePage = ({ token }) => {
             Viewing Employee Workspace (Manager Mode)
           </Alert>
         )}
-        <SecondEmployeeShiftView employeePolish isManager={permissions?.is_manager === true} />
+        <SecondEmployeeShiftView hideHeading={active} employeePolish isManager={permissions?.is_manager === true} />
       </Stack>
     </ManagementFrame>
   );

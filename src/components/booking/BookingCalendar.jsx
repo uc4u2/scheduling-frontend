@@ -1,3 +1,4 @@
+import { useBookingDialog, sheet, summaryPanel, toolbar, useEventPalette, eventStatus, statusLabel } from "../signature/BookingSurfaces";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import TeamCalendar from "./TeamCalendar";
 import { canBlockInterval, countBookings, groupOverlaps } from "./calendarPresentation";
@@ -5,7 +6,7 @@ import FullCalendar from "@fullcalendar/react";
 import moment from "moment-timezone";
 import {
   Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Drawer,
-  IconButton, Stack, ToggleButton, ToggleButtonGroup, Typography,
+  IconButton, Skeleton, Stack, ToggleButton, ToggleButtonGroup, Typography, useMediaQuery,
 } from "@mui/material";
 import ChevronLeft from "@mui/icons-material/ChevronLeft";
 import ChevronRight from "@mui/icons-material/ChevronRight";
@@ -18,7 +19,7 @@ const customer = ({ extendedProps: p }) => p.__kind === "appointment" || p.slotK
 const available = ({ extendedProps: p }) => !p.booked && !p.protected &&
   (p.slotKind === "available" || p.__kind === "availability");
 
-export function EventLabel({ event, zone, artist, compact }) {
+export function EventLabel({ event, zone, artist, compact, signature }) {
   const p = event.extendedProps;
   const start = moment.tz(event.start, zone);
   const end = moment.tz(event.end, zone);
@@ -28,17 +29,19 @@ export function EventLabel({ event, zone, artist, compact }) {
   const service = booked ? p.service_name || p.bookingMeta?.service?.name : "";
   const title = p.appointment_ids?.length > 1 ? `${p.appointment_ids.length} appointments` :
     booked ? name || service || "Appointment" : p.slotKind === "meeting" ? p.meeting_title || event.title : event.title;
+  const status = signature && statusLabel[eventStatus(p)];
+  const label = status ? title + " · " + status : title;
   if (compact) {
     const line = { whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" };
-    return <Box sx={{ px: 0.5, fontSize: 12, lineHeight: "14px" }}>
-      <Box sx={{ ...line, fontWeight: 700 }}>{title}</Box>
+    return <Box sx={{ px: 0.5, fontSize: signature ? 13 : 12, lineHeight: "14px" }}>
+      <Box sx={{ ...line, fontWeight: 700 }}>{label}</Box>
       {compact === "double" && <Box sx={line}>{[name && service, time].filter(Boolean).join(" · ")}</Box>}
     </Box>;
   }
   return (
     <Box sx={{ minWidth: 0, py: 0.25, px: 0.5, lineHeight: 1.25, overflowWrap: "anywhere" }}>
-      <Box sx={{ fontSize: 13, fontWeight: 700 }}>{title}</Box>
-      <Box sx={{ fontSize: 12 }}>{[name && service, time].filter(Boolean).join(" · ")}
+      <Box sx={{ fontSize: signature ? 14 : 13, fontWeight: 700 }}>{label}</Box>
+      <Box sx={{ fontSize: signature ? 13 : 12 }}>{[name && service, time].filter(Boolean).join(" · ")}
         {artist && <> · <span>{artist}</span></>}
       </Box>
     </Box>
@@ -88,6 +91,7 @@ export function initialScroll(events, date, zone, now = new Date(), workingStart
 }
 
 export function CalendarPanel({ mobile, title, onClose, children }) {
+  const dialog = useBookingDialog();
   const content = (
     <>
       <DialogTitle id="calendar-action-title">{title}</DialogTitle>
@@ -98,23 +102,24 @@ export function CalendarPanel({ mobile, title, onClose, children }) {
   return mobile ? (
     <Drawer open anchor="bottom" onClose={onClose} sx={{ zIndex: theme => theme.zIndex.modal + 1 }}
       PaperProps={{ role: "dialog", "aria-labelledby": "calendar-action-title",
-        sx: { maxHeight: "85dvh", borderRadius: "16px 16px 0 0", pb: "env(safe-area-inset-bottom)" } }}>
+        sx: { ...(dialog && sheet), maxHeight: "85dvh", borderRadius: "16px 16px 0 0", pb: "env(safe-area-inset-bottom)" } }}>
       {content}
     </Drawer>
   ) : (
-    <Dialog open fullWidth maxWidth="xs" aria-labelledby="calendar-action-title" onClose={onClose}>
+    <Dialog sx={dialog} open fullWidth maxWidth="xs" aria-labelledby="calendar-action-title" onClose={onClose}>
       {content}
     </Dialog>
   );
 }
 
 export function SlotActions({ slot, mobile, artist, onClose, onEdit, onDelete, onMeeting, onAdd, onBlock, onBook }) {
+  const dialog = useBookingDialog();
   const [confirm, setConfirm] = useState(false);
   const displayTime = value => moment(value, "HH:mm").format("h:mm A");
   return (
     <CalendarPanel mobile={mobile} title={slot.blocked ? "Blocked time" : slot.empty ? "Selected time" : slot.booked ? "Reserved time" : slot.protected ? "Protected slot" : "Available time"} onClose={onClose}>
       <Stack spacing={1.5}>
-        {artist && <Typography fontWeight={700}>{artist}</Typography>}
+        {artist && <Typography fontWeight={700} sx={dialog ? summaryPanel : undefined}>{artist}</Typography>}
         <Typography>{moment(slot.localDate).format("ddd, MMM D, YYYY")} · {displayTime(slot.startHH)}{slot.endHH && ` – ${displayTime(slot.endHH)}`}</Typography>
         <Typography variant="body2" color="text.secondary">{slot.tz}</Typography>
         {slot.booked && <Typography>{slot.service_name || slot.meeting_title || "This time is reserved."}</Typography>}
@@ -133,8 +138,9 @@ export function SlotActions({ slot, mobile, artist, onClose, onEdit, onDelete, o
 }
 
 export function DeleteSlotDialog({ onClose, onDelete }) {
+  const dialog = useBookingDialog();
   return (
-    <Dialog open onClose={onClose} sx={{ zIndex: theme => theme.zIndex.modal + 2 }} aria-labelledby="confirm-slot-delete">
+    <Dialog open onClose={onClose} sx={{ ...dialog, zIndex: theme => theme.zIndex.modal + 2 }} aria-labelledby="confirm-slot-delete">
       <DialogTitle id="confirm-slot-delete">Delete this availability?</DialogTitle>
       <DialogContent>This removes the selected free slot from your booking calendar.</DialogContent>
       <DialogActions>
@@ -145,16 +151,33 @@ export function DeleteSlotDialog({ onClose, onDelete }) {
   );
 }
 
-export default function BookingCalendar({ calendarRef, props, mobile, view, changeView, date, selectDate, ready, workingStart, artist, team }) {
+export default function BookingCalendar({ calendarRef, props, mobile, view, changeView, date, selectDate, ready, workingStart, artist, team, failed, onMismatch }) {
   const { events, timeZone: zone, eventClick, weekends } = props;
+  const palette = useEventPalette();
+  const signature = Boolean(palette);
+  const touch = useRef(null);
+  const paint = event => palette?.[eventStatus(event.extendedProps)] || event;
+  const eventIdentity = event => {
+    const p = event.extendedProps;
+    return [event.id, p.recruiter_id, p.availability_id, p.appointment_id, p.appointment_ids,
+      +new Date(event.start), +new Date(event.end)].join("|");
+  };
   const teamView = Boolean(team && view === "team");
   const [density, setDensity] = useCalendarPreference("team-density", team?.permissions,
     value => ["Compact", "Standard", "Comfortable"].includes(value), "Standard");
   const teamGrid = useRef(null);
   const [overlap, setOverlap] = useState(null);
-  const calendarEvents = useMemo(() => mobile && view === "timeGridDay" ?
-    groupOverlaps(events) : events, [events, mobile, view]);
-  const openEvent = event => {
+  const calendarEvents = useMemo(() => {
+    const rows = mobile && view === "timeGridDay" ? groupOverlaps(events) : events;
+    return palette ? rows.map(event => ({ ...event, ...palette[eventStatus(event.extendedProps)] })) : rows;
+  }, [events, mobile, view, palette]);
+  const openEvent = (event, click) => {
+    const started = touch.current;
+    touch.current = null;
+    if (started && click?.detail && started !== eventIdentity(event)) {
+      onMismatch?.();
+      return;
+    }
     const group = event.extendedProps.overlapGroup;
     if (group) setOverlap(group);
     else {
@@ -164,6 +187,8 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
   };
   const month = view === "dayGridMonth";
   const week = view === "timeGridWeek";
+  const narrow = useMediaQuery("(max-width: 1199px)");
+  const agendaWeek = week && (mobile || (signature && narrow));
   const today = calendarDateKey(new Date(), zone);
   const day = moment(date);
   const start = day.clone().startOf("week");
@@ -186,7 +211,7 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
   const active = useRef(null);
   useEffect(() => {
     const api = calendarRef.current?.getApi?.();
-    if (teamView || (mobile && week)) {
+    if (teamView || agendaWeek) {
       active.current = null;
       return;
     }
@@ -206,7 +231,7 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [calendarRef, date, events, mobile, month, position, ready, teamView, view, week, workingStart, zone]);
+  }, [agendaWeek, calendarRef, date, events, mobile, month, position, ready, teamView, view, workingStart, zone]);
 
   const move = step => selectDate(day.clone().add(step, month ? "month" : week ? "week" : "day").format("YYYY-MM-DD"));
   const selectDay = key => {
@@ -216,17 +241,18 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
   const renderList = items => {
     return (
       <Stack spacing={0.75}>
-        {!items.length && <Typography variant="body2" color="text.secondary">No events</Typography>}
+        {!items.length && !(signature && (!ready || failed)) &&
+          <Typography variant="body2" color="text.secondary">No events</Typography>}
         {items.map(event => (
           <Button key={event.id} variant="outlined" fullWidth
             sx={{ justifyContent: "start", textAlign: "left", py: 1, minHeight: 44, textTransform: "none",
-              borderLeftWidth: 4, borderColor: event.borderColor, color: "text.primary", bgcolor: event.backgroundColor }}
-            onClick={() => {
-
-              openEvent(event);
-            }}>
-            <Box>
-              <EventLabel event={event} zone={zone} artist={artist?.(event.extendedProps)}/>
+              borderInlineStartWidth: 4, borderColor: paint(event).borderColor, color: "text.primary",
+              bgcolor: paint(event).backgroundColor, overflowWrap: "anywhere" }}
+            onPointerDown={e => { touch.current = e.pointerType === "touch" ? eventIdentity(event) : null; }}
+            onPointerCancel={() => { touch.current = null; }}
+            onClick={e => openEvent(event, e)}>
+            <Box sx={signature ? { minWidth: 0, fontWeight: 500 } : undefined}>
+              <EventLabel event={event} zone={zone} artist={artist?.(event.extendedProps)} signature={signature}/>
             </Box>
           </Button>
         ))}
@@ -236,13 +262,13 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
 
   const monthCell = info => {
     const key = calendarDateKey(info.date, zone);
-    const items = byDay.get(key) || [];
+    const items = signature && (!ready || failed) ? [] : byDay.get(key) || [];
     const count = countBookings(items);
     const free = items.some(available);
     const other = items.filter(event => !customer(event) && !available(event)).length;
     const status = [count && `${count} appointments`, free && "Available", other && `${other} other events`].filter(Boolean);
     return (
-      <Box component="button" type="button" aria-label={`${moment(key).format("MMMM D, YYYY")}: ${status.join(", ") || "No events"}`}
+      <Box component="button" type="button" aria-label={`${moment(key).format("MMMM D, YYYY")}: ${signature && (!ready || failed) ? "Unavailable" : status.join(", ") || "No events"}`}
         aria-pressed={key === date} onClick={e => { e.stopPropagation(); selectDay(key); }}
         sx={{ width: "100%", minHeight: 42, background: "transparent", color: "inherit", border: 0,
           cursor: "pointer", p: 0, fontSize: 13, fontWeight: 600 }}>
@@ -274,14 +300,17 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
 
       ".fc .fc-scroller-liquid-absolute": { overscrollBehaviorY: "contain" },
       ".fc .fc-timegrid-slot-label-cushion": { fontSize: 11, whiteSpace: "nowrap" } }}>
-      <Stack direction={{ xs: "column", md: "row" }} alignItems="stretch" spacing={0.5} sx={{ mb: 0.75 }}>
+      <Stack direction={{ xs: "column", md: "row" }} alignItems="stretch" spacing={0.5}
+        sx={{ ...(signature && toolbar), mb: 0.75 }}>
         <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, value) => changeView(value)}
           aria-label="Calendar view" sx={{ "& button": { flex: 1, minHeight: 40, px: team ? 0.5 : 2, textTransform: "none" } }}>
           {Object.entries(team ? { ...views, team: "Team" } : views).map(([key, label]) => <ToggleButton key={key} value={key}>{label}</ToggleButton>)}
         </ToggleButtonGroup>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" flex={1}>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" flex={1}
+          sx={signature ? { flexWrap: "wrap", rowGap: 0.5, justifyContent: { md: "flex-end" },
+            columnGap: { md: 1.5 }, "& .MuiIconButton-root": { minWidth: 36, px: 0.5 } } : undefined}>
           <IconButton aria-label="Previous" onClick={() => move(-1)}><ChevronLeft/></IconButton>
-          <Typography fontWeight={700} variant="body2" aria-live="polite" sx={{ fontSize: { xs: 13, sm: 15 }, textAlign: "center" }}>
+          <Typography fontWeight={700} variant="body2" aria-live="polite" sx={{ fontSize: { xs: 13, sm: 15 }, textAlign: "center", ...(signature && { minWidth: { md: 175 } }) }}>
             {month ? day.format("MMMM YYYY") : week ? `${start.format("MMM D")} – ${days[days.length - 1].format("MMM D")}` : day.format(mobile ? "ddd, MMM D" : "ddd, MMM D, YYYY")}
           </Typography>
           <IconButton aria-label="Next" onClick={() => move(1)}><ChevronRight/></IconButton>
@@ -289,13 +318,14 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
           <IconButton aria-label="Choose date" aria-expanded={showPicker} onClick={() => setShowPicker(!showPicker)}>
             <CalendarToday fontSize="small" color="primary"/>
           </IconButton>
-          {!month && date === today && !(mobile && week) && !(mobile && teamView) && <Button size="small" sx={{ minWidth: 0, px: 0.5 }}
+          {!month && date === today && !agendaWeek && !(mobile && teamView) && <Button size="small" sx={{ minWidth: 0, px: 0.5 }}
             onClick={() => {
               if (teamView) teamGrid.current?.scrollToNow();
               else calendarRef.current?.getApi()?.scrollToTime(moment.tz(zone).subtract(15, "minutes").format("HH:mm:ss"));
             }}>Now</Button>}
         </Stack>
       </Stack>
+      {signature && !ready && <Skeleton variant="rounded" height={48} aria-label="Loading calendar" />}
       {showPicker && <Box component="input" type="date" aria-label="Calendar date" value={date}
         onChange={e => {
           if (e.target.value) selectDate(e.target.value);
@@ -314,8 +344,9 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
         <TeamCalendar date={date} zone={zone} events={team.events} team={team} mobile={mobile}
           gridActions={teamGrid} density={density} setDensity={setDensity} ready={ready} initialScroll={initialScroll}
           onSelect={team.onSelect} renderList={renderList} onEvent={openEvent}
-          renderLabel={(event, compact) => <EventLabel event={event} zone={zone} compact={compact}/>}/>
-      ) : mobile && week ? (
+          palette={palette} failed={failed}
+          renderLabel={(event, compact) => <EventLabel event={event} zone={zone} compact={compact} signature={signature}/>}/>
+      ) : agendaWeek ? (
         <Stack spacing={1.25}>
           {days.map(d => {
             const key = d.format("YYYY-MM-DD");
@@ -325,7 +356,7 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
             <Button onClick={() => { selectDate(d.format("YYYY-MM-DD")); changeView("timeGridDay"); }}
               sx={{ textTransform: "none", fontWeight: 700, justifyContent: "space-between", minHeight: 40 }} fullWidth>
               {d.format("ddd, MMM D")} <Typography variant="caption" color="text.secondary">
-                {entries.length ? `${count} appointment${count === 1 ? "" : "s"}` : "No events"}
+                {signature && (!ready || failed) ? null : entries.length ? `${count} appointment${count === 1 ? "" : "s"}` : "No events"}
               </Typography>
             </Button>
             {entries.length > 0 && renderList(entries)}
@@ -337,13 +368,14 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
           headerToolbar={false} navLinks={false}
           allDaySlot={events.some(event => event.allDay)}
           dayHeaders={month || week || !mobile} scrollTimeReset={false} eventInteractive
-          expandRows={!(mobile && month)} eventMinHeight={mobile ? 30 : 24}
+          expandRows={!(mobile && month)} eventMinHeight={signature ? 0 : mobile ? 30 : 24}
           dayHeaderFormat={mobile ? { weekday: "short" } : undefined}
           height={month ? (mobile ? "auto" : 540) : mobile ? "max(350px, calc(100dvh - 242px))" : 700}
           events={mobile && month ? [] : calendarEvents}
           eventClick={info => info.event.extendedProps.overlapGroup ? openEvent(info.event) : eventClick(info)}
-          eventContent={info => info.event.extendedProps.overlapGroup ?
-            <EventLabel event={info.event} zone={zone}/> : props.eventContent(info)}
+          eventContent={info => info.event.extendedProps.overlapGroup || signature ?
+            <EventLabel event={info.event} zone={zone} signature={signature}
+              artist={artist?.(info.event.extendedProps)} /> : props.eventContent(info)}
           dayCellContent={mobile && month ? monthCell : undefined}
           dayCellClassNames={info => calendarDateKey(info.date, zone) === date ? ["calendar-selected"] : []}
           dateClick={info => mobile && month ? selectDay(info.dateStr.slice(0, 10)) : props.dateClick(info)}/>
@@ -353,7 +385,9 @@ export default function BookingCalendar({ calendarRef, props, mobile, view, chan
       {mobile && month && (
         <Box sx={{ mt: 1 }}>
           <Typography variant="caption" color="text.secondary">Number of appointments · Green dot for availability · Square for other events</Typography>
-          <Typography fontWeight={700} sx={{ my: 1 }}>{day.format("dddd, MMM D")} · {countBookings(byDay.get(date) || [])} appointments</Typography>
+          <Typography fontWeight={700} sx={{ my: 1 }}>{day.format("dddd, MMM D")}
+            {(!signature || (ready && !failed)) && <> · {countBookings(byDay.get(date) || [])} appointments</>}
+          </Typography>
           {renderList(byDay.get(date) || [])}
         </Box>
       )}

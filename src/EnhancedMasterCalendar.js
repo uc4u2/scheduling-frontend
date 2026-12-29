@@ -1,3 +1,4 @@
+import { useBookingSurface } from "./components/signature/BookingSurfaces";
 // src/pages/sections/EnhancedMasterCalendar.js
 import React, { useState, useEffect } from "react";
 import FullCalendar from "@fullcalendar/react";
@@ -25,6 +26,7 @@ import api from "./utils/api";
 import { getUserTimezone } from "./utils/timezone";   // adjust path if needed
 import { isoFromParts } from "./utils/datetime";
 const EnhancedMasterCalendar = ({ token }) => {
+  const surface = useBookingSurface();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
 
@@ -105,7 +107,7 @@ const EnhancedMasterCalendar = ({ token }) => {
 
   /* ─────────── render ─────────── */
   return (
-    <Box sx={{ my: 3, backgroundColor: theme.palette.background.default }}>
+    <Box sx={{ ...surface, my: 3, backgroundColor: theme.palette.background.default }}>
       <Typography variant="h5" gutterBottom sx={{ color: theme.palette.text.primary }}>
         Enhanced Master Calendar
       </Typography>

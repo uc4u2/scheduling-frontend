@@ -16,6 +16,8 @@ import {
   Tab,
   Stack,
   CircularProgress,
+  useMediaQuery,
+  Paper,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import api from "../../utils/api";
@@ -152,6 +154,7 @@ const formatVariantOptions = (options) =>
     .join(" • ");
 
 export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) {
+  const narrow = useMediaQuery("(max-width: 899px)");
   const [activeSlice, setActiveSlice] = useState(0);
 
   const [bookings, setBookings] = useState([]);
@@ -533,6 +536,21 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
     return "default";
   };
 
+  const bookingActions = row => (
+    <Stack direction="row" spacing={1} sx={narrow ? { "& .MuiButton-root": { minHeight: 44 } } : undefined}>
+      <Button size="small" variant={narrow ? "outlined" : "text"} onClick={() => handleView(row)}>View</Button>
+      {row.status !== "cancelled" && row.status !== "unavailable" && (
+        <Button size="small" color="error" variant="outlined" onClick={() => handleCancel(row)}>Cancel</Button>
+      )}
+    </Stack>
+  );
+  const bookingTimes = row => {
+    const date = row.local_date || row.date || "";
+    const start = (row.local_start_time || row.start_time || "") + slotOccurrenceLabel(row.start_utc, row.timezone);
+    const end = (row.local_end_date && row.local_end_date !== date ? row.local_end_date + " " : "") +
+      (row.local_end_time || row.end_time || "") + slotOccurrenceLabel(row.end_utc, row.timezone);
+    return { date, start, end };
+  };
   const columns = [
     { field: "id", headerName: "ID", width: 80 },
     {
@@ -545,16 +563,13 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
       field: "start_time",
       headerName: "Start",
       width: 155,
-      valueGetter: (p) => (p.row.local_start_time || p.row.start_time || "") + slotOccurrenceLabel(p.row.start_utc, p.row.timezone),
+      valueGetter: (p) => bookingTimes(p.row).start,
     },
     {
       field: "end_time",
       headerName: "End",
       width: 190,
-      valueGetter: (p) => (
-        p.row.local_end_date && p.row.local_end_date !== (p.row.local_date || p.row.date)
-          ? p.row.local_end_date + " " : ""
-      ) + (p.row.local_end_time || p.row.end_time || "") + slotOccurrenceLabel(p.row.end_utc, p.row.timezone),
+      valueGetter: (p) => bookingTimes(p.row).end,
     },
     { field: "timezone", headerName: "Timezone", width: 180 },
     {
@@ -564,7 +579,7 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
       renderCell: (params) => (
         <Chip
           label={params.value === "unavailable" ? "Unavailable" : params.value}
-          color={getStatusColor(params.value)}
+          sx={readableChipSx(getStatusColor(params.value))}
           size="small"
         />
       ),
@@ -574,28 +589,7 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
       field: "actions",
       headerName: "Actions",
       width: 220,
-      renderCell: (params) => {
-        const isDisabled =
-          params.row.status === "cancelled" || params.row.status === "unavailable";
-        return (
-          <Box>
-            <Button size="small" onClick={() => handleView(params.row)}>
-              View
-            </Button>
-            {!isDisabled && (
-              <Button
-                size="small"
-                color="error"
-                variant="outlined"
-                sx={{ ml: 1 }}
-                onClick={() => handleCancel(params.row)}
-              >
-                Cancel
-              </Button>
-            )}
-          </Box>
-        );
-      },
+      renderCell: ({ row }) => bookingActions(row),
     },
   ];
 
@@ -678,7 +672,26 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
         <Tab label="Orders" />
       </Tabs>
 
-      {activeSlice === 0 ? (
+      {activeSlice === 0 ? narrow ? (
+        <Stack spacing={1.5} sx={{ overflowWrap: "anywhere" }}>
+          {bookings.map(row => {
+            const { date, start, end } = bookingTimes(row);
+            return <Paper key={row.id} variant="outlined" sx={{ p: 2, borderRadius: 2, boxShadow: "none",
+              borderColor: "var(--page-border-color, rgba(15,23,42,0.15))", backgroundImage: "none" }}>
+              <Stack spacing={1}>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" useFlexGap flexWrap="wrap" gap={1}>
+                  <Typography fontWeight={700}>{row.service || "Appointment"}</Typography>
+                  <Chip size="small" label={toTitle(row.status)} sx={readableChipSx(getStatusColor(row.status))} />
+                </Stack>
+                {row.recruiter && <Typography>{row.recruiter}</Typography>}
+                <Typography fontWeight={600}>{date} · {start} – {end}</Typography>
+                {row.timezone && <Typography variant="body2">{row.timezone}</Typography>}
+                {bookingActions(row)}
+              </Stack>
+            </Paper>;
+          })}
+        </Stack>
+      ) : (
         <div style={{ height: 420, width: "100%" }}>
           <DataGrid rows={bookings} columns={columns} pageSize={5} disableSelectionOnClick />
         </div>
@@ -706,7 +719,9 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
         </Box>
       )}
 
-      <Dialog open={detailOpen} onClose={() => setDetailOpen(false)} maxWidth="sm" fullWidth>
+      <Dialog open={detailOpen} onClose={() => setDetailOpen(false)} maxWidth="sm" fullWidth
+        aria-label="Booking details" PaperProps={{ sx: { mx: { xs: 1.5, sm: 3 }, overflowWrap: "anywhere",
+          maxHeight: "calc(100dvh - 24px)" } }}>
         <DialogContent>
           {detailLoading ? (
             <Box sx={{ py: 5, display: "flex", justifyContent: "center" }}>
@@ -719,14 +734,7 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
               </Typography>
 
               {(() => {
-                const displayDate = selected.local_date || selected.date || "";
-                const displayStartTime = (selected.local_start_time || selected.start_time || "") +
-                  slotOccurrenceLabel(selected.start_utc, selected.timezone);
-                const displayEndTime = (
-                  selected.local_end_date && selected.local_end_date !== displayDate
-                    ? selected.local_end_date + " " : ""
-                ) + (selected.local_end_time || selected.end_time || "") +
-                  slotOccurrenceLabel(selected.end_utc, selected.timezone);
+                const { date: displayDate, start: displayStartTime, end: displayEndTime } = bookingTimes(selected);
                 return (
                   <>
                     <Typography>
@@ -749,7 +757,7 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
                 <b>Status:</b>{" "}
                 <Chip
                   label={selected.status}
-                  color={getStatusColor(selected.status)}
+                  sx={readableChipSx(getStatusColor(selected.status))}
                   size="small"
                 />
               </Typography>
@@ -757,7 +765,7 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
                 <b>Payment:</b>{" "}
                 <Chip
                   label={selected.payment_status_label || toTitle(selected.payment_status)}
-                  color={paymentChipColor(selected.payment_status)}
+                  sx={readableChipSx(paymentChipColor(selected.payment_status))}
                   size="small"
                 />
               </Typography>
@@ -875,8 +883,10 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
           )}
         </DialogContent>
 
-        {selected && selected.status !== "cancelled" && selected.status !== "unavailable" && (
-          <DialogActions sx={{ justifyContent: "flex-end", p: 1 }}>
+        <DialogActions sx={{ justifyContent: "flex-end", p: 1.5, pb: "max(12px, env(safe-area-inset-bottom))",
+          "& .MuiButton-root": { minHeight: 44 } }}>
+          <Button onClick={() => setDetailOpen(false)}>Close</Button>
+          {selected && selected.status !== "cancelled" && selected.status !== "unavailable" && (
             <Button
               size="small"
               variant="outlined"
@@ -885,8 +895,8 @@ export default function ClientBookings({ tenantSlug: explicitTenantSlug = "" }) 
             >
               Cancel Booking
             </Button>
-          </DialogActions>
-        )}
+          )}
+        </DialogActions>
       </Dialog>
 
       <Dialog

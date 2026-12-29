@@ -9,20 +9,32 @@ export function hasManagerWorkspaceAccess(permissions) {
 }
 
 // Never reuse cached grants from a previous employee or tenant.
-export default function useEmployeePermissions(token) {
+export default function useEmployeePermissions(token, includeDashboard = false) {
   const [result, setResult] = useState(null);
   useEffect(() => {
     if (!token) return;
-    let active = true;
-    setResult(null);
-    api.get("/api/employee/permissions", { headers: { Authorization: `Bearer ${token}` } })
-      .then(({ data }) => {
-        if (active) setResult({ token, permissions: data || {} });
-      })
-      .catch(() => {
-        if (active) setResult({ token, permissions: {} });
+    let requestId = 0;
+    const load = () => {
+      const current = ++requestId;
+      setResult(null);
+      api.get("/api/employee/permissions", {
+        headers: { Authorization: `Bearer ${token}` },
+        params: includeDashboard ? { include_dashboard: 1 } : undefined,
+      }).then(({ data }) => {
+        if (current === requestId) setResult({ token, permissions: data || {} });
+      }).catch(() => {
+        if (current === requestId) setResult({ token, permissions: {} });
       });
-    return () => { active = false; };
-  }, [token]);
+    };
+    const onPageShow = (event) => {
+      if (event.persisted) load();
+    };
+    load();
+    if (includeDashboard) window.addEventListener("pageshow", onPageShow);
+    return () => {
+      requestId += 1;
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [token, includeDashboard]);
   return result && result.token === token ? result.permissions : null;
 }

@@ -56,6 +56,17 @@ test("loads and saves with the current tenant/account version", async () => {
   expect(screen.getByText("products")).toBeInTheDocument();
 });
 
+test("refreshes pending approvals on browser history restoration without polling", async () => {
+  api.get.mockResolvedValueOnce({ data: preference({ pending_approval_count: 1 }) })
+    .mockResolvedValueOnce({ data: preference({ pending_approval_count: 0 }) });
+  render(<Harness user={{ id: 9, company: { id: 3 } }} />);
+  await screen.findByText("business-finance");
+  expect(latestHook.preferences.pending_approval_count).toBe(1);
+  await act(async () => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  expect(latestHook.preferences.pending_approval_count).toBe(0);
+  expect(api.get).toHaveBeenCalledTimes(2);
+});
+
 test("ignores a delayed response after the account or tenant changes", async () => {
   let resolveFirst;
   const first = new Promise((resolve) => { resolveFirst = resolve; });

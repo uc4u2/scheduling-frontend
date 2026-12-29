@@ -375,6 +375,40 @@ describe("BookingCheckoutPanel", () => {
     expect(screen.getByRole("button", { name: "Close payment details" })).toBeInTheDocument();
   });
 
+  it.each([undefined, "USD", "CAD"])("uses the resolved CAD contract when the list field is %s", async currency => {
+    const get = api.get.getMockImplementation();
+    const row = { ...bookings[2], currency, status: "booked", payment_status: "partial_payment",
+      currency_contract: { status: "resolved", currency: "CAD" },
+      amount_contract: { status: "resolved", remaining_cents: 2500 } };
+    api.get.mockImplementation((url, ...args) => url === "/api/manager/bookings"
+      ? Promise.resolve({ data: [row] }) : get(url, ...args));
+    api.post.mockResolvedValue({ data: { checkout_url: "https://example.test/payment" } });
+    renderPanel();
+    fireEvent.click(await screen.findByText("Select October 13"));
+    fireEvent.click(await screen.findByText("Casey Client • Riley Artist"));
+    const dialog = await screen.findByRole("dialog", { name: "Collect Payment" });
+    expect(within(dialog).getByText("Currency: CAD")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Base amount")).toHaveValue("25");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create payment link" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/manager/manual-payments",
+      expect.objectContaining({ appointment_id: 11, amount_cents: 2500, currency: "CAD",
+        payment_breakdown: expect.objectContaining({ currency: "CAD", base_cents: 2500 }) })));
+  });
+
+  it("protects an ambiguous currency without removing offline verification", async () => {
+    const get = api.get.getMockImplementation();
+    api.get.mockImplementation((url, ...args) => url === "/api/manager/bookings"
+      ? Promise.resolve({ data: [{ ...bookings[2], currency_contract: { status: "ambiguous", currency: null } }] })
+      : get(url, ...args));
+    renderPanel();
+    fireEvent.click(await screen.findByText("Select October 13"));
+    fireEvent.click(await screen.findByText("Casey Client • Riley Artist"));
+    const dialog = await screen.findByRole("dialog", { name: "Collect Payment" });
+    expect(within(dialog).getByText("Currency: Unavailable")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Create payment link" })).toBeDisabled();
+    expect(within(dialog).getByRole("radio", { name: /offline/i })).toBeEnabled();
+  });
+
   it("preserves the existing payment-link payload from a selected-day booking card", async () => {
     api.post.mockResolvedValueOnce({ data: { checkout_url: "https://payments.example.test/session" } });
     renderPanel();

@@ -1,3 +1,4 @@
+import { useBookingDialog, sheet, summaryPanel } from "../signature/BookingSurfaces";
 import React, { useState } from "react";
 import moment from "moment-timezone";
 import { useTranslation } from "react-i18next";
@@ -13,6 +14,7 @@ const timeLabel = time => moment(time, "HH:mm").format("h:mm A");
 
 export default function AvailabilityEditor({ slot, mobile, artist, blockUrl, onSave, onDelete, onClose, onBlocked }) {
   const { i18n } = useTranslation();
+  const dialog = useBookingDialog();
   const [values, setValues] = useState({
     date: slot.localDate, start_time: slot.startHH.slice(0, 5), end_time: slot.endHH.slice(0, 5),
   });
@@ -56,7 +58,7 @@ export default function AvailabilityEditor({ slot, mobile, artist, blockUrl, onS
       <DialogTitle id="availability-editor-title">{blockUrl ? "Block time" : "Edit availability"}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={1.5}>
-          {artist && <Typography fontWeight={700}>{artist}</Typography>}
+          {artist && <Typography fontWeight={700} sx={dialog ? summaryPanel : undefined}>{artist}</Typography>}
           <Typography fontWeight={600}>{values.date && new Intl.DateTimeFormat(i18n?.language || "en", {
             dateStyle: "full", timeZone: "UTC",
           }).format(new Date(values.date))}</Typography>
@@ -92,9 +94,9 @@ export default function AvailabilityEditor({ slot, mobile, artist, blockUrl, onS
   return mobile ? (
     <Drawer anchor="bottom" open onClose={close} sx={{ zIndex: theme => theme.zIndex.modal + 1 }} PaperProps={{
       role: "dialog", "aria-labelledby": "availability-editor-title",
-      sx: { maxHeight: "90dvh", borderRadius: "16px 16px 0 0", pb: "env(safe-area-inset-bottom)" },
+      sx: { ...(dialog && sheet), maxHeight: "90dvh", borderRadius: "16px 16px 0 0", pb: "env(safe-area-inset-bottom)" },
     }}>{content}</Drawer>
   ) : (
-    <Dialog open onClose={close} fullWidth maxWidth="xs" aria-labelledby="availability-editor-title">{content}</Dialog>
+    <Dialog sx={dialog} open onClose={close} fullWidth maxWidth="xs" aria-labelledby="availability-editor-title">{content}</Dialog>
   );
 }

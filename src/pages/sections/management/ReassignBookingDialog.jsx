@@ -1,10 +1,12 @@
+import { useBookingDialog, summaryPanel } from "../../../components/signature/BookingSurfaces";
 import React, { useState } from "react";
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from "@mui/material";
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { api } from "../../../utils/api";
 import { recruiterDisplayName } from "../../../utils/teamAvailabilityPresentation";
 
-export default function ReassignBookingDialog({ booking, recruiters, departments, onClose, onSuccess }) {
+export default function ReassignBookingDialog({ booking, recruiters, departments, onClose, onSuccess, currentArtist }) {
+  const dialog = useBookingDialog();
   const { t } = useTranslation();
   const [department, setDepartment] = useState(String(booking.recruiter?.department_id ?? booking.department_id ?? ""));
   const [artist, setArtist] = useState("");
@@ -12,6 +14,7 @@ export default function ReassignBookingDialog({ booking, recruiters, departments
   const [error, setError] = useState("");
   const candidates = recruiters.filter(row => (!department || String(row.department_id) === department) &&
     String(row.id) !== String(booking.recruiter?.id ?? booking.recruiter_id) && !row.archived_at);
+  const proposed = candidates.find(r => String(r.id) === artist);
   const save = async () => {
     if (saving || !artist) return;
     setSaving(true);
@@ -26,10 +29,16 @@ export default function ReassignBookingDialog({ booking, recruiters, departments
     }
   };
   return (
-    <Dialog open onClose={saving ? undefined : onClose} maxWidth="sm" fullWidth>
+    <Dialog sx={dialog} open onClose={saving ? undefined : onClose} maxWidth="sm" fullWidth>
       <DialogTitle>{t("manager.bookings.dialog.reassign.title")}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
+          {dialog && <Stack spacing={0.75} sx={summaryPanel}>
+            <Typography fontWeight={700}>{[booking.client?.full_name, booking.service?.name].filter(Boolean).join(" · ")}</Typography>
+            <Typography variant="body2">{[booking.local_date, booking.local_start_time, booking.appointment_timezone].filter(Boolean).join(" · ")}</Typography>
+            <Typography>Current artist · {currentArtist || recruiterDisplayName(booking.recruiter || {})}</Typography>
+            {proposed && <Typography fontWeight={700}>New artist · {recruiterDisplayName(proposed)}</Typography>}
+          </Stack>}
           {error && <Alert severity="error">{error}</Alert>}
           <TextField select label={t("manager.bookings.filters.department")} value={department} disabled={saving}
             onChange={e => { setDepartment(e.target.value); setArtist(""); }}>
@@ -43,7 +52,7 @@ export default function ReassignBookingDialog({ booking, recruiters, departments
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={saving}>{t("manager.bookings.dialog.reassign.cancel")}</Button>
+        <Button onClick={onClose} disabled={saving}>{dialog && currentArtist ? "Back" : t("manager.bookings.dialog.reassign.cancel")}</Button>
         <Button variant="contained" onClick={save} disabled={!artist || saving}>{t("manager.bookings.dialog.reassign.confirm")}</Button>
       </DialogActions>
     </Dialog>

@@ -53,7 +53,12 @@ export default function useManagerDashboardPreferences({ currentUserInfo, enable
 
   useEffect(() => {
     load();
+    const onPageShow = (event) => {
+      if (event.persisted) load();
+    };
+    window.addEventListener("pageshow", onPageShow);
     return () => {
+      window.removeEventListener("pageshow", onPageShow);
       requestRef.current += 1;
     };
   }, [load]);

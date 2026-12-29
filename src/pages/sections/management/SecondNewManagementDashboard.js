@@ -1,3 +1,4 @@
+import { useSignature } from "../../../components/signature/Signature";
 // src/pages/sections/management/SecondNewManagementDashboard.js
 
 import React, { useMemo, useState, useCallback, useEffect } from "react";
@@ -806,6 +807,8 @@ const panels = useMemo(
     dialogFullscreen && !fullScreen;
   const analyticsOpen = openIndex === "analytics";
   const slotsOpen = activePanel?.key === "slots";
+  const { active: signature } = useSignature();
+  const bookingPanel = signature && ["slots", "employee-availability", "client-bookings", "manager-bookings", "payments"].includes(activePanel?.key);
   const immersiveBodyScroll =
     activePanel?.dialogScroll === "body" && (fullScreen || analyticsImmersive);
   const dialogScrollMode = immersiveBodyScroll
@@ -1242,7 +1245,10 @@ const panels = useMemo(
 
             py: analyticsImmersive || (isSmallScreen && activePanel?.key === "slots") ? 1 : 1.5,
 
-            pr: 14,
+            pr: bookingPanel ? 9 : 14,
+            ...(bookingPanel && { borderTop: "3px solid #ef8136", pl: 2,
+              "& .analytics-dialog-controls": { opacity: 1 },
+            }),
 
             position: "sticky",
 
@@ -1256,7 +1262,7 @@ const panels = useMemo(
 
             borderColor: "divider",
             "& .analytics-dialog-controls": {
-              opacity: { xs: 1, md: 0.15 },
+              opacity: bookingPanel ? 1 : { xs: 1, md: 0.15 },
               transform: "translateY(-2px)",
               transition: "opacity 160ms ease, transform 160ms ease",
             },
@@ -1386,6 +1392,7 @@ const panels = useMemo(
           sx={{
 
             p: slotsOpen ? { xs: 0.5, sm: 1 } : { xs: 1.5, sm: 2.5, md: 3 },
+            ...(bookingPanel && { pb: "max(12px, env(safe-area-inset-bottom))", minWidth: 0 }),
 
             maxHeight:
               analyticsOpen

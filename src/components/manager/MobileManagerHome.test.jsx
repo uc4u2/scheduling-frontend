@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import MobileManagerHome from "./MobileManagerHome";
+import { MANAGER_DASHBOARD_ACTIONS, MANAGER_DASHBOARD_PRESETS } from "./managerDashboardActions";
 
 jest.mock("../ui/ManagementFrame", () => ({ children }) => <div>{children}</div>);
 
@@ -52,6 +53,65 @@ test("shows permission-scoped delegated actions without duplicating workforce sh
     id: "dispatch",
     viewKey: "dispatch-tracking",
   }));
+});
+
+test("applies Appointments & beauty deliberately and filters unavailable AI tools", async () => {
+  const available = MANAGER_DASHBOARD_ACTIONS.map(action => action.id).filter(id => !id.startsWith("ai-"));
+  const { props } = renderHome({
+    currentUserInfo: { id: 2, is_manager: true },
+    dashboardPreferences: {
+      action_ids: ["products", "clients"], available_action_ids: available,
+      show_workforce_cards: false, max_actions: 10, preset_key: "custom", version: 3,
+    },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /customize/i }));
+  expect(screen.queryByRole("checkbox", { name: "AI Assistant" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "google" } });
+  expect(screen.getByRole("checkbox", { name: "Google Calendar" })).toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: "Products" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Remove Products" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /appointments & beauty/i }));
+  expect(props.onSavePreferences).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /save mobile dashboard/i }));
+  await waitFor(() => expect(props.onSavePreferences).toHaveBeenCalledWith({
+    action_ids: ["booking-calendar", "new-appointment", "clients", "booking-checkout", "booking-availability",
+      "client-bookings", "products", "business-finance"],
+    preset_key: "appointments-beauty", show_workforce_cards: false,
+  }));
+});
+
+test.each([0, 3])("shows only positive pending AI counts (%i) on a selected shortcut", (count) => {
+  const { props } = renderHome({
+    currentUserInfo: { id: 2, is_manager: true },
+    dashboardPreferences: {
+      action_ids: ["ai-approvals"], available_action_ids: ["ai-approvals"],
+      pending_approval_count: count, show_workforce_cards: false,
+    },
+  });
+  const button = screen.getByRole("button", { name: /AI Approvals/ });
+  expect(button).toHaveAccessibleName(count ? /AI Approvals 3 pending/ : /^AI Approvals(?!.*pending)/);
+  fireEvent.click(button);
+  expect(props.onOpenAction).toHaveBeenCalledWith(expect.objectContaining({ href: "/manager/ai-assistant-approvals" }));
+});
+
+test("keeps the ten-action limit and preserves a saved layout until save", () => {
+  const ids = MANAGER_DASHBOARD_PRESETS.find(preset => preset.id === "appointments-beauty").actionIds;
+  const { props } = renderHome({
+    currentUserInfo: { id: 2, is_manager: true },
+    dashboardPreferences: {
+      action_ids: ids, available_action_ids: MANAGER_DASHBOARD_ACTIONS.map(action => action.id),
+      show_workforce_cards: false, max_actions: 10, preset_key: "appointments-beauty", version: 2,
+    },
+  });
+  fireEvent.click(screen.getByText("Booking Calendar"));
+  expect(props.onOpenAction).toHaveBeenCalledWith(expect.objectContaining({
+    href: "/manager/advanced-management?panel=slots",
+  }));
+  fireEvent.click(screen.getByRole("button", { name: /customize/i }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Offers" }));
+  expect(screen.getByText(/no more than 10/)).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Offers" })).not.toBeChecked();
+  expect(props.onSavePreferences).not.toHaveBeenCalled();
 });
 
 test("lets the account owner save a responsive shortcut layout", async () => {

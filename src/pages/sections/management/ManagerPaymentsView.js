@@ -1,8 +1,10 @@
+import { useBookingDialog, useBookingSurface } from "../../../components/signature/BookingSurfaces";
 // src/pages/sections/management/ManagerPaymentsView.js
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DateTime } from "luxon";
 import { jwtDecode } from "jwt-decode";
 import { getUserTimezone } from "../../../utils/timezone";
+import { bookingLocalDateTime, slotOccurrenceLabel } from "../../../utils/bookingSlots";
 import { isoFromParts } from "../../../utils/datetime";
 import { api, isStripeOnboardingIncomplete } from "../../../utils/api";
 import { formatCurrency } from "../../../utils/formatters";
@@ -71,9 +73,9 @@ const fmtApptLocal = (
   pattern = "ccc, LLL d, yyyy - hh:mm a (z)",
 ) => {
   if (!dateStr || !timeStr) return "";
-  const iso = isoFromParts(dateStr, timeStr, sourceTz || resolveTZ());
   const zone = sourceTz || resolveTZ();
-  return DateTime.fromISO(iso).setZone(zone).toFormat(pattern);
+  const local = bookingLocalDateTime(`${dateStr}T${timeStr}`, zone);
+  return local.toFormat(pattern.replace(" (z)", "")) + " (" + zone + ")";
 };
 
 const fmtISO = (isoLike, pattern = "yyyy-LL-dd hh:mm a (z)", zone) => {
@@ -313,6 +315,8 @@ const paymentStatusChipColor = (status) => {
 };
 
 export default function ManagerPaymentsView({ connect }) {
+  const surface = useBookingSurface();
+  const dialog = useBookingDialog();
   const location = useLocation();
   const consumedDeepLinkRef = useRef("");
   const mobileComplianceMode = isMobileComplianceMode();
@@ -733,12 +737,10 @@ export default function ManagerPaymentsView({ connect }) {
           _capturedTipTotal: capturedTipDisplay,
           _refundedTotal: refundedDisplay,
           currency: b.currency || productOrder?.currency || displayCurrency,
-          _whenLabel: fmtApptLocal(
-            localDate,
-            localStart,
-            srcTZ,
-            "yyyy-LL-dd hh:mm a (z)",
-          ),
+          _whenLabel: b.start_iso_local
+            ? bookingLocalDateTime(b.start_iso_local, srcTZ).toFormat("yyyy-LL-dd hh:mm a") +
+              slotOccurrenceLabel(b.start_iso_local, srcTZ) + " (" + srcTZ + ")"
+            : fmtApptLocal(localDate, localStart, srcTZ, "yyyy-LL-dd hh:mm a (z)"),
           _sourceTypeLabel: b?.source_label || "Booking",
         };
       });
@@ -1651,7 +1653,7 @@ export default function ManagerPaymentsView({ connect }) {
       {/* Spacer equal to fixed AppBar height */}
       <Toolbar />
 
-      <Box p={3} maxWidth={1200} mx="auto">
+      <Box sx={surface} p={surface ? { xs: 1, sm: 3 } : 3} maxWidth={1200} mx="auto">
         {showConnectBanner ? (
           connectLoading ? (
             <Alert severity="info" sx={{ mb: 2 }}>
@@ -1732,6 +1734,8 @@ export default function ManagerPaymentsView({ connect }) {
             direction={{ xs: "column", sm: "row" }}
             spacing={1.5}
             alignItems={{ xs: "stretch", sm: "center" }}
+            useFlexGap={Boolean(surface)}
+            sx={surface ? { flexWrap: "wrap", maxWidth: "100%" } : undefined}
           >
             <TextField
               size="small"
@@ -2150,7 +2154,7 @@ export default function ManagerPaymentsView({ connect }) {
         </Paper>
 
         {/* Payment History Modal (popup) */}
-        <Dialog
+        <Dialog sx={dialog}
           open={historyOpen}
           onClose={() => {
             setHistoryOpen(false);
@@ -2315,7 +2319,7 @@ export default function ManagerPaymentsView({ connect }) {
         />
 
         {/* Charge dialog */}
-        <Dialog
+        <Dialog sx={dialog}
           open={chargeOpen}
           onClose={() => setChargeOpen(false)}
           fullWidth
@@ -2603,7 +2607,7 @@ export default function ManagerPaymentsView({ connect }) {
           </DialogActions>
         </Dialog>
 
-        <Dialog
+        <Dialog sx={dialog}
           open={chargeReviewOpen}
           onClose={() => setChargeReviewOpen(false)}
           fullWidth
@@ -2645,7 +2649,7 @@ export default function ManagerPaymentsView({ connect }) {
         </Dialog>
 
         {/* Refund dialog */}
-        <Dialog
+        <Dialog sx={dialog}
           open={refundOpen}
           onClose={() => setRefundOpen(false)}
           fullWidth

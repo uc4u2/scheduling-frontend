@@ -1,3 +1,6 @@
+import { bookingLocalDateTime, slotOccurrenceLabel } from "../../utils/bookingSlots";
+import { useSignature } from "../../components/signature/Signature";
+import { useBookingDialog, useBookingSurface, summaryPanel } from "../../components/signature/BookingSurfaces";
 // src/pages/sections/management/AllEmployeeSlotsCalendar.js
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { durationLabel, individualAppointments } from "../../components/booking/calendarPresentation";
@@ -103,7 +106,30 @@ function matchesAppointment(slot, booking) {
     (!booking.end_iso_local || Date.parse(booking.end_iso_local) === Date.parse(slot.endISO));
 }
 
+function RescheduleSummary({ slot, artist, form, calendarTimezone }) {
+  const booking = slot.bookingMeta || {};
+  const zone = booking.appointment_timezone || slot.tz;
+  const start = bookingLocalDateTime(slot.startISO, zone);
+  const end = bookingLocalDateTime(slot.endISO, zone);
+  const proposed = bookingLocalDateTime(`${form.date}T${form.start}`, zone);
+  const valid = Boolean(form.end) && proposed.isValid && proposed.toFormat("yyyy-MM-dd'T'HH:mm") === `${form.date}T${form.start}`;
+  const ambiguous = valid && slotOccurrenceLabel(proposed.toUTC().toISO(), zone);
+  const label = value => value.toFormat("ccc, LLL d, yyyy · h:mm a");
+  return <Stack spacing={1} sx={summaryPanel}>
+    <Typography fontWeight={700}>{booking.client?.full_name || slot.candidate_name || booking.service?.name || slot.service_name}</Typography>
+    <Typography variant="body2">{[booking.client?.full_name || slot.candidate_name ? booking.service?.name || slot.service_name : null, artist].filter(Boolean).join(" · ")}</Typography>
+    <Typography variant="body2">Current · {label(start)} – {end.toFormat("h:mm a")} · {durationLabel(end.diff(start, "minutes").minutes)}</Typography>
+    <Typography fontWeight={700}>Edit in {zone}</Typography>
+    {valid && <Typography variant="body2">Proposed · {label(proposed)} – {moment(form.end, "HH:mm").format("h:mm A")}</Typography>}
+    {valid && !ambiguous && calendarTimezone !== zone && <Typography variant="body2" color="text.secondary">
+      Calendar · {label(bookingLocalDateTime(proposed.toUTC().toISO(), calendarTimezone))} · {calendarTimezone}
+    </Typography>}
+    {ambiguous && <Typography variant="body2">This local time occurs twice. Check the exact occurrence in Client Bookings.</Typography>}
+  </Stack>;
+}
+
 const BookingDetails = ({ slot, artist }) => {
+  const { active } = useSignature();
   const booking = slot.bookingMeta || {};
   const name = booking.client?.full_name || slot.candidate_name;
   const zone = booking.appointment_timezone || slot.tz;
@@ -117,7 +143,7 @@ const BookingDetails = ({ slot, artist }) => {
   const startLabel = start.format("ddd, MMM D, YYYY · h:mm A");
   const endLabel = end.format(start.isSame(end, "day") ? "h:mm A" : "MMM D, h:mm A");
   return (
-    <Stack spacing={1.25}>
+    <Stack spacing={1.25} sx={active ? summaryPanel : undefined}>
       {name && <Typography variant="h6" fontWeight={700}>{name}</Typography>}
       <Typography fontWeight={600}>{booking.service?.name || slot.service_name || slot.meeting_title || "Reserved time"}</Typography>
       <Typography variant="body2">{artist}</Typography>
@@ -168,6 +194,8 @@ function bookingPaymentAction(booking, permissions) {
 }
 
 const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onExpand, initialDate, permissions }) => {
+  const surface = useBookingSurface();
+  const dialog = useBookingDialog();
   const { t } = useTranslation();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
@@ -247,6 +275,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
   /* ------------------------------ state ------------------------------ */
   const [reassignFor, setReassignFor] = useState(null);
   const [bookingSlot, setBookingSlot] = useState(null);
+  const [createdAppointment, setCreatedAppointment] = useState(null);
 
   const [departments, setDepartments] = useState([]);
   const [departmentFilter, setDepartmentFilter] = useState("all");
@@ -417,7 +446,10 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
         };
       });
 
-      if (request === currentRequest.current) setEvents(normalized);
+      if (request === currentRequest.current) {
+        setEvents(normalized);
+        setError(previous => previous === "Failed to fetch events" ? "" : previous);
+      }
     } catch {
       if (request === currentRequest.current) setError("Failed to fetch events");
     } finally {
@@ -1119,6 +1151,27 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
     };
   });
 
+  // Only open an appointment returned by the authorized calendar and catalog.
+  const createdEvent = createdAppointment && individualAppointments(calendarEvents, bookingCatalogById).find(event => {
+    const { bookingMeta, recruiter_id, appointment_ids } = event.extendedProps;
+    return bookingMeta && appointment_ids?.length === 1 &&
+      String(appointment_ids[0]) === String(createdAppointment.id) &&
+      String(event.extendedProps.availability_id) === String(createdAppointment.availability_id) &&
+      matchesAppointment(toUiSlot(event.extendedProps), bookingMeta) &&
+      String(bookingMeta.id) === String(createdAppointment.id) &&
+      String(recruiter_id) === String(createdAppointment.artist_id) &&
+      Date.parse(event.start) === Date.parse(createdAppointment.start_utc);
+  });
+  const closeBooking = () => {
+    setCreatedAppointment(null);
+    setBookingSlot(null);
+  };
+  const openCreated = () => {
+    if (!createdEvent) return;
+    closeBooking();
+    handleChipClick(toUiSlot(createdEvent.extendedProps));
+  };
+
   // Common props
   const team = isManagerUser ? {
     permissions, expanded, showFree: !statusFilter.length,
@@ -1221,6 +1274,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
       sx={{
         my: calendarView === "team" ? 0 : { xs: 0, sm: 4 },
         minWidth: 0,
+        ...surface,
         ...vars,
         display: "flex",
         flexDirection: "column",
@@ -1470,7 +1524,8 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
         >
           <BookingCalendar calendarRef={calRef} props={baseCalProps} mobile={isSmDown}
             view={calendarView} changeView={setCalendarView} date={selectedDate} selectDate={selectCalendarDate}
-            ready={eventsReady} artist={getEmployeeName} team={team}/>
+            ready={eventsReady} failed={error === "Failed to fetch events"}
+            onMismatch={() => setError(selectionChanged)} artist={getEmployeeName} team={team}/>
         </Paper>
 
         {calendarView !== "team" && <Paper ref={daySlotsRef} sx={{ p: 2, scrollMarginTop: 72, display: { xs: focusDaySlots ? "block" : "none", sm: "block" } }} elevation={0} variant="outlined">
@@ -1704,7 +1759,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
         </Box>
       </Modal>
 
-      {bookingOptions && <Dialog open onClose={() => setBookingOptions(null)} maxWidth="xs" fullWidth>
+      {bookingOptions && <Dialog sx={dialog} open onClose={() => setBookingOptions(null)} maxWidth="xs" fullWidth>
         <DialogTitle>Choose an appointment</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={1}>
@@ -1732,7 +1787,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
         </DialogContent>
         <DialogActions><Button onClick={() => setBookingOptions(null)}>Close</Button></DialogActions>
       </Dialog>}
-      {bookedSlotOpen && selectedBookedSlot && <Dialog open onClose={closeBookedSlotDialog} maxWidth="sm" fullWidth
+      {bookedSlotOpen && selectedBookedSlot && !(surface && (bookingRescheduleOpen || reassignFor)) && <Dialog sx={dialog} open onClose={closeBookedSlotDialog} maxWidth="sm" fullWidth
         PaperProps={{ sx: { m: { xs: 1, sm: 4 }, width: { xs: "calc(100% - 16px)", sm: "100%" } } }}>
         <DialogTitle>{confirmCancellation ? "Cancel this appointment?" : getSlotKindLabel(selectedBookedSlot)}</DialogTitle>
         <DialogContent dividers>
@@ -1772,10 +1827,13 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
         </DialogActions>
       </Dialog>}
 
-      <Dialog open={bookingRescheduleOpen} onClose={() => setBookingRescheduleOpen(false)} maxWidth="xs" fullWidth>
+      <Dialog sx={dialog} open={bookingRescheduleOpen}
+        onClose={bookedSlotLoading ? undefined : () => setBookingRescheduleOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Reschedule booking</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>
+            {surface && selectedBookedSlot && <RescheduleSummary slot={selectedBookedSlot}
+              artist={getEmployeeName(selectedBookedSlot)} form={bookingRescheduleForm} calendarTimezone={calendarTimezone} />}
             <ThemedDateField
               label="Date"
               value={bookingRescheduleForm.date}
@@ -1783,16 +1841,16 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
               fullWidth
             />
             <Stack direction="row" spacing={2}>
-              <ThemedTimeField
+              <TextField type="time" InputLabelProps={{ shrink: true }} sx={{ minWidth: 0 }}
                 label="Start"
-                value={bookingRescheduleForm.start}
+                value={bookingRescheduleForm.start.slice(0, 5)}
                 onChange={(e) => setBookingRescheduleForm((p) => ({ ...p, start: e.target.value }))}
                 fullWidth
                 inputProps={{ step: 300 }}
               />
-              <ThemedTimeField
+              <TextField type="time" InputLabelProps={{ shrink: true }} sx={{ minWidth: 0 }}
                 label="End"
-                value={bookingRescheduleForm.end}
+                value={bookingRescheduleForm.end.slice(0, 5)}
                 onChange={(e) => setBookingRescheduleForm((p) => ({ ...p, end: e.target.value }))}
                 fullWidth
                 inputProps={{ step: 300 }}
@@ -1804,7 +1862,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setBookingRescheduleOpen(false)}>Cancel</Button>
+          <Button disabled={bookedSlotLoading} onClick={() => setBookingRescheduleOpen(false)}>{surface ? "Back" : "Cancel"}</Button>
           <Button variant="contained" onClick={handleRescheduleBookedSlot} disabled={bookedSlotLoading}>
             Save
           </Button>
@@ -1812,15 +1870,19 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
       </Dialog>
 
       {reassignFor && isManagerUser && <ReassignBookingDialog booking={reassignFor} recruiters={recruiters} departments={departments}
+        currentArtist={getEmployeeName(selectedBookedSlot)}
         onClose={() => setReassignFor(null)} onSuccess={() => {
           closeBookedSlotDialog();
           setSuccessMessage("Artist reassigned.");
           refreshAll();
         }}/>}
-      {bookingSlot && isManagerUser && <Dialog open fullWidth maxWidth="sm" fullScreen={isSmDown}
-        onClose={() => setBookingSlot(null)} aria-labelledby="calendar-booking-title">
-        <DialogContent><ClientBookingView token={token} initialSlot={bookingSlot} calendarTimezone={calendarTimezone} onCreated={refreshAll}/></DialogContent>
-        <DialogActions><Button onClick={() => setBookingSlot(null)}>Close</Button></DialogActions>
+      {bookingSlot && isManagerUser && <Dialog sx={dialog} open fullWidth maxWidth="sm" fullScreen={isSmDown}
+        onClose={closeBooking} aria-labelledby="calendar-booking-title">
+        <DialogContent><ClientBookingView token={token} initialSlot={bookingSlot} calendarTimezone={calendarTimezone}
+          onCreated={refreshAll} onReturn={closeBooking} onViewAppointment={createdEvent ? openCreated : undefined}
+          onBooked={(id, item) => setCreatedAppointment({ id, artist_id: item.artist_id, availability_id: item.availability_id, start_utc: item.start_utc })}/>
+        </DialogContent>
+        {(!surface || !createdAppointment) && <DialogActions><Button onClick={closeBooking}>Close</Button></DialogActions>}
       </Dialog>}
       {actionSlot && <SlotActions slot={actionSlot} mobile={isSmDown} artist={getEmployeeName(actionSlot)}
         onClose={() => setActionSlot(null)}
@@ -1875,7 +1937,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
         onBlocked={() => { setSlotEditOpen(false); setSuccessMessage("Time blocked"); refreshAll(); }}/>}
 
       {/* Day bulk action dialog */}
-      <Dialog open={dayDialogOpen} onClose={() => setDayDialogOpen(false)} maxWidth="xs" fullWidth>
+      <Dialog sx={dialog} open={dayDialogOpen} onClose={() => setDayDialogOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>
           {dayMode === "close-day" && "Close entire day"}
           {dayMode === "close-after" && "Close rest of day"}
@@ -1961,7 +2023,7 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, expanded, onE
       </Dialog>
 
       {/* Edit Available Window dialog */}
-      <Dialog open={dayWindowOpen} onClose={() => setDayWindowOpen(false)} maxWidth="xs" fullWidth>
+      <Dialog sx={dialog} open={dayWindowOpen} onClose={() => setDayWindowOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Edit available window</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>

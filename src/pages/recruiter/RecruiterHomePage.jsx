@@ -4,6 +4,8 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Alert, Button, CircularProgress, Paper, Stack, Typography, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import RecruiterTabs from "../../components/recruiter/RecruiterTabs";
+import { calendarDateKey } from "../../utils/bookingCheckout";
+import { useSignature } from "../../components/signature/Signature";
 import ManagementFrame from "../../components/ui/ManagementFrame";
 import useRecruiterTabsAccess from "../../components/recruiter/useRecruiterTabsAccess";
 import useEmployeePermissions from "../../components/recruiter/useEmployeePermissions";
@@ -33,15 +35,28 @@ const normalizeApiUrl = (url) => {
   return `${apiBase}${value.startsWith("/") ? value : `/${value}`}`;
 };
 
+function todayAssignments(rows) {
+  const now = new Date();
+  return rows.flatMap(row => {
+    if (!Array.isArray(row.assignments)) return [];
+    const assignments = row.assignments.filter(item =>
+      item.work_date === calendarDateKey(now, item.timezone || row.timezone || "local"));
+    return assignments.length ? [{ ...row, assignments }] : [];
+  }).slice(0, 3);
+}
+
 const RecruiterHomePage = () => {
   const { t } = useTranslation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const { active, available, checking, retainHome } = useSignature();
   const navigate = useNavigate();
   const location = useLocation();
   const { allowHrAccess, isLoading } = useRecruiterTabsAccess();
-  const permissions = useEmployeePermissions(localStorage.getItem("token"));
+  const permissions = useEmployeePermissions(localStorage.getItem("token"), isMobile || available || retainHome);
   const canCreateAvailability = permissions?.can_create_availability === true;
+  const bookingProvider = permissions?.booking_provider === true;
+  const employeeAi = permissions?.employee_ai_enabled === true && permissions?.is_manager === false;
   const managerViewingEmployee =
     permissions?.is_manager === true && location.pathname.startsWith("/employee");
   const basePath = location.pathname.startsWith("/recruiter") ? "/recruiter" : "/employee";
@@ -53,6 +68,7 @@ const RecruiterHomePage = () => {
   const [payrollOnboardingActionLoading, setPayrollOnboardingActionLoading] = useState(false);
   const [todayJobs, setTodayJobs] = useState([]);
   const [jobsLoading, setJobsLoading] = useState(false);
+  const [jobsError, setJobsError] = useState(false);
   const [selectedWorkOrderId, setSelectedWorkOrderId] = useState(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailSection, setDetailSection] = useState("");
@@ -140,12 +156,13 @@ const RecruiterHomePage = () => {
       try {
         const res = await listMyWorkOrders({ page: 1, per_page: 10 });
         if (!mounted) return;
-        const today = new Date().toISOString().slice(0, 10);
         const rows = Array.isArray(res?.items) ? res.items : [];
-        const todayOnly = rows.filter((row) => Array.isArray(row.assignments) && row.assignments.some((assignment) => assignment.work_date === today));
-        setTodayJobs(todayOnly.slice(0, 3));
+        setTodayJobs(todayAssignments(rows));
       } catch {
-        if (mounted) setTodayJobs([]);
+        if (mounted) {
+          setTodayJobs([]);
+          setJobsError(true);
+        }
       } finally {
         if (mounted) setJobsLoading(false);
       }
@@ -166,11 +183,9 @@ const RecruiterHomePage = () => {
     if (!job?.id) return;
     try {
       await updateMyWorkOrderDispatchStatus(job.id, { status });
-      const today = new Date().toISOString().slice(0, 10);
       const res = await listMyWorkOrders({ page: 1, per_page: 10 });
       const rows = Array.isArray(res?.items) ? res.items : [];
-      const todayOnly = rows.filter((row) => Array.isArray(row.assignments) && row.assignments.some((assignment) => assignment.work_date === today));
-      setTodayJobs(todayOnly.slice(0, 3));
+      setTodayJobs(todayAssignments(rows));
     } catch {
       // leave existing UI state unchanged
     }
@@ -221,11 +236,21 @@ const RecruiterHomePage = () => {
 
   const shortcuts = useMemo(() => [
     { label: "My Time", icon: employeeShortcutIconMap["my-time"], onClick: () => navigate(`${basePath}/my-time`) },
-    { label: "Calendar", icon: employeeShortcutIconMap.calendar, onClick: () => navigate(`${basePath}/dashboard?tab=calendar`) },
+    { label: bookingProvider ? t("permissions.bookingCalendar", "Booking Calendar") : "Calendar", icon: employeeShortcutIconMap.calendar, onClick: () => navigate(`${basePath}/dashboard?tab=calendar`) },
     ...(canCreateAvailability ? [{
       label: t("permissions.bookingAvailability"),
       icon: employeeShortcutIconMap.availability,
       onClick: () => navigate(`${basePath}/dashboard?tab=availability`),
+    }] : []),
+    ...(bookingProvider ? [{
+      label: "Google Calendar", icon: employeeShortcutIconMap.calendar, onClick: () => navigate(`${basePath}/my-calendar`),
+    }] : []),
+    ...(employeeAi ? [{
+      label: t("permissions.employeeAi"), icon: employeeShortcutIconMap.assistant, onClick: () => navigate(`${basePath}/ai-assistant`),
+    }] : []),
+    ...(employeeAi && permissions.can_review_ai_approvals ? [{
+      label: "AI Approvals", icon: employeeShortcutIconMap.approvals, count: permissions.pending_approval_count,
+      onClick: () => navigate("/employee/ai-assistant-approvals"),
     }] : []),
     { label: t("permissions.assignedShifts"), icon: employeeShortcutIconMap["my-shift"], onClick: () => navigate(`${basePath}/my-time`) },
     { label: t("permissions.timeOffRequests"), icon: employeeShortcutIconMap["time-off"], onClick: () => navigate(`${basePath}/my-time`) },
@@ -235,9 +260,9 @@ const RecruiterHomePage = () => {
     { label: "My Field Reports", icon: employeeShortcutIconMap["field-reports"], onClick: () => navigate(`${basePath}/field-reports`) },
     { label: "Training", icon: employeeShortcutIconMap.training, onClick: () => navigate(`${basePath}/my-training`) },
     { label: "Communications", icon: employeeShortcutIconMap.communications, onClick: () => navigate(`${basePath}/communications`) },
-  ], [canCreateAvailability, basePath, navigate, t]);
+  ], [canCreateAvailability, bookingProvider, employeeAi, permissions, basePath, navigate, t]);
 
-  if (!isMobile) {
+  if (!isMobile && !available && !checking && !retainHome) {
     return <Navigate to={`${basePath}/my-time`} replace />;
   }
 
@@ -262,25 +287,29 @@ const RecruiterHomePage = () => {
       title=""
       subtitle=""
       fullWidth
-      sx={{ minHeight: "100vh", px: { xs: 1, md: 2 } }}
+      sx={{ minHeight: "100vh", px: { xs: 1, md: 2 }, ...(active && { pb: { xs: 12, md: 3 } }) }}
       disableContentCard
-      contentSx={{ p: 0 }}
+      contentSx={{ p: 0, ...(active && {
+        border: 0, bgcolor: "transparent !important", pt: 1.5,
+        maxWidth: 1680, mx: "auto",
+      }) }}
     >
       <RecruiterTabs
+        homeActions={active && permissions ? [shortcuts[0], { ...shortcuts[1], shortLabel: t("recruiter.tabs.calendar") }] : []}
         localTab="calendar"
         allowHrAccess={allowHrAccess}
         canCreateAvailability={canCreateAvailability}
         employeeAiEnabled={permissions?.employee_ai_enabled === true}
         isLoading={isLoading}
       />
-      <Stack spacing={2} sx={{ mt: 2 }}>
-        <Button
+      <Stack spacing={2} sx={{ mt: active ? 0 : 2, minWidth: 0 }}>
+        {!bookingProvider && <Button
           variant="outlined"
-          sx={{ alignSelf: { xs: "stretch", sm: "flex-end" }, minHeight: 44 }}
+          sx={{ alignSelf: { xs: "stretch", sm: "flex-end" }, minHeight: 44, ...(active && { display: "none" }) }}
           onClick={() => navigate(`${basePath}/my-calendar`)}
         >
           Google Calendar
-        </Button>
+        </Button>}
         {showPayrollSetupCard ? (
           <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
             <Stack spacing={1}>
@@ -317,6 +346,10 @@ const RecruiterHomePage = () => {
           </Paper>
         ) : null}
         <MobileEmployeeHome
+          bookingProvider={bookingProvider}
+          loading={!permissions || isLoading}
+          jobsLoading={jobsLoading}
+          jobsError={jobsError}
           displayName={displayName}
           profileImageUrl={profileImageUrl}
           managerViewingEmployee={managerViewingEmployee}

@@ -1,3 +1,4 @@
+import { useBookingSurface } from "../../../components/signature/BookingSurfaces";
 // src/EmployeeAvailabilityManagement.js
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
@@ -50,6 +51,7 @@ const availabilityConflictPayload = (err) => {
 };
 
 const EmployeeAvailabilityManagement = ({ token }) => {
+  const surface = useBookingSurface();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
   const navigate = useNavigate();
@@ -537,7 +539,7 @@ useEffect(() => {
 
   /* ─────────────────────────────── Render ──────────────────────────────────────── */
   return (
-    <Box sx={{ p: 3 }}>
+    <Box sx={{ ...surface, p: surface ? { xs: 1, sm: 2 } : 3 }}>
       <Typography variant="h5" gutterBottom>
         Employee Availability Management
       </Typography>

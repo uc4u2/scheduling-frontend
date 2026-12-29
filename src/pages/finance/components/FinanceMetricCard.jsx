@@ -19,6 +19,11 @@ export default function FinanceMetricCard({ label, value, helper, accent = "prim
           theme.palette.background.paper,
           0.98
         )} 100%)`,
+        ...(theme.signatureWorkspace && {
+          p: { xs: 1.5, sm: 2 }, minWidth: 0, overflowWrap: "anywhere",
+          background: theme.palette.background.paper, borderColor: theme.palette.divider,
+          borderTop: "3px solid " + tone.main,
+        }),
       }}
     >
       <Stack spacing={1} sx={{ width: "100%", minHeight: 0 }}>

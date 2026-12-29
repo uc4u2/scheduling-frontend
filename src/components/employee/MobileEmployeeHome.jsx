@@ -1,4 +1,7 @@
 import React, { useMemo } from "react";
+import { useSignature } from "../signature/Signature";
+import { Today } from "../signature/Today";
+import { Alert, Skeleton } from "@mui/material";
 import {
   Avatar,
   Box,
@@ -21,6 +24,7 @@ import SchoolOutlinedIcon from "@mui/icons-material/SchoolOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
 import ArticleOutlinedIcon from "@mui/icons-material/ArticleOutlined";
+import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
 
 const resolveGreeting = (date = new Date()) => {
   const hour = date.getHours();
@@ -29,15 +33,19 @@ const resolveGreeting = (date = new Date()) => {
   return "Good evening";
 };
 
-const ShortcutCard = ({ label, icon, onClick }) => {
+const ShortcutCard = ({ label, icon, onClick, count }) => {
   const theme = useTheme();
 
   return (
     <Paper
       variant="outlined"
+      component="button"
+      type="button"
       onClick={onClick}
       sx={{
-        p: 1.5,
+        width: "100%",
+        textAlign: "left",
+        p: { xs: 1, sm: 1.5 },
         borderRadius: 2.5,
         cursor: "pointer",
         borderColor: alpha(theme.palette.primary.main, 0.14),
@@ -47,8 +55,9 @@ const ShortcutCard = ({ label, icon, onClick }) => {
       <Stack direction="row" alignItems="center" spacing={1}>
         <Box
           sx={{
-            width: 34,
-            height: 34,
+            width: { xs: 28, sm: 34 },
+            height: { xs: 28, sm: 34 },
+            "@media (max-width: 360px)": { display: "none" },
             borderRadius: 1.75,
             display: "grid",
             placeItems: "center",
@@ -59,15 +68,19 @@ const ShortcutCard = ({ label, icon, onClick }) => {
         >
           {icon}
         </Box>
-        <Typography sx={{ fontSize: 14, fontWeight: 700, color: "text.primary", lineHeight: 1.2 }}>
-          {label}
-        </Typography>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontSize: { xs: 13, sm: 14 }, fontWeight: 700, color: "text.primary", lineHeight: 1.2, overflowWrap: "anywhere" }}>
+            {label}
+          </Typography>
+          {count > 0 && <Typography variant="caption" color="primary" fontWeight={700}>{count} pending</Typography>}
+        </Box>
       </Stack>
     </Paper>
   );
 };
 
 const MobileEmployeeHome = ({
+  loading, jobsLoading, jobsError, bookingProvider,
   displayName,
   profileImageUrl = "",
   managerViewingEmployee = false,
@@ -80,15 +93,63 @@ const MobileEmployeeHome = ({
 }) => {
   const theme = useTheme();
   const greeting = resolveGreeting();
+  const { active } = useSignature();
 
   const greetingName = useMemo(() => {
     const text = String(displayName || "").trim();
     return text || "Employee";
   }, [displayName]);
 
+  const jobs = (
+    <Box>
+        <Typography sx={{ mb: 1, fontSize: 12, fontWeight: 800, color: "text.secondary", letterSpacing: 0.3 }}>
+          Today&apos;s jobs
+        </Typography>
+        <Stack spacing={1.25}>
+          {active && jobsLoading ? <Skeleton height={80} variant="rounded" />
+            : active && jobsError ? <Alert severity="warning">Could not load today’s jobs.</Alert>
+            : todaysJobs.length ? todaysJobs.map((job) => (
+            <Paper key={job.id} variant="outlined" sx={{ p: 1.5, borderRadius: 2.5 }}>
+              <Stack spacing={1}>
+                <Stack direction="row" spacing={1} justifyContent="space-between" alignItems="flex-start">
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography sx={{ fontSize: 14, fontWeight: 800 }}>{job.work_order_number}</Typography>
+                    <Typography sx={{ fontSize: 14, color: "text.secondary" }}>{job.title}</Typography>
+                  </Box>
+                  <Chip
+                    size="small"
+                    label={String(job.dispatch_status || "not_started").replaceAll("_", " ")}
+                    color={job.dispatch_status === "on_my_way" ? "primary" : job.dispatch_status === "arrived" ? "success" : "default"}
+                    variant="outlined"
+                  />
+                </Stack>
+                <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{job.location || "No location set"}</Typography>
+                <Typography sx={{ fontSize: 12, color: "text.secondary" }}>{job.assignment_preview || "No assignment details"}</Typography>
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  <Button size="small" variant="outlined" onClick={() => onOpenJob?.(job)}>Open</Button>
+                  <Button size="small" variant="outlined" onClick={() => onAddPhoto?.(job)}>Add photo</Button>
+                  {job.dispatch_status === "on_my_way" ? (
+                    <Button size="small" variant="contained" color="success" onClick={() => onDispatchJob?.(job, "arrived")}>Arrived</Button>
+                  ) : (
+                    <Button size="small" variant="contained" sx={{ color: "#0f172a", fontWeight: 800 }} onClick={() => onDispatchJob?.(job, "on_my_way")}>On my way</Button>
+                  )}
+                </Stack>
+              </Stack>
+            </Paper>
+          )) : (
+            <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2.5 }}>
+              <Typography sx={{ fontSize: 13, color: "text.secondary" }}>
+                No jobs are scheduled for today yet.
+              </Typography>
+            </Paper>
+          )}
+        </Stack>
+      </Box>
+  );
+
   return (
     <Stack spacing={2}>
-      <Paper
+      {!active && <Paper
         sx={{
           p: 2,
           borderRadius: 3,
@@ -126,7 +187,7 @@ const MobileEmployeeHome = ({
             </Typography>
           </Box>
         </Stack>
-      </Paper>
+      </Paper>}
 
       {managerViewingEmployee && (
         <Paper
@@ -161,61 +222,28 @@ const MobileEmployeeHome = ({
         </Paper>
       )}
 
-      <Box>
+      {!active && <Box>
         <Typography sx={{ mb: 1, fontSize: 12, fontWeight: 800, color: "text.secondary", letterSpacing: 0.3 }}>
           Quick actions
         </Typography>
         <Grid container spacing={1.25}>
           {shortcuts.map((item) => (
             <Grid item xs={6} key={item.label}>
-              <ShortcutCard label={item.label} icon={item.icon} onClick={item.onClick} />
+              <ShortcutCard {...item} />
             </Grid>
           ))}
         </Grid>
-      </Box>
+      </Box>}
 
-      <Box>
-        <Typography sx={{ mb: 1, fontSize: 12, fontWeight: 800, color: "text.secondary", letterSpacing: 0.3 }}>
-          Today&apos;s jobs
-        </Typography>
-        <Stack spacing={1.25}>
-          {todaysJobs.length ? todaysJobs.map((job) => (
-            <Paper key={job.id} variant="outlined" sx={{ p: 1.5, borderRadius: 2.5 }}>
-              <Stack spacing={1}>
-                <Stack direction="row" spacing={1} justifyContent="space-between" alignItems="flex-start">
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography sx={{ fontSize: 14, fontWeight: 800 }}>{job.work_order_number}</Typography>
-                    <Typography sx={{ fontSize: 14, color: "text.secondary" }}>{job.title}</Typography>
-                  </Box>
-                  <Chip
-                    size="small"
-                    label={String(job.dispatch_status || "not_started").replaceAll("_", " ")}
-                    color={job.dispatch_status === "on_my_way" ? "primary" : job.dispatch_status === "arrived" ? "success" : "default"}
-                    variant="outlined"
-                  />
-                </Stack>
-                <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{job.location || "No location set"}</Typography>
-                <Typography sx={{ fontSize: 12, color: "text.secondary" }}>{job.assignment_preview || "No assignment details"}</Typography>
-                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                  <Button size="small" variant="outlined" onClick={() => onOpenJob?.(job)}>Open</Button>
-                  <Button size="small" variant="outlined" onClick={() => onAddPhoto?.(job)}>Add photo</Button>
-                  {job.dispatch_status === "on_my_way" ? (
-                    <Button size="small" variant="contained" color="success" onClick={() => onDispatchJob?.(job, "arrived")}>Arrived</Button>
-                  ) : (
-                    <Button size="small" variant="contained" sx={{ color: "#0f172a", fontWeight: 800 }} onClick={() => onDispatchJob?.(job, "on_my_way")}>On my way</Button>
-                  )}
-                </Stack>
-              </Stack>
-            </Paper>
-          )) : (
-            <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2.5 }}>
-              <Typography sx={{ fontSize: 13, color: "text.secondary" }}>
-                No jobs are scheduled for today yet.
-              </Typography>
-            </Paper>
-          )}
-        </Stack>
-      </Box>
+      {active ? <Today workspace="employee" title="Employee workspace" account={greetingName}
+        actions={shortcuts.map((item, i) => ({ ...item, primary: bookingProvider ? i === 1 : i === 0 }))}
+        loading={loading} pending={shortcuts} showVisits={bookingProvider}
+        onTime={shortcuts[0]?.onClick} openCalendar={shortcuts[1]?.onClick}>
+        {(jobsLoading || jobsError || todaysJobs.length > 0) && jobs}
+        {!bookingProvider && !jobsLoading && !jobsError && !todaysJobs.length && <Typography color="text.secondary" fontSize={14}>
+          No jobs in your recent work orders. Open My Work Orders for the full list.
+        </Typography>}
+      </Today> : jobs}
     </Stack>
   );
 };
@@ -223,6 +251,8 @@ const MobileEmployeeHome = ({
 export const employeeShortcutIconMap = {
   "my-time": <AccessTimeOutlinedIcon fontSize="small" />,
   calendar: <CalendarMonthOutlinedIcon fontSize="small" />,
+  assistant: <AutoAwesomeOutlinedIcon fontSize="small" />,
+  approvals: <AssignmentTurnedInOutlinedIcon fontSize="small" />,
   availability: <EventAvailableOutlinedIcon fontSize="small" />,
   "my-shift": <AssignmentTurnedInOutlinedIcon fontSize="small" />,
   "time-off": <BeachAccessOutlinedIcon fontSize="small" />,

@@ -44,8 +44,14 @@ export default function ManagementFrame({
               borderRadius: "0 8px 8px 0",
               background: `linear-gradient(180deg, ${theme.palette.primary.main}, ${theme.palette.secondary?.main || theme.palette.primary.main})`,
             },
+            ...(theme.signatureWorkspace && {
+              p: { xs: 1.75, sm: 2 }, mb: 2, borderRadius: 1,
+              background: theme.palette.background.paper, boxShadow: "none",
+              "&:before": { content: '""', position: "absolute", insetBlock: 14, insetInlineStart: 0,
+                width: 3, backgroundColor: "#ef8136" },
+            }),
             "&:after": {
-              content: '""',
+              content: theme.signatureWorkspace ? "none" : '""',
               position: "absolute",
               width: 160,
               height: 160,
@@ -74,7 +80,8 @@ export default function ManagementFrame({
                   sx={{
                     letterSpacing: "-0.02em",
                     fontSize: { xs: "1.2rem", sm: undefined },
-                    whiteSpace: { xs: "normal", sm: "nowrap" },
+                    whiteSpace: theme.signatureWorkspace ? "normal" : { xs: "normal", sm: "nowrap" },
+                    overflowWrap: theme.signatureWorkspace ? "anywhere" : undefined,
                   }}
                 >
                   {title}
@@ -86,7 +93,8 @@ export default function ManagementFrame({
                   color="text.secondary"
                   sx={{
                     maxWidth: 860,
-                    whiteSpace: { xs: "normal", sm: "nowrap" },
+                    whiteSpace: theme.signatureWorkspace ? "normal" : { xs: "normal", sm: "nowrap" },
+                    overflowWrap: theme.signatureWorkspace ? "anywhere" : undefined,
                   }}
                 >
                   {subtitle}
@@ -107,6 +115,7 @@ export default function ManagementFrame({
             p: { xs: 2.5, sm: 3 },
             borderRadius: "6px",
             boxShadow: "0 2px 10px rgba(15, 23, 42, 0.05)",
+            ...(theme.signatureWorkspace && { p: { xs: 1.5, sm: 2.5 }, borderRadius: 1, boxShadow: "none" }),
             ...contentSx,
           }}
         >

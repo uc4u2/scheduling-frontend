@@ -42,12 +42,13 @@ const MonthlyAttendanceCalendar = () => {
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
   return (
-    <Box sx={{ p: 4 }}>
-      <Box display="flex" justifyContent="space-between">
+    <Box sx={theme => theme.signatureWorkspace ? { p: { xs: 1.5, sm: 3 }, minWidth: 0 } : { p: 4 }}>
+      <Box display="flex" justifyContent="space-between"
+        sx={theme => theme.signatureWorkspace ? { flexWrap: "wrap", gap: 2, alignItems: "center" } : {}}>
         <Typography variant="h4" fontWeight={700}>
           Monthly Attendance Calendar
         </Typography>
-        <FormControl sx={{ width: 200 }}>
+        <FormControl sx={theme => theme.signatureWorkspace ? { width: { xs: "100%", sm: 200 } } : { width: 200 }}>
           <InputLabel>Month</InputLabel>
           <Select value={month} onChange={(e) => setMonth(e.target.value)} label="Month">
             {Array.from({ length: 12 }, (_, i) => {
@@ -62,7 +63,18 @@ const MonthlyAttendanceCalendar = () => {
         </FormControl>
       </Box>
 
-      <Box sx={{ mt: 3, overflowX: "auto" }}>
+      <Box sx={theme => ({
+        mt: 3, overflowX: "auto",
+        ...(theme.signatureWorkspace && {
+          border: "1px solid", borderColor: "divider", borderRadius: 1, bgcolor: "background.paper",
+          "& table": { fontSize: 14, border: 0 },
+          "& th, & td": { padding: "10px", minWidth: 36, borderColor: "divider" },
+          "& th": { color: "text.secondary", bgcolor: "action.hover" },
+          "& th:first-of-type, & td:first-of-type": {
+            position: "sticky", insetInlineStart: 0, bgcolor: "background.paper", textAlign: "start",
+          },
+        }),
+      })}>
         <TableComponent data={data} days={days} />
       </Box>
     </Box>

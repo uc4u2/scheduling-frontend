@@ -1,3 +1,4 @@
+import { useBookingDialog, useBookingSurface } from "../../../components/signature/BookingSurfaces";
 /* eslint-disable react-hooks/exhaustive-deps */
 // src/pages/sections/management/ManagerBookings.js
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -35,7 +36,8 @@ import { DataGrid } from "@mui/x-data-grid";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTheme } from "@mui/material/styles";
-import ThemedDateField, { ThemedTimeField } from "../../../components/ui/ThemedDateField";
+import ThemedDateField from "../../../components/ui/ThemedDateField";
+import { slotOccurrenceLabel } from "../../../utils/bookingSlots";
 import { api } from "../../../utils/api";
 import { DateTime } from "luxon";
 import { managerAppointmentTimes, managerWallTimeChoices, managerEndTimeChoices } from "./managerAppointmentTime";
@@ -160,6 +162,8 @@ const paymentStatusChipSx = (status) => {
 };
 
 const ManagerBookings = ({ slug, connect }) => {
+  const surface = useBookingSurface();
+  const dialog = useBookingDialog();
   const navigate = useNavigate();
   const location = useLocation();
   const { t, i18n } = useTranslation();
@@ -334,7 +338,10 @@ const ManagerBookings = ({ slug, connect }) => {
           _startIso: startIso,
           _endIso: endIso,
           _startMs: startMillis,
-          _when: appointmentTimes.start.isValid ? appointmentTimes.start.toFormat("yyyy-LL-dd - HH:mm (ZZZZ)") : "-",
+          _when: appointmentTimes.start.isValid
+            ? appointmentTimes.start.toFormat("yyyy-LL-dd - HH:mm") +
+              slotOccurrenceLabel(startIso, sourceTz) + " (" + sourceTz + ")"
+            : "-",
         };
       });
       setBookings(decorated);
@@ -1114,7 +1121,7 @@ const RowActions = ({ row }) => {
 
       <Toolbar />
       <Container maxWidth={false} sx={{ py: { xs: 2, sm: 4 }, px: { xs: 1, sm: 3 } }}>
-        <Box sx={{ maxWidth: 1600, mx: "auto" }}>
+        <Box sx={{ ...surface, maxWidth: 1600, mx: "auto" }}>
           <Typography variant="h4" gutterBottom>
             {t("manager.bookings.title")}
           </Typography>
@@ -1286,7 +1293,7 @@ const RowActions = ({ row }) => {
           </Paper>
 
           {/* Edit Dialog */}
-          <Dialog
+          <Dialog sx={dialog}
             open={editDialog}
             onClose={() => (!saving ? setEditDialog(false) : null)}
             maxWidth="sm"
@@ -1308,7 +1315,10 @@ const RowActions = ({ row }) => {
                 disabled={saving}
               />
               <Stack direction="row" spacing={2}>
-                <ThemedTimeField
+                <TextField
+                  type="time"
+                  InputLabelProps={{ shrink: true }}
+                  inputProps={{ step: 60 }}
                   fullWidth
                   label={t("manager.bookings.dialog.edit.start")}
                   value={editLocalStart}
@@ -1316,7 +1326,10 @@ const RowActions = ({ row }) => {
                   sx={{ my: 1 }}
                   disabled={saving}
                 />
-                <ThemedTimeField
+                <TextField
+                  type="time"
+                  InputLabelProps={{ shrink: true }}
+                  inputProps={{ step: 60 }}
                   fullWidth
                   label={t("manager.bookings.dialog.edit.end")}
                   value={editLocalEnd}
@@ -1415,7 +1428,7 @@ const RowActions = ({ row }) => {
             }}/>}
 
           {/* Collect Payment Dialog */}
-          <Dialog
+          <Dialog sx={dialog}
             open={collectOpen}
             onClose={() => {
               setCollectOpen(false);
@@ -1598,7 +1611,7 @@ const RowActions = ({ row }) => {
           </Dialog>
 
           {/* Payments Dialog */}
-          <Dialog open={paymentDialog} onClose={() => setPaymentDialog(false)} maxWidth="md" fullWidth>
+          <Dialog sx={dialog} open={paymentDialog} onClose={() => setPaymentDialog(false)} maxWidth="md" fullWidth>
             <DialogTitle>{t("manager.bookings.dialog.payments.title")}</DialogTitle>
             <DialogContent dividers>
               {payments.length === 0 ? (

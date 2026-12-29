@@ -10,7 +10,6 @@ import {
   List,
   ListItemButton,
   ListItemText,
-  Divider,
   Stack,
   Popover,
   Grid,
@@ -49,6 +48,7 @@ import LogoImage from "../../logo/logo.png";
 import { buildMarketingUrl } from "../../config/origins";
 import { requestManagerNavigation } from "../../utils/managerNavigation";
 import useEmployeePermissions, { hasManagerWorkspaceAccess } from "../../components/recruiter/useEmployeePermissions";
+import { PreviewSwitch, useSignature } from "../../components/signature/Signature";
 
 const productLeftLinks = [
   { label: "Features", href: buildMarketingUrl("/en/features"), desc: "See everything included", icon: <AutoAwesomeIcon fontSize="small" /> },
@@ -88,7 +88,8 @@ const loggedOutLinks = [
   { label: "Login", to: "/login" },
 ];
 
-const MainNav = ({ token, setToken }) => {
+const MainNav = ({ token, setToken, workspacePermissions }) => {
+  const { active, available, account } = useSignature();
   const theme = useTheme();
   const { t } = useTranslation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -100,9 +101,11 @@ const MainNav = ({ token, setToken }) => {
   const isEmployeeArea = location.pathname.startsWith("/employee");
   const isRecruiterArea = location.pathname.startsWith("/recruiter");
   const showOpsNav = isAuthenticated && (isManagerArea || isEmployeeArea || isRecruiterArea);
-  const permissions = useEmployeePermissions(showOpsNav ? token : null);
+  const ownPermissions = useEmployeePermissions(showOpsNav && workspacePermissions === undefined ? token : null);
+  const permissions = workspacePermissions ?? ownPermissions;
   const loggedInLinks = workspaceLinks.filter(link => link.to !== "/manager/dashboard" ||
-    !showOpsNav || hasManagerWorkspaceAccess(permissions));
+    !showOpsNav || hasManagerWorkspaceAccess(permissions)).map(link =>
+    active && link.to === "/employee?tab=availability" ? { ...link, to: "/employee/home" } : link);
   const [productAnchor, setProductAnchor] = useState(null);
   const [resourcesAnchor, setResourcesAnchor] = useState(null);
   const [opsAnchor, setOpsAnchor] = useState(null);
@@ -246,6 +249,7 @@ const MainNav = ({ token, setToken }) => {
     filter: theme.palette.mode === "dark"
       ? "drop-shadow(0 8px 12px rgba(0,0,0,0.45))"
       : "drop-shadow(0 6px 12px rgba(0,0,0,0.18))",
+    ...(available && { maxWidth: { xs: 110, sm: 155 }, height: 40, transform: "none", filter: "none" }),
   };
 
   const megaPaperSx = {
@@ -443,7 +447,22 @@ const MainNav = ({ token, setToken }) => {
     </Stack>
   );
 
-  const renderLoggedInCenter = () => (
+  const renderLoggedInCenter = () => active && !isMobile && opsLinks.length ? (
+    <>
+      <Button aria-haspopup="menu" aria-expanded={opsOpen} endIcon={<ExpandMoreIcon />} onClick={openOpsMenu}>
+        Settings
+      </Button>
+      <Popover open={opsOpen} anchorEl={opsAnchor} onClose={closeOpsMenu}
+        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}>
+        <List aria-label="Workspace settings">
+          {opsLinks.map(link => <ListItemButton key={link.to} component={Link} to={link.to}
+            selected={isOpsActive(link)} onClick={closeOpsMenu}>
+            <ListItemText primary={link.label} />
+          </ListItemButton>)}
+        </List>
+      </Popover>
+    </>
+  ) : (
     <>
       {!isMobile && opsLinks.length > 0 && (
         <Stack
@@ -478,7 +497,13 @@ const MainNav = ({ token, setToken }) => {
 
   const renderRightControls = () => (
     <Stack direction="row" spacing={1} alignItems="center" sx={{ display: { xs: "none", lg: "flex" } }}>
-      {isAuthenticated && loggedInLinks.map((link) => (
+      {active && <Button onClick={toggleMobile} endIcon={<ExpandMoreIcon />} aria-label="Account and workspaces"
+        sx={{ maxWidth: 220, fontSize: 14, minHeight: 44 }}>
+        <Box sx={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap" }}>
+          {account?.first_name || "Account"}
+        </Box>
+      </Button>}
+      {!active && isAuthenticated && loggedInLinks.map((link) => (
         <Button
           key={link.to}
           component={Link}
@@ -490,7 +515,7 @@ const MainNav = ({ token, setToken }) => {
           {link.label}
         </Button>
       ))}
-      <LanguageSelector size="small" />
+      {!active && <LanguageSelector size="small" />}
       {!isAuthenticated && (
         <Button component={Link} to="/login" sx={{ textTransform: "none", fontWeight: 600 }}>
           Login
@@ -507,7 +532,7 @@ const MainNav = ({ token, setToken }) => {
           Start Free Trial
         </Button>
       )}
-      {isAuthenticated && (
+      {isAuthenticated && !active && (
         <Button
           onClick={handleLogout}
           variant="outlined"
@@ -536,17 +561,20 @@ const MainNav = ({ token, setToken }) => {
         ];
 
     return (
-      <Drawer anchor="right" open={mobileOpen} onClose={toggleMobile}>
+      <Drawer anchor="right" open={mobileOpen} onClose={toggleMobile}
+        PaperProps={active ? { sx: { backgroundImage: "none", maxWidth: "100vw" } } : undefined}>
         <Box sx={{ width: 280, p: 2, height: "100%", display: "flex", flexDirection: "column", gap: 2 }} role="presentation">
           <Box display="flex" justifyContent="space-between" alignItems="center">
             <Typography variant="h6" component="a" href={buildMarketingUrl("/en")} sx={{ textDecoration: "none", color: "inherit" }} onClick={toggleMobile}>
               Schedulaa
             </Typography>
-            <IconButton onClick={toggleMobile}>
+            <IconButton onClick={toggleMobile} aria-label="Close account navigation">
               <CloseIcon />
             </IconButton>
           </Box>
           <List sx={{ flex: 1 }}>
+            {active && <ListItemText primary={[account?.first_name, account?.last_name].filter(Boolean).join(" ")}
+              secondary={isManagerArea ? "Manager workspace" : "Employee workspace"} />}
             {mobileLinks.map((link) => {
               if (link.header) {
                 return (
@@ -635,6 +663,7 @@ const MainNav = ({ token, setToken }) => {
         overflow: "visible",
         borderRadius: 0,
         mb: 0,
+        ...(active && { backgroundColor: theme.palette.background.paper, boxShadow: "none" }),
       }}
     >
       <Toolbar
@@ -665,6 +694,7 @@ const MainNav = ({ token, setToken }) => {
             position: { xs: "absolute", lg: "static" },
             left: { xs: "50%", lg: "auto" },
             transform: { xs: "translateX(-50%)", lg: "none" },
+            ...(available && { position: "static", transform: "none" }),
           }}
         >
           <Box
@@ -681,10 +711,11 @@ const MainNav = ({ token, setToken }) => {
           </Box>
         </Box>
 
-        <Box sx={{ flex: 1, display: "flex", justifyContent: "center" }}>
+        <Box sx={{ flex: 1, display: "flex", justifyContent: active ? "flex-start" : "center", minWidth: 0 }}>
           {showOpsNav ? renderLoggedInCenter() : renderLoggedOutCenter()}
         </Box>
 
+        <PreviewSwitch />
         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
           {renderRightControls()}
         </Box>

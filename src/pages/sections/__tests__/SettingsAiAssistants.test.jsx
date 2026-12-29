@@ -257,6 +257,19 @@ describe("SettingsAiAssistants", () => {
 });
 
 
+test.each([false, true])("employee review follows the current server decision (%s)", async (allowed) => {
+  mockStatus.mockResolvedValue({
+    enabled: true, profile: "employee", eligible: true, mcp_url: "https://example.test/mcp/tenant",
+    scopes_offered: [{ scope: "employee.schedule.read" }],
+    connections: [], can_review_ai_approvals: allowed, pending_approval_count: 1,
+  });
+  render(<SettingsAiAssistants employeeOnly />);
+  expect(await screen.findByRole("button", { name: /copy connection link/i })).toBeVisible();
+  const links = screen.queryAllByRole("link", { name: /employeeReview/ });
+  expect(links).toHaveLength(allowed ? 1 : 0);
+  expect(links.map(link => link.getAttribute("href"))).toEqual(allowed ? ["/employee/ai-assistant-approvals"] : []);
+});
+
 test("a new write option does not grant it to an existing read-only connection", async () => {
   mockStatus.mockResolvedValue({
     enabled: true, profile: "employee", eligible: true, mcp_url: "https://example.test/mcp/tenant",
@@ -265,6 +278,6 @@ test("a new write option does not grant it to an existing read-only connection",
   });
   render(<SettingsAiAssistants employeeOnly />);
   expect(await screen.findByText("settings.aiAssistants.employeeReadOnly")).toBeVisible();
-  expect(screen.queryByRole("link", { name: /Review booking availability/i })).toBeNull();
+  expect(screen.queryByRole("link", { name: /employeeReview/ })).toBeNull();
   expect(mockActivity).not.toHaveBeenCalled();
 });

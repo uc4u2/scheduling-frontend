@@ -1,3 +1,5 @@
+import { useBookingDialog, bookingSurface, summaryPanel } from "../../../components/signature/BookingSurfaces";
+import { useSignature } from "../../../components/signature/Signature";
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -6,6 +8,8 @@ import {
   CircularProgress, FormControl, FormControlLabel, Grid, InputLabel, Link, MenuItem,
   Paper, Select, Stack, TextField, Typography, useMediaQuery
 } from "@mui/material";
+import CheckCircleOutline from "@mui/icons-material/CheckCircleOutline";
+import ScheduleOutlined from "@mui/icons-material/ScheduleOutlined";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useTheme, alpha, lighten } from "@mui/material/styles";
 import api, { settingsApi } from "../../../utils/api";
@@ -39,8 +43,76 @@ const customerName = client => client.full_name || [client.first_name, client.la
 const money = (value, currency) => currency && value != null
   ? new Intl.NumberFormat(undefined, { style: "currency", currency }).format(Number(value)) : "—";
 
-export default function ClientBookingView({ token: propToken = null, slug: propSlug = "", initialSlot = null, calendarTimezone, onCreated }) {
+// A booking, a usable URL and delivery of a customer email are separate outcomes.
+export function bookingDeliveryNotice(data) {
+  const delivery = data?.email_delivery;
+  const status = delivery?.customer_status || delivery?.status;
+  if (delivery?.failed_to_queue > 0 || ["failed", "failed_to_queue", "attention"].includes(status)) {
+    return "Customer email needs attention. Check delivery before contacting the client.";
+  }
+  if (["sent", "delivered"].includes(status)) return "Customer email sent.";
+  if (delivery?.queued > 0 || status === "queued") return "Customer email queued.";
+  if (delivery?.suppressed || delivery?.disabled || ["disabled", "suppressed", "skipped"].includes(status)) {
+    return "Customer email was not sent.";
+  }
+  return "Email delivery is unconfirmed.";
+}
+
+function PaymentLink({ url, invoiceId, appointmentId, compact }) {
+  const [copyResult, setCopyResult] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopyResult("Payment link copied.");
+    } catch {
+      setCopyResult("Copy unavailable. Use Open payment link to copy the address manually.");
+    }
+  }
+  return <Alert severity="success" sx={{ mt: 2, "& .MuiAlert-message": { width: "100%" } }}><Stack spacing={1}>
+    <Typography variant="body2" fontWeight={700}>Payment link ready</Typography>
+    {!compact && <Typography variant="body2">Appointment #{appointmentId}{invoiceId ? ` · Invoice #${invoiceId}` : ""}</Typography>}
+    <Stack direction="row" alignItems="center" useFlexGap flexWrap="wrap" spacing={1}>
+      <Button variant="contained" onClick={copy}>Copy payment link</Button>
+      <Link href={url} target="_blank" rel="noopener noreferrer">Open payment link</Link>
+    </Stack>
+    {copyResult && <Typography role="status" variant="body2">{copyResult}</Typography>}
+  </Stack></Alert>;
+}
+
+function AppointmentSummary({ item, line, currency, client, calendarTimezone }) {
+  const zone = item.timezone;
+  const local = moment.tz(item.start_utc, zone);
+  const calendar = calendarTimezone && moment.tz(item.start_utc, calendarTimezone);
+  const format = (value, tz) => value.format("ddd, MMM D, YYYY · h:mm A") + slotOccurrenceLabel(item.start_utc, tz);
+  return <Stack spacing={1.25} sx={summaryPanel}>
+    <Box>
+      <Typography variant="caption" color="text.secondary">Client</Typography>
+      <Typography fontWeight={700}>{client}</Typography>
+    </Box>
+    <Box>
+      <Typography variant="caption" color="text.secondary">Service and artist</Typography>
+      <Typography fontWeight={700}>{item.service_name} · {item.provider_name}</Typography>
+    </Box>
+    <Box>
+      <Typography fontWeight={700}>{format(local, zone)}</Typography>
+      <Typography variant="body2" color="text.secondary">{zone}</Typography>
+      {calendar && zone !== calendarTimezone && <Typography variant="body2" color="text.secondary">
+        Calendar · {format(calendar, calendarTimezone)} · {calendarTimezone}
+      </Typography>}
+    </Box>
+    {(line?.duration || (currency && line?.price != null)) && <Stack direction="row" justifyContent="space-between"
+      useFlexGap flexWrap="wrap" spacing={1} sx={{ pt: 1, borderTop: 1, borderColor: "divider" }}>
+      {line.duration > 0 && <Typography>{durationLabel(line.duration)}</Typography>}
+      {currency && line.price != null && <Typography fontWeight={700}>Service · {money(line.price, currency)}</Typography>}
+    </Stack>}
+  </Stack>;
+}
+
+export default function ClientBookingView({ token: propToken = null, slug: propSlug = "", initialSlot = null,
+  calendarTimezone, onCreated, onReturn, onViewAppointment, onBooked }) {
   const theme = useTheme();
+  const { active: signature } = useSignature();
+  const dialog = useBookingDialog();
   const desktop = useMediaQuery(theme.breakpoints.up("md"));
   const token = propToken || localStorage.getItem("token") || "";
   const auth = useMemo(() => token ? { headers: { Authorization: `Bearer ${token}` } } : {}, [token]);
@@ -67,6 +139,9 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
   const [slotHint, setSlotHint] = useState(initialSlot);
   const [changingTime, setChangingTime] = useState(false);
   const [created, setCreated] = useState(false);
+  const [receipt, setReceipt] = useState(null);
+  const reviewHeading = useRef(null);
+  const returnFocus = useRef(null);
   const [draft, setDraft] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [repeat, setRepeat] = useState(false);
@@ -91,6 +166,7 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
   const [review, setReview] = useState(null);
   const [uncertain, setUncertain] = useState(false);
   const operation = useRef(null);
+  const submitting = useRef(false);
   const [msg, setMsg] = useState({ type: "", text: "" });
   const [paymentLinkState, setPaymentLinkState] = useState({ url: "", invoiceId: null, appointmentId: null });
   const locked = loading || uncertain;
@@ -126,6 +202,8 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
   // Never carry a client or a draft across tenant changes.
   useEffect(() => {
     setDraft([]); setActiveId(null); setRepeat(false); setClient(null); setNewClientMode(false);
+    setReceipt(null); setCreated(false); setReview(null); setMsg({ type: "", text: "" });
+    setPaymentLinkState({ url: "", invoiceId: null, appointmentId: null });
     setClientName(""); setClientEmail(""); setClientPhone(""); setQuery("");
     setSvcId(""); setEmpId(""); setQuote(null); setPayLater(false); setUncertain(false);
     operation.current = null;
@@ -282,13 +360,26 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
   }
 
   const reviewMatches = review?.item === activeItem && review?.line === line && contextualReady;
+  const inlineReview = Boolean(signature && initialSlot && review);
+  const showReceipt = Boolean(signature && initialSlot && created && receipt);
+  useEffect(() => {
+    if (inlineReview || showReceipt) {
+      reviewHeading.current?.focus();
+      reviewHeading.current?.scrollIntoView({ block: "start" });
+    } else if (returnFocus.current && !loading && !review) {
+      returnFocus.current.focus();
+      returnFocus.current = null;
+    }
+  }, [inlineReview, showReceipt, loading, review]);
 
   async function handleSubmit() {
-    if (!clientReady || !draft.length || loading || !contextualReady) return;
+    if (!clientReady || !draft.length || loading || submitting.current || !contextualReady) return;
     if (contextual && !reviewMatches) {
+      if (signature && initialSlot) returnFocus.current = document.activeElement;
       setReview({ item: activeItem, line });
       return;
     }
+    submitting.current = true;
     setReview(null);
     setLoading(true); setMsg({ type: "", text: "" }); setPaymentLinkState({ url: "", invoiceId: null, appointmentId: null });
     const identity = client ? { client_id: client.id } : { client_name: clientName, client_email: clientEmail, client_phone: clientPhone };
@@ -302,6 +393,8 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
         const attention = data.confirmation_failures || data.confirmation_status === "pending";
         setMsg({ type: attention ? "warning" : "success",
           text: `${data.appointment_ids.length} appointment${data.appointment_ids.length === 1 ? "" : "s"} created.${attention ? " Confirmation delivery status requires attention." : ""}` });
+        setReceipt({ items: draft, lines: quote?.items, currency: quote?.currency, client: clientName,
+          status: allCovered ? "Package coverage" : "Collect separately" });
         clearDraft();
         setCreated(true);
         onCreated?.();
@@ -314,8 +407,17 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
         const appointmentId = data?.appointment_id || null;
         onCreated?.();
         let url = data?.payment_url || "", invoiceId = null;
-        let type = "success", text = requirePay ? "Payment request sent. A secure payment link is also ready to copy." : "Booking created!";
-        if (!requirePay && createHostedLink && appointmentId) {
+        const paymentRequired = data?.payment_required ?? requirePay;
+        const pendingApproval = data?.status === "pending_approval" || data?.approval_status === "pending";
+        const pendingPayment = paymentRequired || data?.status === "pending_payment" || data?.payment_status === "pending_payment";
+        let type = pendingApproval || pendingPayment ? "info" : "success";
+        let text = pendingApproval ? "Booking created. Approval pending." :
+          pendingPayment ? "Booking created. Payment required before confirmation." : "Booking created!";
+        const delivery = bookingDeliveryNotice(data);
+        if (!clientEmail && !data?.email_delivery) text += " No client email is available.";
+        else text += " " + delivery;
+        if (pendingPayment && !url) text += " No payment link was returned.";
+        if (!requirePay && !pendingPayment && !pendingApproval && createHostedLink && appointmentId) {
           const basePrice = services.find(s => s.id === item.service_id)?.base_price ?? 0;
           const amountCents = Math.round(Number(quote?.items?.[0]?.price ?? basePrice) * 100);
           if (amountCents > 0) {
@@ -328,12 +430,17 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
               }, auth);
               url = payment.data?.checkout_url || payment.data?.invoice?.hosted_invoice_url || "";
               invoiceId = payment.data?.invoice?.id || payment.data?.id || null;
-              if (url) text = "Booking created and hosted payment link is ready.";
+              if (url) text = "Booking created and hosted payment link is ready. " + delivery;
             } catch (e) {
               type = "warning"; text = e.response?.data?.error || "Booking created, but payment link creation failed.";
             }
           } else { type = "warning"; text = "Booking created, but this service has no price to invoice."; }
         }
+        setReceipt({ items: [item], lines: quote?.items, currency: quote?.currency, client: clientName,
+          status: pendingApproval ? "Approval pending" : pendingPayment ? "Payment pending" :
+            data?.payment_status === "paid" ? "Paid" : "Booking created",
+          pending: pendingApproval || pendingPayment });
+        if (appointmentId) onBooked?.(appointmentId, item);
         setPaymentLinkState({ url, invoiceId, appointmentId });
         setMsg({ type, text }); clearDraft();
         setCreated(true);
@@ -346,17 +453,38 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
         ? "Booking outcome is uncertain. Retry the same request before changing the draft."
         : `${Number.isInteger(data?.item_index) ? `Appointment ${data.item_index + 1}: ` : ""}${data?.message || getBookingBlockedDisplayMessage(e, "manager")}` });
       if (!unknown) setCalendarNonce(n => n + 1);
-    } finally { setLoading(false); }
+    } finally { submitting.current = false; setLoading(false); }
   }
 
-  return <Box sx={cssVars}>
+  const paymentLink = paymentLinkState.url &&
+    <PaymentLink key={paymentLinkState.appointmentId} {...paymentLinkState} compact={showReceipt} />;
+  if (showReceipt) {
+    return <Stack spacing={2} sx={bookingSurface}>
+      <Stack direction="row" spacing={1} alignItems="center">
+        {receipt.pending ? <ScheduleOutlined color="warning" /> : <CheckCircleOutline color="success" />}
+        <Typography id="calendar-booking-title" ref={reviewHeading} tabIndex={-1} variant="h5" role="status">
+          {receipt.status}
+        </Typography>
+      </Stack>
+      {msg.text && <Alert severity={msg.type}>{msg.text}</Alert>}
+      {receipt.items.map((item, index) => <AppointmentSummary key={item.id} item={item} line={receipt.lines?.[index]}
+        currency={receipt.currency} client={receipt.client} calendarTimezone={calendarTimezone} />)}
+      {paymentLink}
+      {onViewAppointment && paymentLinkState.appointmentId && <Button variant="outlined"
+        onClick={onViewAppointment}>View appointment</Button>}
+      {onReturn && <Button variant="contained" onClick={onReturn}>Return to calendar</Button>}
+    </Stack>;
+  }
+
+  return <Box sx={signature ? { ...cssVars, ...bookingSurface } : cssVars}>
+    <Box hidden={inlineReview}>
     <Typography id={initialSlot ? "calendar-booking-title" : undefined} variant={initialSlot ? "h5" : "h4"} fontWeight={700} gutterBottom>
       {initialSlot ? (created ? "Appointment details" : "New appointment") : "Book a Service for Client"}
     </Typography>
     {msg.text && <Alert severity={msg.type} sx={{ mb: 2 }}>{msg.text}</Alert>}
     {!(initialSlot && created) && <>
     {contextual && <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "start", sm: "center" }}
-      justifyContent="space-between" gap={0.5} sx={{ mb: 1.5 }}>
+      justifyContent="space-between" gap={0.5} sx={{ ...(signature && summaryPanel), mb: 1.5 }}>
       <Box>
         <Typography fontWeight={700}>{initialArtist ? customerName(initialArtist) : slotHint.artistName}</Typography>
         <Typography variant="body2">{slotTime(providerZone)} · {providerZone}</Typography>
@@ -529,7 +657,9 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
                 <FormControlLabel control={<Checkbox checked={requirePay} disabled={locked} onChange={e => setRequirePay(e.target.checked)} />} label="Require payment before confirming booking" />
                 {!requirePay && <FormControlLabel control={<Checkbox checked={createHostedLink} disabled={locked} onChange={e => setCreateHostedLink(e.target.checked)} />} label="Create hosted payment link after booking" />}
               </>}
-              <Button variant="contained" fullWidth onClick={handleSubmit} disabled={loading || !clientReady || !draft.length || !contextualReady || (!uncertain && grouped && !groupReady)}
+              <Button variant="contained" fullWidth onClick={handleSubmit}
+                sx={signature ? { position: "sticky", bottom: 0, zIndex: 1, minHeight: 46,
+                  "@media (max-height: 520px)": { position: "static" } } : undefined} disabled={loading || !clientReady || !draft.length || !contextualReady || (!uncertain && grouped && !groupReady)}
                 startIcon={loading && <CircularProgress size={18} />}>
                 {loading ? "Creating…" : uncertain ? "Retry booking" : draft.length > 1 ? `Create ${draft.length} Appointments` : contextual ? "Book appointment" : "Create Appointment"}
               </Button>
@@ -540,26 +670,42 @@ export default function ClientBookingView({ token: propToken = null, slug: propS
       </Grid>
     </Grid>
     </>}
-    {review && <Dialog open onClose={() => setReview(null)} aria-labelledby="booking-review-title" fullWidth maxWidth="xs">
+    </Box>
+    {inlineReview && <Stack spacing={2}>
+      <Typography id="calendar-booking-title" ref={reviewHeading} tabIndex={-1} variant="h5">Confirm appointment</Typography>
+      <AppointmentSummary item={review.item} line={review.line} currency={quote?.currency}
+        client={clientName} calendarTimezone={calendarTimezone} />
+      <Typography>{hasPackage ? "Package coverage" : requirePay ? "Payment required before confirmation" :
+        createHostedLink ? "Create a payment link after booking" : "Payment collected separately"}</Typography>
+      {!reviewMatches && <Alert severity="warning">The appointment changed. Review the time again.</Alert>}
+      <Stack direction="row" spacing={1} justifyContent="space-between">
+        <Button disabled={loading} onClick={() => setReview(null)}>Back</Button>
+        <Button variant="contained" disabled={loading || !reviewMatches} onClick={handleSubmit}>Confirm booking</Button>
+      </Stack>
+    </Stack>}
+    {review && !inlineReview && <Dialog sx={dialog} open onClose={() => setReview(null)} aria-labelledby="booking-review-title" fullWidth maxWidth="xs">
       <DialogTitle id="booking-review-title">Confirm appointment</DialogTitle>
       <DialogContent>
-        <Typography fontWeight={700}>{review.item.provider_name}</Typography>
-        <Typography>{review.item.service_name} · {clientName}</Typography>
-        <Typography>{slotTime(providerZone)} · {providerZone}</Typography>
-        {calendarTimezone && calendarTimezone !== providerZone &&
-          <Typography>Calendar · {slotTime(calendarTimezone, differentDate)} · {calendarTimezone}</Typography>}
+        <Stack spacing={1} sx={signature ? summaryPanel : undefined}>
+          <Typography fontWeight={700}>{review.item.provider_name}</Typography>
+          <Typography>{review.item.service_name} · {clientName}</Typography>
+          <Typography>{slotTime(providerZone)} · {providerZone}</Typography>
+          {calendarTimezone && calendarTimezone !== providerZone &&
+            <Typography>Calendar · {slotTime(calendarTimezone, differentDate)} · {calendarTimezone}</Typography>}
+          {signature && <>
+            <Typography>{[review.line.duration && durationLabel(review.line.duration),
+              review.line.price != null && money(review.line.price, quote?.currency)].filter(Boolean).join(" · ")}</Typography>
+            <Typography variant="body2">{hasPackage ? "Package coverage" : requirePay ? "Payment required before confirmation" :
+              createHostedLink ? "Create a payment link after booking" : "Payment collected separately"}</Typography>
+          </>}
+        </Stack>
         {!reviewMatches && <Alert severity="warning">The appointment changed. Review the time again.</Alert>}
       </DialogContent>
       <DialogActions>
-        <Button onClick={() => setReview(null)}>Back</Button>
+        <Button disabled={loading} onClick={() => setReview(null)}>Back</Button>
         <Button variant="contained" disabled={loading || !reviewMatches} onClick={handleSubmit}>Confirm booking</Button>
       </DialogActions>
     </Dialog>}
-    {paymentLinkState.url && <Alert severity="success" sx={{ mt: 2 }}><Stack spacing={1}>
-      <Typography variant="body2" fontWeight={700}>Payment link ready</Typography>
-      <Typography variant="body2">Appointment #{paymentLinkState.appointmentId}{paymentLinkState.invoiceId ? ` · Invoice #${paymentLinkState.invoiceId}` : ""}</Typography>
-      <Link href={paymentLinkState.url} target="_blank" rel="noopener noreferrer">Open payment link</Link>
-      <Button size="small" onClick={() => navigator.clipboard.writeText(paymentLinkState.url)}>Copy link</Button>
-    </Stack></Alert>}
+    {paymentLink}
   </Box>;
 }

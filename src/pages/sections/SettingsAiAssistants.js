@@ -359,6 +359,9 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
     const connections = (status.connections || []).filter(item => item.owned_by_self && item.status === "active");
     const canRequestWrites = status.scopes_offered?.some(item => item.scope === "employee.availability.write");
     const pending = Number(status.pending_approval_count) > 0;
+    const canReview = status.can_review_ai_approvals ?? connections.some(
+      item => item.state !== "expired" && item.scopes?.includes("employee.availability.write")
+    );
     const personalActions = {
       employee_availability_open: "can_create_availability",
       employee_availability_edit: "can_edit_availability",
@@ -370,7 +373,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
         {message && <Alert severity={message.severity}>{message.text}</Alert>}
         {approvalEmail}
         {canConnect ? setup : <Alert severity="info">{t("settings.aiAssistants.employeeUnavailable")}</Alert>}
-        {canConnect && (pending || connections.some(item => item.scopes?.includes("employee.availability.write"))) && (
+        {canConnect && canReview && (
           <Button component="a" href="/employee/ai-assistant-approvals" variant={pending ? "contained" : "outlined"}>
             {t("settings.aiAssistants.employeeReview")} {pending && `(${status.pending_approval_count})`}
           </Button>

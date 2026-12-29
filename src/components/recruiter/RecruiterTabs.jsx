@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
+import { employeeShortcutIconMap } from "../employee/MobileEmployeeHome";
 import useEmployeePermissions from "./useEmployeePermissions";
 import {
   Box,
@@ -22,7 +23,16 @@ import {
 import { alpha, useTheme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import CameraAltOutlined from "@mui/icons-material/CameraAltOutlined";
+import EventOutlined from "@mui/icons-material/EventOutlined";
+import PersonSearchOutlined from "@mui/icons-material/PersonSearchOutlined";
+import MailOutline from "@mui/icons-material/MailOutline";
+import LinkOutlined from "@mui/icons-material/LinkOutlined";
+import WorkOutline from "@mui/icons-material/WorkOutline";
 import MenuIcon from "@mui/icons-material/Menu";
+import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
+import { useSignature, navigationSurface } from "../signature/Signature";
+import { WorkspaceDock } from "../signature/Workspace";
 import CloseIcon from "@mui/icons-material/Close";
 import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
 import ArticleOutlinedIcon from "@mui/icons-material/ArticleOutlined";
@@ -44,6 +54,19 @@ const TAB_CONFIG = [
   { value: "public-link", label: "Booking Link", path: "/recruiter/public-link", hrOnly: true, secondary: true },
   { value: "job-postings", labelKey: "recruiter.tabs.jobPostings", path: "/manager/job-openings", hrOnly: true, secondary: true },
 ];
+
+const icons = {
+  ...employeeShortcutIconMap,
+  "my-training": employeeShortcutIconMap.training,
+  "ai-assistant": employeeShortcutIconMap.assistant,
+  "my-calendar": employeeShortcutIconMap.calendar,
+  "field-photos": <CameraAltOutlined fontSize="small" />,
+  "upcoming-meetings": <EventOutlined fontSize="small" />,
+  "candidate-search": <PersonSearchOutlined fontSize="small" />,
+  invitations: <MailOutline fontSize="small" />,
+  "public-link": <LinkOutlined fontSize="small" />,
+  "job-postings": <WorkOutline fontSize="small" />,
+};
 
 const LOCAL_TABS = new Set(["availability", "calendar"]);
 
@@ -124,6 +147,8 @@ const resolveTabPath = (tabValue, locationPathname) => {
 };
 
 const RecruiterTabs = ({
+  shared = false,
+  homeActions = [],
   localTab = "calendar",
   onLocalTabChange,
   allowCandidateSearch = false,
@@ -136,10 +161,12 @@ const RecruiterTabs = ({
   const location = useLocation();
   const navigate = useNavigate();
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const { active } = useSignature();
+  const isMobile = useMediaQuery(theme.breakpoints.down(active ? "lg" : "sm"));
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [moreAnchorEl, setMoreAnchorEl] = useState(null);
   const hrAccess =
     allowHrAccess !== null && allowHrAccess !== undefined
@@ -203,21 +230,49 @@ const RecruiterTabs = ({
   useEffect(() => {
     const isKnownTab = TAB_CONFIG.some((tab) => tab.value === value);
     const isAllowedTab = tabs.some((tab) => tab.value === value);
-    if (!isLoading && isKnownTab && !isAllowedTab && value !== "ai-assistant") {
+    if (!shared && !isLoading && isKnownTab && !isAllowedTab && value !== "ai-assistant") {
       const localBasePath = location.pathname.startsWith("/recruiter") ? "/recruiter/dashboard" : "/employee/dashboard";
       navigate(`${localBasePath}?tab=calendar`, { replace: true });
     }
-  }, [isLoading, location.pathname, navigate, tabs, value]);
+  }, [isLoading, location.pathname, navigate, tabs, value, shared]);
 
   if (isLoading) {
     return <Box sx={{ mb: 3, minHeight: 48 }} />;
+  }
+
+  if (active && !shared) return null;
+  if (active && !isMobile) {
+    return (
+      <Box component="nav" aria-label="Employee workspace" sx={{
+        display: { xs: "none", lg: "block" }, position: "sticky", top: 64, height: "calc(100dvh - 64px)",
+        overflowY: "auto", alignSelf: "start", p: 1, width: collapsed ? 70 : 242, flexShrink: 0, ...navigationSurface,
+      }}>
+        <IconButton aria-label={collapsed ? "Expand employee navigation" : "Collapse employee navigation"}
+          onClick={() => setCollapsed(!collapsed)}><MenuIcon /></IconButton>
+        <List disablePadding>
+          <ListItemButton selected={value === "home"} onClick={() => navigate(location.pathname.startsWith("/recruiter") ? "/recruiter/home" : "/employee/home")}
+            title="Employee Home" aria-label="Employee Home">
+            <HomeOutlinedIcon fontSize="small" />
+            {!collapsed && <ListItemText sx={{ ml: 1.5 }} primary="Employee Home" />}
+          </ListItemButton>
+          {tabs.map(tab => {
+            const label = tab.labelKey ? t(tab.labelKey) : tab.label;
+            return <ListItemButton selected={value === tab.value} key={tab.value} title={label} aria-label={label}
+              onClick={event => handleChange(event, tab.value)}>
+              {icons[tab.value]}
+              {!collapsed && <ListItemText sx={{ ml: 1.5 }} primary={label} />}
+            </ListItemButton>;
+          })}
+        </List>
+      </Box>
+    );
   }
 
   if (isMobile) {
     const activeTab = tabs.find((tab) => tab.value === resolvedValue) || tabs[0];
     const basePath = location.pathname.startsWith("/employee") ? "/employee" : "/recruiter";
     const isHomeRoute = location.pathname.startsWith("/employee/home") || location.pathname.startsWith("/recruiter/home");
-    const compact = compactCalendar && resolvedValue === "calendar" && !isHomeRoute;
+    const compact = (compactCalendar || active) && resolvedValue === "calendar" && !isHomeRoute;
     const activeLabel = isHomeRoute
       ? "Employee Home"
       : activeTab?.labelKey
@@ -229,6 +284,7 @@ const RecruiterTabs = ({
         <Paper
           variant="outlined"
           sx={{
+            ...(active && isHomeRoute && { display: { xs: "none", md: "block" } }),
             mb: compact ? 0 : 2,
             p: compact ? 0.25 : 1,
             borderRadius: 1,
@@ -278,6 +334,7 @@ const RecruiterTabs = ({
           anchor="left"
           open={mobileMenuOpen}
           onClose={() => setMobileMenuOpen(false)}
+          sx={active ? { "& .MuiDrawer-paper": navigationSurface } : undefined}
           PaperProps={{
             sx: {
               width: 280,
@@ -312,11 +369,12 @@ const RecruiterTabs = ({
                   : alpha(theme.palette.background.paper, 0.85),
               }}
             >
+              {active && <HomeOutlinedIcon sx={{ mr: 1.5 }} fontSize="small" />}
               <ListItemText
                 primary="Employee Home"
                 primaryTypographyProps={{
                   fontWeight: isHomeRoute ? 800 : 600,
-                  color: isHomeRoute ? theme.palette.primary.main : theme.palette.text.primary,
+                  color: active ? "inherit" : isHomeRoute ? theme.palette.primary.main : theme.palette.text.primary,
                 }}
               />
             </ListItemButton>
@@ -340,11 +398,12 @@ const RecruiterTabs = ({
                       : alpha(theme.palette.background.paper, 0.85),
                   }}
                 >
+                  {active && <Box sx={{ mr: 1.5, display: "flex" }}>{icons[tab.value]}</Box>}
                   <ListItemText
                     primary={label}
                     primaryTypographyProps={{
                       fontWeight: selected ? 800 : 600,
-                      color: selected ? theme.palette.primary.main : theme.palette.text.primary,
+                      color: active ? "inherit" : selected ? theme.palette.primary.main : theme.palette.text.primary,
                     }}
                   />
                 </ListItemButton>
@@ -352,6 +411,9 @@ const RecruiterTabs = ({
             })}
           </List>
         </Drawer>
+        {active && (isHomeRoute || ["communications", "my-training", "work-orders", "field-reports"].includes(value)) &&
+          <WorkspaceDock actions={homeActions} current={value}
+          onHome={() => navigate(`${basePath}/home`)} onMore={() => setMobileMenuOpen(true)} />}
       </>
     );
   }
@@ -481,6 +543,8 @@ const RecruiterTabs = ({
 };
 
 RecruiterTabs.propTypes = {
+  shared: PropTypes.bool,
+  homeActions: PropTypes.array,
   localTab: PropTypes.string,
   onLocalTabChange: PropTypes.func,
   allowCandidateSearch: PropTypes.bool,

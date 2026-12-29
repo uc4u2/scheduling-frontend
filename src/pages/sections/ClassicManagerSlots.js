@@ -1,3 +1,4 @@
+import { useBookingSurface } from "../../components/signature/BookingSurfaces";
 // src/pages/sections/management/AllEmployeeSlotsCalendar.js
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import FullCalendar from "@fullcalendar/react";
@@ -71,6 +72,7 @@ import {
 } from "../../utils/bookingCheckout";
 
 const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, permissions }) => {
+  const surface = useBookingSurface();
   const { t } = useTranslation();
   const theme = useTheme();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
@@ -1075,7 +1077,8 @@ const AllEmployeeSlotsCalendar = ({ token, timezone: propTimezone, permissions }
   return (
     <Box
       sx={{
-        my: 4,
+        ...surface,
+        my: surface ? 1 : 4,
         ...vars,
         display: "flex",
         flexDirection: "column",

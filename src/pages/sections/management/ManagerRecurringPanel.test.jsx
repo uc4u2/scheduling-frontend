@@ -6,7 +6,7 @@ import api from "../../../utils/api";
 jest.mock("../../../utils/api", () => ({ __esModule: true, default: { post: jest.fn() } }));
 
 const first = { date: "2027-01-04", start_time: "10:00", timezone: "America/Vancouver",
-  start_utc: "2027-01-04T18:00:00Z", artist_id: 1, service_id: 2, service_name: "Training" };
+  start_utc: "2027-01-04T17:00:00Z", artist_id: 1, service_id: 2, service_name: "Training" };
 
 it.each([20, 52])("allows manager preview for %s appointments without applying the customer limit", async count => {
   api.post.mockResolvedValue({ data: { occurrences: [], available_credits: null } });
@@ -33,5 +33,17 @@ it("rejects 53 appointments and requires explicit resolution of unavailable occu
   fireEvent.click(screen.getByRole("option", { name: "Exclude occurrence" }));
   expect(add).not.toBeDisabled();
   fireEvent.click(add);
+  expect(onAdd).toHaveBeenCalledWith([first]);
+});
+
+it("displays a Vancouver option using the same instant as the submitted occurrence", async () => {
+  const onAdd = jest.fn();
+  api.post.mockResolvedValue({ data: { occurrences: [
+    { index: 0, requested_date: first.date, requested_time: first.start_time, status: "available", options: [first] },
+  ] } });
+  render(<ManagerRecurringPanel first={first} others={[]} auth={{}} onAdd={onAdd} onClose={jest.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Check Availability" }));
+  expect(await screen.findByText("2027-01-04 · 10:00 · America/Vancouver")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Add 1 appointment/i }));
   expect(onAdd).toHaveBeenCalledWith([first]);
 });

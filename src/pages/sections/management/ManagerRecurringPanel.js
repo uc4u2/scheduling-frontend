@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Alert, Button, Chip, FormControl, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
-import { DateTime } from "luxon";
+import { bookingLocalDateTime, slotOccurrenceLabel } from "../../../utils/bookingSlots";
 import api from "../../../utils/api";
 
 export const MANAGER_MAX_SERIES = 52;
@@ -11,8 +11,8 @@ const patterns = [
 ];
 
 function optionLabel(item) {
-  const instant = DateTime.fromISO(item.start_utc, { setZone: true }).setZone(item.timezone);
-  return `${item.date} · ${instant.toFormat("HH:mm ZZZZ")}`;
+  const instant = bookingLocalDateTime(item.start_utc, item.timezone);
+  return `${item.date} · ${instant.toFormat("HH:mm")}${slotOccurrenceLabel(item.start_utc, item.timezone)} · ${item.timezone}`;
 }
 
 export default function ManagerRecurringPanel({ first, others, clientId, auth, onAdd, onClose }) {

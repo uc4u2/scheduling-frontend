@@ -26,6 +26,8 @@ import SecondEmployeeShiftView from "./pages/sections/SecondEmployeeShiftView";
 import MySetmoreCalendar from "./MySetmoreCalendar";
 import useEmployeePermissions from "./components/recruiter/useEmployeePermissions";
 import { useTranslation } from "react-i18next";
+import { useSignature } from "./components/signature/Signature";
+import { useBookingSurface } from "./components/signature/BookingSurfaces";
 import ManagementFrame from "./components/ui/ManagementFrame";
 import RecruiterTabs from "./components/recruiter/RecruiterTabs";
 import ThemedDateField, { ThemedTimeField } from "./components/ui/ThemedDateField";
@@ -36,6 +38,8 @@ const RecruiterDashboard = ({ token }) => {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const theme = useTheme();
+  const { active: signature } = useSignature();
+  const surface = useBookingSurface();
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
   /* ---------- form fields ---------- */
   const [date, setDate] = useState("");
@@ -193,7 +197,7 @@ const RecruiterDashboard = ({ token }) => {
   /* ------------------------------------------------------------------ */
   /*  RENDER                                                            */
   /* ------------------------------------------------------------------ */
-  const compactCalendar = isSmDown && activeTab === "calendar";
+  const compactCalendar = (isSmDown || signature) && activeTab === "calendar";
   const addAvailability = slot => {
     setDate(slot.localDate);
     setStartTime(slot.startHH);
@@ -203,12 +207,12 @@ const RecruiterDashboard = ({ token }) => {
 
   return (
     <ManagementFrame
-      title={compactCalendar ? null : "Employee Dashboard"}
+      title={compactCalendar ? null : signature ? t("permissions.bookingAvailability") : "Employee Dashboard"}
       subtitle={compactCalendar ? null : t("permissions.bookingAvailabilityHelp")}
       fullWidth
       sx={{ minHeight: "100vh", mt: { xs: compactCalendar ? 0 : 4, md: 0 }, px: { xs: 1, md: 2 } }}
       contentVariant={activeTab === "calendar" ? false : "outlined"}
-      contentSx={activeTab === "calendar" ? { p: 0, backgroundColor: "transparent" } : { p: { xs: 1.5, md: 2.5 } }}
+      contentSx={activeTab === "calendar" ? { p: 0, backgroundColor: "transparent" } : { ...surface, p: { xs: 1.5, md: 2.5 } }}
     >
       <RecruiterTabs
         compactCalendar={compactCalendar}

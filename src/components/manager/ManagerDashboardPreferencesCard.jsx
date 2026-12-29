@@ -9,6 +9,7 @@ import api from "../../utils/api";
 import CollapsibleSectionCard from "../ui/CollapsibleSectionCard";
 import SectionCard from "../ui/SectionCard";
 import ManagerDashboardPreferencesEditor from "./ManagerDashboardPreferencesEditor";
+import { MANAGER_DASHBOARD_PRESETS } from "./managerDashboardActions";
 import useManagerDashboardPreferences from "./useManagerDashboardPreferences";
 
 const hasWorkspaceAccess = (user) => Boolean(
@@ -49,7 +50,7 @@ export default function ManagerDashboardPreferencesCard() {
   const actionCount = dashboard.preferences?.action_ids?.length || 0;
   const presetLabel = dashboard.preferences?.preset_key === "custom"
     ? "Custom layout"
-    : "Workspace preset";
+    : MANAGER_DASHBOARD_PRESETS.find(preset => preset.id === dashboard.preferences?.preset_key)?.label || "Workspace preset";
 
   if (!authLoaded) {
     return (

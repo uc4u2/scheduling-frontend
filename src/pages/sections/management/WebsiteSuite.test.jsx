@@ -15,7 +15,7 @@ jest.mock("./InlineSiteEditor", () => () => <div>Editor content</div>);
 jest.mock("../../../components/website/WebsiteDesignReviewDialog", () => ({ open }) => (
   open ? <div>Website design review</div> : null
 ));
-jest.mock("../../../components/website/useWebsiteDesignOffer", () => () => ({ offer: null }));
+jest.mock("../../../components/website/useWebsiteDesignOffer", () => () => ({ offer: null, resolved: true }));
 
 describe("WebsiteSuite tool reopening", () => {
   beforeEach(() => {
@@ -85,6 +85,12 @@ describe("WebsiteSuite tool reopening", () => {
     expect(await screen.findByText("Modern theme collection")).toBeInTheDocument();
     expect(screen.queryByText("Template content")).not.toBeInTheDocument();
     expect(window.location.search).toContain("websiteTab=templates");
+  });
+
+  test("opens the builder directly from the dashboard shortcut", () => {
+    window.history.replaceState(null, "", "/manager/dashboard?view=website-pages&websiteTab=builder");
+    render(<WebsiteSuite />);
+    expect(screen.getByText("Builder content")).toBeInTheDocument();
   });
 
   test("offers the shared website design review before opening a tool", async () => {

@@ -1,3 +1,4 @@
+import { useBookingDialog } from "../signature/BookingSurfaces";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -59,6 +60,7 @@ export default function OfflineBookingPaymentDialog({
   onRefreshError,
   onNavigateFinance,
 }) {
+  const dialog = useBookingDialog();
   const [baseAmount, setBaseAmount] = useState("0.00");
   const [extraAmount, setExtraAmount] = useState("0.00");
   const [tipAmount, setTipAmount] = useState("0.00");
@@ -273,7 +275,7 @@ export default function OfflineBookingPaymentDialog({
   const submitDisabled = saving || contextLoading || !booking?.id || !recoveryScope || currencyContract?.status !== "resolved" || attemptState === "rejected";
 
   return (
-    <Dialog open={Boolean(open)} onClose={saving ? undefined : onClose} maxWidth="sm" fullWidth>
+    <Dialog sx={dialog} open={Boolean(open)} onClose={saving ? undefined : onClose} maxWidth="sm" fullWidth>
       <DialogTitle>Record offline payment received</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2} sx={{ pt: 0.5 }}>

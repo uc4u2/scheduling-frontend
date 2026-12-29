@@ -67,6 +67,41 @@ The Manager Portal sidebar (`menuConfig` in `NewManagementDashboard.js`) groups 
 
 - The “Overview” section bundles shortcuts to Team Activity, Master Calendar, Candidate Funnel, Job Postings, Recruiter Performance, Candidate Search, Feedback & Notes, Recruiter Availability, Recent Bookings, Payroll Audit History, Monthly Attendance Calendar, and Candidate Profile.
 
+## Mobile workspace shortcuts
+
+Open **Customize** on the manager home or **My mobile dashboard** in Settings.
+Choose up to ten actions from the server-approved catalog. Search filters the
+available tools without changing the selected order. **Appointments & beauty**
+is an opt-in layout. Saving updates the account's versioned preferences.
+
+**Booking Calendar** opens Advanced Management → Slots. The authenticated
+manager rollout selects Team or the classic view. **Master Calendar** opens
+the schedule overview with meeting links. **Booking Availability** opens
+Service Slot Assignment, **New Appointment** opens the existing client booking
+form and **Client Bookings** opens the appointment list.
+
+The manager home reuses pending offer and shift-swap counts. AI shortcuts
+require the existing assistant eligibility check. On employee home a current
+service assignment identifies booking providers. Personal availability and
+Employee AI use their existing effective grants.
+
+On phones, manager quick actions show the icon, title and any positive
+pending count. Descriptions remain in Customize and on wider cards. The
+editor uses its available width for the preset rows. At 900px and above it
+fits five presets in one row. At 570–899px it uses three and two. At
+380–569px it uses two per row with the last preset spanning the row.
+
+AI Approvals uses the existing manager and employee approval pages. The
+manager count comes from the selected layout's preferences response. The
+employee and recruiter home routes share the employee permissions request
+with `include_dashboard=1`. An eligible artist needs a current employee
+write connection to review requests. Both aliases open the employee review
+page. Leaving the review page and returning to home reloads the count,
+including when the browser restores home from its history cache. No polling
+or separate badge endpoint is required. The employee assistant page also
+honors the server review decision. A pending request alone cannot expose
+review actions after the last write connection is disconnected.
+
 ## AI Copilot Surfaces
 
 - **AI Website Assistant** – Inside the Visual Site Builder help drawer (`WebsiteBuilderHelpDrawer`). Managers describe their studio/service and the assistant drafts hero copy, sections, FAQs, and SEO text ready to paste into the builder. Only available to users with manager access to `/manager/website/editor`.

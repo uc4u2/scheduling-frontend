@@ -19,6 +19,14 @@ import SchoolOutlinedIcon from "@mui/icons-material/SchoolOutlined";
 import StorefrontOutlinedIcon from "@mui/icons-material/StorefrontOutlined";
 import SwapHorizOutlinedIcon from "@mui/icons-material/SwapHorizOutlined";
 import WorkOutlineOutlinedIcon from "@mui/icons-material/WorkOutlineOutlined";
+import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
+import EventAvailableOutlinedIcon from "@mui/icons-material/EventAvailableOutlined";
+import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
+import NotificationsOutlinedIcon from "@mui/icons-material/NotificationsOutlined";
+import LanguageOutlinedIcon from "@mui/icons-material/LanguageOutlined";
+import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
+import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
+import ArticleOutlinedIcon from "@mui/icons-material/ArticleOutlined";
 
 const ICONS = {
   finance: AccountBalanceWalletOutlinedIcon,
@@ -28,6 +36,14 @@ const ICONS = {
   products: Inventory2OutlinedIcon,
   orders: AssignmentOutlinedIcon,
   calendar: CalendarMonthOutlinedIcon,
+  appointment: EventOutlinedIcon,
+  availability: EventAvailableOutlinedIcon,
+  notifications: NotificationsOutlinedIcon,
+  assistant: AutoAwesomeOutlinedIcon,
+  approval: FactCheckOutlinedIcon,
+  website: LanguageOutlinedIcon,
+  offers: LocalOfferOutlinedIcon,
+  reports: ArticleOutlinedIcon,
   dispatch: LocalShippingOutlinedIcon,
   employees: BadgeOutlinedIcon,
   photos: PhotoCameraOutlinedIcon,
