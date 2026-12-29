@@ -26,6 +26,7 @@ import { MapContainer, TileLayer, CircleMarker, Marker, Popup, Polyline, useMap,
 import L from "leaflet";
 import Supercluster from "supercluster";
 import "leaflet/dist/leaflet.css";
+import { useSignature } from "../../../components/signature/Signature";
 import ManagementFrame from "../../../components/ui/ManagementFrame";
 import FinanceMetricCard from "../../finance/components/FinanceMetricCard";
 import api from "../../../utils/api";
@@ -258,6 +259,7 @@ function DispatchMapMarkers({ clusters, clusterIndex, selectedDispatchId, onSele
 }
 
 export default function DispatchTrackingPanel() {
+  const { active: signature } = useSignature();
   const navigate = useNavigate();
   const { enqueueSnackbar } = useSnackbar();
   const timezone = getUserTimezone();
@@ -704,7 +706,8 @@ export default function DispatchTrackingPanel() {
                   </Stack>
                   <Button variant="outlined" onClick={load}>Refresh</Button>
                 </Stack>
-                <Stack direction={{ xs: "column", lg: "row" }} spacing={1.25}>
+                <Stack direction={{ xs: "column", lg: "row" }} spacing={1.25}
+                  flexWrap={signature ? "wrap" : undefined} useFlexGap={signature}>
                   <TextField
                     size="small"
                     label="Search employee, client, work order"
