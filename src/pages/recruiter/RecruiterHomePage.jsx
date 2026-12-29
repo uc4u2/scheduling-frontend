@@ -49,10 +49,10 @@ const RecruiterHomePage = () => {
   const { t } = useTranslation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const { active, available, checking, retainHome } = useSignature();
+  const { active, available, checking, retainHome, account } = useSignature();
   const navigate = useNavigate();
   const location = useLocation();
-  const { allowHrAccess, isLoading } = useRecruiterTabsAccess();
+  const { allowHrAccess, isLoading } = useRecruiterTabsAccess(account);
   const permissions = useEmployeePermissions(localStorage.getItem("token"), isMobile || available || retainHome);
   const canCreateAvailability = permissions?.can_create_availability === true;
   const bookingProvider = permissions?.booking_provider === true;
@@ -78,7 +78,7 @@ const RecruiterHomePage = () => {
     const loadIdentity = async () => {
       try {
         const [meRes, profileRes, recruiterRes] = await Promise.allSettled([
-          api.get("/auth/me", { noCompanyHeader: true }),
+          account ? Promise.resolve({ data: account }) : api.get("/auth/me", { noCompanyHeader: true }),
           api.get("/profile"),
           api.get("/recruiter/profile"),
         ]);
@@ -141,7 +141,7 @@ const RecruiterHomePage = () => {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [account]);
 
   const assignmentPreview = (assignments = [], timezone = "") => {
     if (!assignments.length) return "No assignment details";

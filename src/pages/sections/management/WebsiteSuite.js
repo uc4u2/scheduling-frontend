@@ -22,6 +22,7 @@ import FullscreenExitIcon from "@mui/icons-material/FullscreenExit";
 import WebsiteManager from "./WebsiteManager";
 import WebsiteAnalyticsView from "./WebsiteAnalyticsView";
 import VisualSiteBuilder from "./VisualSiteBuilder";
+import { WebsiteEditorSurface } from "../../../components/signature/Signature";
 import InlineSiteEditor from "./InlineSiteEditor";
 import ManagementFrame from "../../../components/ui/ManagementFrame";
 import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesignReviewDialog";
@@ -221,9 +222,11 @@ export default function WebsiteSuite({ initialTab = "" }) {
         <DialogContent dividers sx={{ p: 0 }}>
           <Box sx={{ p: 2 }}>
             {activeKey === "manager" && <WebsiteManager />}
-            {activeKey === "editor" && <InlineSiteEditor />}
-            {activeKey === "templates" && <VisualSiteBuilder initialBuilderTabIndex={1} />}
-            {activeKey === "builder" && <VisualSiteBuilder />}
+            <WebsiteEditorSurface>
+              {activeKey === "editor" && <InlineSiteEditor />}
+              {activeKey === "templates" && <VisualSiteBuilder initialBuilderTabIndex={1} />}
+              {activeKey === "builder" && <VisualSiteBuilder />}
+            </WebsiteEditorSurface>
             {activeKey === "seo" && <WebsiteManager focusSeo />}
             {activeKey === "privacy" && <WebsiteManager focusPrivacy />}
             {activeKey === "analytics" && <WebsiteAnalyticsView />}

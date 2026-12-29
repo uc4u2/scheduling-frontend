@@ -37,15 +37,15 @@ const DEFAULT_ACCESS = {
   allowHrAccess: false,
 };
 
-const useRecruiterTabsAccess = () => {
-  const cached = getCachedAccess();
+const useRecruiterTabsAccess = (account) => {
+  const cached = account ? null : getCachedAccess();
   const [isLoading, setIsLoading] = useState(!cached);
   const [access, setAccess] = useState(cached || DEFAULT_ACCESS);
 
   useEffect(() => {
     let mounted = true;
-    api
-      .get("/auth/me", { noCompanyHeader: true })
+    const identity = account ? Promise.resolve({ data: account }) : api.get("/auth/me", { noCompanyHeader: true });
+    identity
       .then((res) => {
         if (!mounted) return;
         const data = res?.data || {};
@@ -65,15 +65,13 @@ const useRecruiterTabsAccess = () => {
       })
       .catch(() => {
         if (!mounted) return;
-        if (!cached) {
-          setAccess(DEFAULT_ACCESS);
-        }
+        setAccess(DEFAULT_ACCESS);
         setIsLoading(false);
       });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [account]);
 
   return {
     isLoading,

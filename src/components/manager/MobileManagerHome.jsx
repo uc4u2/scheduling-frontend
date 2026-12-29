@@ -251,13 +251,15 @@ const MobileManagerHome = ({
   }[dashboardPreferences?.preset_key];
   const quick = active ? actions.map(action => toAction(action.id)).filter(Boolean)
     .map(item => ({ ...item, primary: item.id === primaryId })) : [];
-  const dock = quick.filter(action => !action.id.startsWith("ai-")).slice(0, 2);
   const assistant = toAction("ai-assistant");
   const pending = ["ai-approvals", "swap-approvals", "offers"].map(toAction).filter(Boolean);
   const preset = MANAGER_DASHBOARD_PRESETS.find(item => item.id === dashboardPreferences?.preset_key);
   const calendar = toAction("booking-calendar");
   const showVisits = ["appointments-beauty", "services-retail", "balanced"].includes(preset?.id) ||
-    (!preset && quick.some(item => item.id === "booking-calendar"));
+    (!preset && actions.some(item => [
+      "booking-calendar", "services-bookings", "booking-checkout", "new-appointment",
+      "booking-availability", "client-bookings",
+    ].includes(item.id)));
   const openCalendar = calendar && ((visit) => {
     const params = new URLSearchParams({ panel: "slots" });
     if (visit) {
@@ -272,7 +274,7 @@ const MobileManagerHome = ({
       <Stack direction="row" flexWrap="wrap" gap={1} useFlexGap>
         {workforceCards.map(({ actionId, label, icon }) => {
           const item = toAction(actionId);
-          return item && <Button key={actionId} startIcon={icon} onClick={item.onClick}>
+          return item && !quick.some(action => action.id === actionId) && <Button key={actionId} startIcon={icon} onClick={item.onClick}>
             {label}{item.count > 0 ? ` · ${item.count}` : ""}
           </Button>;
         })}
@@ -298,15 +300,8 @@ const MobileManagerHome = ({
           {preferencesError && <Alert severity="warning">{preferencesError}</Alert>}
           <Today workspace="manager" title={preset?.label || getAccessLabel(currentUserInfo)}
             account={managerName} loading={preferencesLoading || !currentUserInfo} pending={pending}
-            actions={quick} controls={controls} tools={tools} showVisits={showVisits} openCalendar={openCalendar}>
-            {!showVisits && dock.length > 0 && <Paper variant="outlined" sx={{ p: 2 }}>
-              <Typography component="h2" fontSize={18} fontWeight={750}>{preset?.label || "Workspace"}</Typography>
-              {dock.map(item => <Button key={item.id} fullWidth startIcon={item.icon} onClick={item.onClick}
-                sx={{ justifyContent: "flex-start", minHeight: 52, borderBottom: "1px solid", borderColor: "divider" }}>
-                {item.label}
-              </Button>)}
-            </Paper>}
-          </Today>
+            actions={quick} controls={controls} tools={tools} showVisits={showVisits} openCalendar={openCalendar} />
+
           <ManagerDock preferences={dashboardPreferences} currentUserInfo={currentUserInfo}
             allowedViewKeys={allowedViewKeys} onOpenAction={onOpenAction} onHome={onHome} onMore={onMore} current="home" />
         </Stack>
@@ -375,6 +370,11 @@ const MobileManagerHome = ({
         </Paper>
 
         {preferencesError && <Alert severity="warning">{preferencesError}</Alert>}
+
+        {currentUserInfo?.is_manager && showVisits && openCalendar && (
+          <Today workspace="manager" showVisits openCalendar={openCalendar} scheduleOnly
+            managerIdentity={currentUserInfo} pending={[]} actions={[]} />
+        )}
 
         {dashboardPreferences?.show_workforce_cards && workforceCards.length > 0 && (
           <Box>

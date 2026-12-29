@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../../utils/api";
 
-const useBillingStatus = ({ forceSync = false } = {}) => {
+const useBillingStatus = ({ forceSync = false, enabled = true } = {}) => {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -57,7 +57,7 @@ const useBillingStatus = ({ forceSync = false } = {}) => {
       path.startsWith("/admin") ||
       path.startsWith("/settings") ||
       path.startsWith("/dashboard");
-    if (!token || role !== "manager" || !isAdminRoute) {
+    if (!enabled || !token || role !== "manager" || !isAdminRoute) {
       setLoading(false);
       return () => {
         // no-op
@@ -67,7 +67,7 @@ const useBillingStatus = ({ forceSync = false } = {}) => {
     return () => {
       // no-op
     };
-  }, [run, forceSync]);
+  }, [run, forceSync, enabled]);
 
   return { status, loading, error, refetch: run };
 };

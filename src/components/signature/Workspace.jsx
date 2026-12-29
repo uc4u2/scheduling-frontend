@@ -57,14 +57,16 @@ export function WorkspaceHeading({ name, title, children, date: snapshot }) {
   );
 }
 
-export function WorkspaceActions({ actions, loading, expanded, setExpanded }) {
+export function WorkspaceActions({ actions, loading, expanded, setExpanded, wide = false }) {
   const { t } = useTranslation();
   const mobileOnly = { display: { xs: "none", sm: "flex" } };
   return (
     <Box component="section" aria-busy={loading}>
       <Typography component="h2" fontWeight={750} sx={{ mb: 1.25, fontSize: 18 }}>{t("signature.actions", "Quick actions")}</Typography>
       <Box sx={{ display: "grid", gap: 1.25, gridTemplateColumns: {
-        xs: "repeat(2,minmax(0,1fr))", sm: "repeat(3,minmax(0,1fr))", md: "repeat(2,minmax(0,1fr))",
+        xs: "repeat(2,minmax(0,1fr))", sm: "repeat(3,minmax(0,1fr))",
+        md: wide ? "repeat(4,minmax(0,1fr))" : "repeat(2,minmax(0,1fr))",
+        ...(wide && { xl: "repeat(5,minmax(0,1fr))" }),
       } }}>
         {loading ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} height={72} variant="rounded" />)
           : actions.map(({ label, icon, count, onClick, primary }, index) => (

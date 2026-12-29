@@ -1,8 +1,9 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useTheme } from "@mui/material";
 import MobileManagerHome from "../manager/MobileManagerHome";
 import api from "../../utils/api";
-import { PreviewSwitch, SignatureBoundary, signatureConfigEvent, signatureScope, useSignature } from "./Signature";
+import { WebsiteEditorSurface, PreviewSwitch, SignatureBoundary, signatureConfigEvent, signatureScope, useSignature } from "./Signature";
 
 jest.mock("../../utils/api", () => ({ get: jest.fn() }));
 jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key, fallback) => fallback || key, i18n: {} }) }));
@@ -51,7 +52,7 @@ it.each([null, {}, { ...config, enabled: "true" }, { ...config, disabled: true }
   "fails closed for invalid configuration %p", invalid => expect(signatureScope(invalid)).toBeNull()
 );
 
-it.each(["/admin", "/dashboard", "/manager/website/editor", "/manager/dashboard?view=website-pages", "/booking"])(
+it.each(["/admin", "/dashboard", "/manager/website/editor", "/manager/website/inline", "/booking"])(
   "excludes %s", route => {
     render(tree("session", route));
     expect(api.get).not.toHaveBeenCalled();
@@ -70,9 +71,9 @@ it.each([{ company: { id: 21 }, id: 8 }, { company: { id: 22 }, id: 7 }, {}])(
 
 it("switches both ways without remounting a draft and immediately honors the kill switch", async () => {
   render(tree("session"));
+  const toggle = await screen.findByRole("button", { name: "Switch to Signature" });
   const draft = screen.getByLabelText("Draft");
   fireEvent.change(draft, { target: { value: "unfinished" } });
-  const toggle = await screen.findByRole("button", { name: "Switch to Signature" });
   expect(toggle).toHaveAttribute("aria-pressed", "false");
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-pressed", "true");
@@ -124,6 +125,7 @@ describe("global workspace presentation", () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ enabled: true }) });
   });
   afterEach(() => {
+    sessionStorage.clear();
     global.fetch = previousFetch;
     localStorage.removeItem("company_id");
   });
@@ -168,6 +170,58 @@ describe("global workspace presentation", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("shows only a neutral skeleton until verified and ignores the initial pageshow", async () => {
+    let resolve;
+    global.fetch.mockReturnValue(new Promise(done => { resolve = done; }));
+    api.get.mockResolvedValue({ data: { id: 15, company: { id: 73 }, role: "manager", is_manager: true } });
+    render(tree("session"));
+    expect(screen.getByRole("status", { name: "Loading workspace" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Draft")).toBeNull();
+    act(() => window.dispatchEvent(new Event("pageshow")));
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    await act(async () => { resolve({ ok: true, json: async () => ({ enabled: true }) }); });
+    expect(await screen.findByRole("button", { name: "Switch to Classic" })).toBeInTheDocument();
+  });
+
+  it("restores a Classic choice only for the same verified account", async () => {
+    api.get.mockResolvedValue({ data: { id: 15, company: { id: 73 }, role: "manager", is_manager: true } });
+    const { unmount } = render(tree("session"));
+    fireEvent.click(await screen.findByRole("button", { name: "Switch to Classic" }));
+    unmount();
+    const { rerender } = render(tree("session"));
+    expect(await screen.findByRole("button", { name: "Switch to Signature" })).toBeInTheDocument();
+    api.get.mockResolvedValue({ data: { id: 16, company: { id: 73 }, role: "manager", is_manager: true } });
+    rerender(tree("different"));
+    expect(await screen.findByRole("button", { name: "Switch to Classic" })).toBeInTheDocument();
+  });
+
+  it.each(["/manager/dashboard?view=website-pages", "/manager/website", "/manager/website/templates"])(
+    "includes authenticated website management at %s", async route => {
+      api.get.mockResolvedValue({ data: { id: 15, company: { id: 73 }, role: "manager", is_manager: true } });
+      render(tree("session", route));
+      expect(await screen.findByRole("button", { name: "Switch to Classic" })).toBeInTheDocument();
+    }
+  );
+
+  it("keeps a website editor on the base theme while its management shell uses Signature", async () => {
+    api.get.mockResolvedValue({ data: { id: 15, company: { id: 73 }, role: "manager", is_manager: true } });
+    const Color = ({ name }) => <span data-testid={name}>{useTheme().palette.primary.main}</span>;
+    render(
+      <SignatureBoundary eligible token="session" api={api} location={new URL("https://example.test/manager/dashboard?view=website-pages")}>
+        <Color name="management" />
+        <WebsiteEditorSurface><Color name="editor" /></WebsiteEditorSurface>
+        <PreviewSwitch />
+      </SignatureBoundary>
+    );
+    const toggle = await screen.findByRole("button", { name: "Switch to Classic" });
+    expect(screen.getByTestId("management")).toHaveTextContent("#1755bf");
+    const original = screen.getByTestId("editor").textContent;
+    expect(original).not.toEqual("#1755bf");
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("management")).toHaveTextContent(original);
+    expect(screen.getByTestId("editor")).toHaveTextContent(original);
+  });
+
   it("holds the desktop employee home redirect until the policy is resolved", async () => {
     let resolve;
     global.fetch.mockReturnValue(new Promise(done => { resolve = done; }));
@@ -180,7 +234,7 @@ describe("global workspace presentation", () => {
         <HomeGate />
       </SignatureBoundary>
     );
-    expect(screen.getByText("Waiting")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading workspace" })).toBeInTheDocument();
     expect(api.get).not.toHaveBeenCalled();
     await act(async () => { resolve({ ok: true, json: async () => ({ enabled: false }) }); });
     expect(screen.getByText("My Time")).toBeInTheDocument();
@@ -202,7 +256,7 @@ describe("global workspace presentation", () => {
     expect(api.get).not.toHaveBeenCalled();
     expect(screen.queryByRole("button")).toBeNull();
     global.fetch.mockClear();
-    rerender(tree("session", "/manager/dashboard?view=website-pages&websiteTab=builder"));
+    rerender(tree("session", "/manager/website/editor"));
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });

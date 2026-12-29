@@ -11,7 +11,7 @@ import NewManagementDashboard from "../../NewManagementDashboard";
 
 // These routes already own a manager dashboard. Only standalone pages need
 // the shared drawer separately. Keep the routed content mounted across switches.
-const standaloneManager = /^\/manager\/(ai-assistant-approvals|candidates|candidates-management|job-openings|interview-stages|add-recruiter|service-management|employee-availability|audit-history|attendance-calendar|employee-shift-view|payments|analytics|payroll\/(retirement|raw|audit))(\/|$)/;
+const standaloneManager = /^\/manager\/(ai-assistant-approvals|candidates|candidates-management|job-openings|interview-stages|add-recruiter|service-management|website(?:\/templates)?$|employee-availability|audit-history|attendance-calendar|employee-shift-view|payments|analytics|payroll\/(retirement|raw|audit))(\/|$)/;
 export default function WorkspaceShell({ token, setToken, showAppChrome, children }) {
   const { active, account } = useSignature();
   const { pathname, search } = useLocation();

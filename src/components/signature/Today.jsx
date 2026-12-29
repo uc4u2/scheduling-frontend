@@ -33,7 +33,7 @@ const panel = { p: { xs: 1.5, md: 2.25 }, minWidth: 0, overflowWrap: "anywhere" 
 const title = { fontWeight: 750, fontSize: 18, letterSpacing: "-0.02em" };
 const detail = { fontSize: 14, color: "text.secondary", overflowWrap: "anywhere" };
 
-function AppointmentList({ today, open, time, employee }) {
+function AppointmentList({ today, open, time, employee, attention }) {
   const [expanded, setExpanded] = useState(false);
   const { visits, current, upcoming } = today;
   const displayed = expanded ? visits : visits.slice(0, 8);
@@ -43,7 +43,10 @@ function AppointmentList({ today, open, time, employee }) {
   const status = item => current.includes(item) ? "In progress" : item.status === "completed" ? "Completed"
     : upcoming.includes(item) ? "Upcoming" : "Ended";
   return (
-    <Stack spacing={1.5}>
+    <Box sx={{ display: "grid", gap: 1.5, alignItems: "start",
+      gridTemplateColumns: { xs: "minmax(0,1fr)", md: attention ? "minmax(0,2fr) minmax(260px,1fr)" : "minmax(0,1fr)" } }}>
+      {(main || attention) && <Stack spacing={1.5} sx={{ minWidth: 0, gridColumn: { md: attention ? 2 : 1 },
+        gridRow: { md: attention ? 1 : "auto" } }}>
       {main && <ButtonBase onClick={() => open(main)} sx={{
         bgcolor: "#142b46", color: "white", borderRadius: 1.25, p: 2, textAlign: "start",
         justifyContent: "space-between", gap: 1, minWidth: 0, overflowWrap: "anywhere",
@@ -62,7 +65,9 @@ function AppointmentList({ today, open, time, employee }) {
         sx={{ textAlign: "start", justifyContent: "flex-start", minHeight: 44, overflowWrap: "anywhere" }}>
         Next · {time(upcoming[0].start)} · {heading(upcoming[0])}
       </Button>}
-      <Paper variant="outlined" sx={panel}>
+      {attention}
+      </Stack>}
+      <Paper variant="outlined" sx={{ ...panel, gridColumn: 1, gridRow: { md: attention ? 1 : "auto" } }}>
         <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} flexWrap="wrap">
           <Typography component="h2" sx={title}>Appointments</Typography>
           <Button onClick={() => open()} startIcon={<CalendarMonth />} sx={{ minHeight: 44 }}>Calendar</Button>
@@ -88,7 +93,7 @@ function AppointmentList({ today, open, time, employee }) {
           {expanded ? "Show fewer" : `Show all ${visits.length} appointments`}
         </Button>}
       </Paper>
-    </Stack>
+    </Box>
   );
 }
 
@@ -116,11 +121,13 @@ function ShiftSummary({ today, time, onTime }) {
 }
 
 export function Today({ workspace, title: subtitle, account, actions, loading, pending, openCalendar, onTime,
-  showVisits, tools, controls, children }) {
+  showVisits, tools, controls, children, scheduleOnly = false, managerIdentity }) {
   const { i18n } = useTranslation();
   const employee = workspace === "employee";
   const enabled = employee || Boolean(openCalendar && showVisits);
-  const { scope, api } = useSignature();
+  const { scope: verifiedScope, api } = useSignature();
+  const companyId = managerIdentity?.company?.id || managerIdentity?.company_id;
+  const scope = verifiedScope || (companyId && managerIdentity?.id ? companyId + ":" + managerIdentity.id : null);
   const { result, retry } = useTodaySnapshot(api, scope, workspace, enabled, summarizeToday);
   const today = result?.value;
   const time = value => value?.isValid ? value.setLocale(i18n.resolvedLanguage || "en").toLocaleString({
@@ -139,6 +146,31 @@ export function Today({ workspace, title: subtitle, account, actions, loading, p
   const [expanded, setExpanded] = useState(false);
   const priorities = pending.filter(item => item.count > 0);
   const visiblePriority = item => actions.findIndex(action => action.label === item.label);
+  const notice = <>
+    {enabled && (!result || result.loading) && <Skeleton variant="rounded" height={90} aria-label="Loading today’s schedule" />}
+    {enabled && result && !result.loading && !today && <Alert severity="warning" action={<Button onClick={retry}>Retry</Button>}>
+      {result.unavailable ? "Today’s schedule is unavailable for this workspace." : "Could not load today’s schedule."}
+    </Alert>}
+  </>;
+  if (scheduleOnly) return (
+    <Stack spacing={1.5}>
+      {notice}
+      {summary}
+      {hasVisits && <AppointmentList today={today} time={time} open={openCalendar} employee={false} />}
+    </Stack>
+  );
+  const priorityActions = priorities.map(item => <Button key={item.label} variant="outlined" onClick={item.onClick}
+    startIcon={item.icon} sx={{ minHeight: 48, bgcolor: "background.paper", overflowWrap: "anywhere",
+      ...(visiblePriority(item) >= 0 && { display: { xs: expanded || visiblePriority(item) < 4 ? "none" : "flex", sm: "none" } }),
+    }}>
+    {item.label} · {item.count} pending
+  </Button>);
+  const shortcuts = <Paper variant="outlined" sx={panel}>
+    <WorkspaceActions actions={actions} loading={loading} expanded={expanded} setExpanded={setExpanded} wide={!employee} />
+    {tools}
+  </Paper>;
+  const attention = priorities.some(item => visiblePriority(item) < 0) ||
+    Boolean(hasVisits && (today.current.length || today.upcoming.length));
   return (
     <Stack spacing={2} sx={{ maxWidth: 1540, mx: "auto", width: "100%", minWidth: 0 }}>
       <WorkspaceHeading name="Today" title={[subtitle, account, today?.timezone].filter(Boolean).join(" · ")}
@@ -147,11 +179,14 @@ export function Today({ workspace, title: subtitle, account, actions, loading, p
         <Typography sx={detail}>Updated {time(today.updatedAt)} · Scheduled times</Typography>
         <Button onClick={retry} size="small" sx={{ minHeight: 44 }}>Refresh</Button>
       </Stack>}
-      {enabled && (!result || result.loading) && <Skeleton variant="rounded" height={90} aria-label="Loading today’s schedule" />}
-      {enabled && result && !result.loading && !today && <Alert severity="warning" action={<Button onClick={retry}>Retry</Button>}>
-        {result.unavailable ? "Today’s schedule is unavailable for this workspace." : "Could not load today’s schedule."}
-      </Alert>}
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", sm: "minmax(0,1.1fr) minmax(0,1fr)", md: "minmax(0,1.45fr) minmax(320px,1fr)" },
+      {notice}
+      {!employee ? <>
+        {summary}
+        {hasVisits ? <AppointmentList today={today} time={time} open={openCalendar} employee={false}
+          attention={attention ? priorityActions : null} /> : null}
+        {(!hasVisits || !attention) && priorityActions}
+        {shortcuts}
+      </> : <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", sm: "minmax(0,1.1fr) minmax(0,1fr)", md: "minmax(0,1.45fr) minmax(320px,1fr)" },
         alignItems: "start", gap: 2 }}>
         <Stack spacing={1.5} sx={{ minWidth: 0, gridColumn: 1, gridRow: { sm: "1 / span 2" } }}>
           {employee && today && <ShiftSummary today={today} time={time} onTime={onTime} />}
@@ -161,18 +196,10 @@ export function Today({ workspace, title: subtitle, account, actions, loading, p
         </Stack>
         <Stack spacing={1.5} sx={{ minWidth: 0 }}>
           {summary && <Box sx={{ display: { xs: "none", sm: "block" } }}>{summary}</Box>}
-          {priorities.map(item => <Button key={item.label} variant="outlined" onClick={item.onClick}
-            startIcon={item.icon} sx={{ minHeight: 48, bgcolor: "background.paper", overflowWrap: "anywhere",
-              ...(visiblePriority(item) >= 0 && { display: { xs: expanded || visiblePriority(item) < 4 ? "none" : "flex", sm: "none" } }),
-            }}>
-            {item.label} · {item.count} pending
-          </Button>)}
-          <Paper variant="outlined" sx={panel}>
-            <WorkspaceActions actions={actions} loading={loading} expanded={expanded} setExpanded={setExpanded} />
-            {tools}
-          </Paper>
+          {priorityActions}
+          {shortcuts}
         </Stack>
-      </Box>
+      </Box>}
     </Stack>
   );
 }

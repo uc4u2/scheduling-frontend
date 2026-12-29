@@ -1,9 +1,15 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { workspacePresentation } from "./WorkspacePresentation";
 import { observeScheduleWrites } from "./freshness";
-import { Box, Button, ThemeProvider, useTheme } from "@mui/material";
+import { Box, Button, Skeleton, Stack, ThemeProvider, useTheme } from "@mui/material";
 
 const SignatureContext = createContext({ active: false, available: false });
+const classicKey = scope => "schedulaa:classic:" + scope;
+
+function prefersClassic(scope) {
+  try { return window.sessionStorage.getItem(classicKey(scope)) === "1"; }
+  catch { return false; }
+}
 export const useSignature = () => useContext(SignatureContext);
 export const signatureConfigEvent = "schedulaa:signature-config";
 
@@ -59,6 +65,25 @@ export const navigationSurface = {
   "& .MuiOutlinedInput-notchedOutline": { borderColor: "#6f86a1" },
 };
 
+// The editor is mounted inside a portalled dialog. Keep its theme independent of the management tools.
+export function WebsiteEditorSurface({ children }) {
+  const { baseTheme } = useSignature();
+  return baseTheme ? <ThemeProvider theme={() => baseTheme}>{children}</ThemeProvider> : children;
+}
+
+function WorkspaceLoading() {
+  return (
+    <Stack aria-label="Loading workspace" role="status" aria-busy="true"
+      sx={{ minHeight: "100vh", bgcolor: "background.default", p: { xs: 2, lg: 4 }, gap: 2 }}>
+      <Skeleton variant="rounded" animation={false} height={48} />
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "3fr 2fr" }, gap: 2 }}>
+        <Skeleton variant="rounded" animation={false} height={190} />
+        <Skeleton variant="rounded" animation={false} height={140} />
+      </Box>
+    </Stack>
+  );
+}
+
 export function SignatureBoundary({ token, eligible, location, api, children }) {
   const base = useTheme();
   const { pathname, search } = location;
@@ -72,8 +97,8 @@ export function SignatureBoundary({ token, eligible, location, api, children }) 
   const [choice, setChoice] = useState(null);
   const [homeSession, setHomeSession] = useState(null);
   const operational = eligible && /^\/(manager|employee|recruiter)(\/|$)/.test(pathname)
-    && !/^\/manager\/(website|support)/.test(pathname)
-    && !/^(website|support)/.test(new URLSearchParams(search).get("view") || "");
+    && !/^\/manager\/(website\/(editor|inline)|support)/.test(pathname)
+    && !/^support/.test(new URLSearchParams(search).get("view") || "");
   useEffect(() => {
     let timer;
     let current;
@@ -100,15 +125,16 @@ export function SignatureBoundary({ token, eligible, location, api, children }) 
         timer = setTimeout(update, Math.min(until - Date.now(), 2147483647));
       }
     };
+    const onShow = event => { if (event.persisted) update(); };
     update();
     window.addEventListener(signatureConfigEvent, update);
-    window.addEventListener("pageshow", update);
+    window.addEventListener("pageshow", onShow);
     document.addEventListener("visibilitychange", update);
     return () => {
       current?.abort();
       clearTimeout(timer);
       window.removeEventListener(signatureConfigEvent, update);
-      window.removeEventListener("pageshow", update);
+      window.removeEventListener("pageshow", onShow);
       document.removeEventListener("visibilitychange", update);
     };
   }, [token, operational]);
@@ -129,7 +155,10 @@ export function SignatureBoundary({ token, eligible, location, api, children }) 
           setVerified(previous => !key ? null
             : previous?.key === key && previous?.scope === scope && previous?.token === token ? previous
               : { key, scope, token, account: data });
-          if (key && scope === globalScope) setHomeSession(token);
+          if (key && scope === globalScope) {
+            setHomeSession(token);
+            setChoice(prefersClassic(key) ? key : null);
+          }
         }
       }).catch(() => { if (current) setVerified(null); })
       .finally(() => { if (current) setChecked({ scope, token }); });
@@ -137,19 +166,25 @@ export function SignatureBoundary({ token, eligible, location, api, children }) 
   }, [scope, token, operational, api]);
 
   const available = Boolean(operational && scope && token && verified?.scope === scope && verified?.token === token);
-  const active = available && (scope === globalScope ? choice !== verified : choice === verified);
+  const active = available && (scope === globalScope ? choice !== verified.key : choice === verified);
   const accountKey = available ? verified.key : null;
   useEffect(() => active ? observeScheduleWrites(api, accountKey) : undefined, [active, api, accountKey]);
   const checking = Boolean(operational && token && (scope === undefined ||
     (scope && (checked?.scope !== scope || checked?.token !== token))));
   const value = useMemo(() => ({
-    active, available, checking, api, account: available ? verified.account : null,
+    active, available, checking, api, baseTheme: base, account: available ? verified.account : null,
     scope: accountKey, retainHome: Boolean(token && token === homeSession),
     toggle: () => {
-      setChoice((scope === globalScope ? active : !active) ? verified : null);
+      if (scope === globalScope) {
+        setChoice(active ? verified.key : null);
+        try {
+          if (active) window.sessionStorage.setItem(classicKey(verified.key), "1");
+          else window.sessionStorage.removeItem(classicKey(verified.key));
+        } catch { /* Storage may be unavailable in private browsing. */ }
+      } else setChoice(active ? null : verified);
       if (!active) setHomeSession(token);
     },
-  }), [active, available, checking, verified, token, homeSession, scope, api, accountKey]);
+  }), [active, available, checking, verified, token, homeSession, scope, api, accountKey, base]);
   const route = new URLSearchParams(search);
   const bookingLayout = /^\/(manager|employee|recruiter)\/(booking-checkout|employee-availability|booking-calendar)(\/|$)/.test(pathname)
     || ["master-calendar", "booking-checkout"].includes(route.get("view"))
@@ -176,7 +211,7 @@ export function SignatureBoundary({ token, eligible, location, api, children }) 
   return (
     <SignatureContext.Provider value={value}>
       <ThemeProvider theme={theme}>
-        <Box data-design={active ? "signature" : "classic"} sx={active ? {
+        {checking ? <WorkspaceLoading /> : <Box data-design={active ? "signature" : "classic"} sx={active ? {
           bgcolor: "background.default", color: "text.primary",
           "& :focus-visible": { outline: "3px solid #e77427", outlineOffset: 2 },
           "& .MuiButton-root": { textTransform: "none", letterSpacing: 0, fontWeight: 650 },
@@ -194,7 +229,7 @@ export function SignatureBoundary({ token, eligible, location, api, children }) 
           "@media (prefers-reduced-motion: reduce)": { "& *": { transition: "none !important" } },
         } : { display: "contents" }}>
           {children}
-        </Box>
+        </Box>}
       </ThemeProvider>
     </SignatureContext.Provider>
   );

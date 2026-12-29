@@ -3080,13 +3080,13 @@ const NewManagementDashboard = ({
   supportCapabilities = [],
 }) => {
   const theme = useTheme();
-  const { active: signature, available: preview, checking, retainHome, account } = useSignature();
+  const { active: signature, account } = useSignature();
   const isRtl = theme.direction === "rtl";
   const navigate = useNavigate();
   const location = useLocation();
   const { t, i18n } = useTranslation();
   const tManager = (key, fallback) => t(key, { defaultValue: fallback });
-  const [currentUserInfo, setCurrentUserInfo] = useState(navigationOnly ? account : null);
+  const [currentUserInfo, setCurrentUserInfo] = useState(account);
   const isManager = useMemo(() => {
     if (currentUserInfo) return Boolean(currentUserInfo.is_manager);
     const stored = (typeof window !== "undefined" && window.localStorage.getItem("role")) || "";
@@ -3357,8 +3357,9 @@ const NewManagementDashboard = ({
         setCurrentUserInfo(null);
       }
     };
-    if (token && !navigationOnly) fetchUser();
-  }, [token, navigationOnly]);
+    if (account) setCurrentUserInfo(account);
+    else if (token && !navigationOnly) fetchUser();
+  }, [token, navigationOnly, account]);
 
   useEffect(() => {
     const loadBillingStatus = async () => {
@@ -3372,18 +3373,10 @@ const NewManagementDashboard = ({
         }
       }
     };
-    if (token && isManager && !navigationOnly) {
+    if (token && isManager && !navigationOnly && selectedView === "employee-management") {
       loadBillingStatus();
     }
-  }, [token, isManager, navigationOnly]);
-
-  useEffect(() => {
-    if (supportMode || navigationOnly) return;
-    if (hasManagerWorkspaceAccess && !isMobileViewport && !preview && !checking && !retainHome && selectedView === "__landing__") {
-      const desktopDefault = allowedViewKeys.find((key) => key !== "__landing__") || "employee-management";
-      setSelectedView(desktopDefault);
-    }
-  }, [allowedViewKeys, hasManagerWorkspaceAccess, isMobileViewport, preview, checking, retainHome, selectedView, supportMode, navigationOnly]);
+  }, [token, isManager, navigationOnly, selectedView]);
 
   useEffect(() => {
     if (supportMode || navigationOnly) return;
@@ -3663,7 +3656,7 @@ const NewManagementDashboard = ({
     // Website & Pages is a dashboard workspace, not the legacy AutoSiteBuilder
     // deep link. Keep the manager in the suite so it can choose Manager,
     // Editor, Templates, Builder, or SEO before opening a tool.
-    if (viewKey === "website-pages") return "/manager/dashboard?view=website-pages";
+    if (["website-pages", "operations-launcher"].includes(viewKey)) return "/manager/dashboard?view=" + viewKey;
     return `/manager/${viewKey}`;
   };
 
@@ -3750,10 +3743,8 @@ const NewManagementDashboard = ({
       : allowedViewKeys[0] || selectedView;
     switch (effectiveView) {
       case "__landing__":
-        if (hasManagerWorkspaceAccess && (isMobileViewport || preview || checking || retainHome)) {
+        if (hasManagerWorkspaceAccess) {
           return (
-            <>
-            <Box sx={{ display: { xs: "block", lg: signature || !allowedViewKeys.includes("operations-launcher") ? "block" : "none" } }}>
             <MobileManagerHome
               allowedViewKeys={allowedViewKeys}
               onHome={() => handleNavSelect("__landing__")}
@@ -3771,11 +3762,7 @@ const NewManagementDashboard = ({
               onEmployeeView={() => navigate("/employee/my-time")}
               canUseEmployeeView={isManager}
             />
-            </Box>
-            {!isMobileViewport && allowedViewKeys.includes("operations-launcher") && (
-              <Box sx={{ display: signature ? "none" : "block" }}><OperationsLauncher /></Box>
-            )}
-            </>
+
           );
         }
         return (
@@ -5029,7 +5016,7 @@ const NewManagementDashboard = ({
           />
         )}
         <List>
-          {(isMobileViewport || preview) && hasManagerWorkspaceAccess && !navigationQuery.trim() && (
+          {hasManagerWorkspaceAccess && !navigationQuery.trim() && (
             <ListItemButton
               aria-label="Manager Home"
               selected={selectedView === "__landing__"}

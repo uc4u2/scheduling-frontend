@@ -24,7 +24,7 @@ const SeatsRequiredModal = ({ open, allowed, current, onClose }) => {
   const [preview, setPreview] = useState(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [previewError, setPreviewError] = useState("");
-  const { status: billingStatus } = useBillingStatus();
+  const { status: billingStatus } = useBillingStatus({ enabled: open });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [invoiceUrl, setInvoiceUrl] = useState("");

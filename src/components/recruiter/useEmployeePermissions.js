@@ -8,6 +8,22 @@ export function hasManagerWorkspaceAccess(permissions) {
     permissions?.can_manage_payroll || ["self", "all"].includes(permissions?.checkout_scope));
 }
 
+// Shell and Home can request the same permissions in the same mount.
+// Share only an in-flight request, never a completed permission result.
+const pendingPermissions = new Map();
+
+function requestPermissions(token, includeDashboard) {
+  const key = JSON.stringify([token, localStorage.getItem("company_id"), includeDashboard]);
+  if (!pendingPermissions.has(key)) {
+    const request = api.get("/api/employee/permissions", {
+      headers: { Authorization: `Bearer ${token}` },
+      params: includeDashboard ? { include_dashboard: 1 } : undefined,
+    }).finally(() => pendingPermissions.delete(key));
+    pendingPermissions.set(key, request);
+  }
+  return pendingPermissions.get(key);
+}
+
 // Never reuse cached grants from a previous employee or tenant.
 export default function useEmployeePermissions(token, includeDashboard = false) {
   const [result, setResult] = useState(null);
@@ -17,10 +33,7 @@ export default function useEmployeePermissions(token, includeDashboard = false) 
     const load = () => {
       const current = ++requestId;
       setResult(null);
-      api.get("/api/employee/permissions", {
-        headers: { Authorization: `Bearer ${token}` },
-        params: includeDashboard ? { include_dashboard: 1 } : undefined,
-      }).then(({ data }) => {
+      requestPermissions(token, includeDashboard).then(({ data }) => {
         if (current === requestId) setResult({ token, permissions: data || {} });
       }).catch(() => {
         if (current === requestId) setResult({ token, permissions: {} });

@@ -1015,7 +1015,7 @@ export default function OperationsLauncher() {
         </Box>
 
         <Alert severity="info">
-          This launcher only opens the current source-of-truth tools. It does not replace your existing booking, website, product, or finance workflows.
+          Review your setup progress and choose the next step for your business.
         </Alert>
         {catalogFallbackUsed ? (
           <Alert severity="warning">

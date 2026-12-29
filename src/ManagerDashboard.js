@@ -79,7 +79,7 @@ export default function ManagerDashboard({ token }) {
   });
   const [billingSyncing, setBillingSyncing] = useState(false);
   const { status: billingStatus, loading: billingLoading, refetch: refetchBilling } =
-    useBillingStatus();
+    useBillingStatus({ enabled: billingRefreshPending });
 
   useEffect(() => {
     if (!billingRefreshPending) return;
