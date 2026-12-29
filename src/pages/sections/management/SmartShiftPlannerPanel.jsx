@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -34,6 +34,9 @@ import { api, smartShifts } from "../../../utils/api";
 import { isoFromParts } from "../../../utils/datetime";
 import ThemedDateField, { ThemedTimeField } from "../../../components/ui/ThemedDateField";
 import ShiftAdminAuditTimeline from "../ShiftAdminAuditTimeline";
+import { teamDates, displayDate } from "./TeamSchedule";
+import TeamAvailabilitySetup from "./TeamAvailabilitySetup";
+import { availabilityIndex, canApplySuggestion, explainWarnings, plannerSelection } from "./smartShiftPlanning";
 import TutorialHelpCard from "../../../components/tutorials/TutorialHelpCard";
 import { SHIFT_MANAGEMENT_TUTORIAL_GROUP } from "../../../tutorials/appTutorialCatalog";
 
@@ -159,16 +162,6 @@ const formatLeaveConflictReason = (conflict = {}) => {
   return `${prefix}: ${leaveType} ${status}${hoursLabel}. ${base}${conservative}`;
 };
 
-const formatSmartShiftWarning = (warning = {}, recruiterNameById = new Map()) => {
-  const conflicts = Array.isArray(warning.leave_conflicts) ? warning.leave_conflicts : [];
-  if (!conflicts.length) return warning.message || warning.reason || "";
-  const name = recruiterNameById.get(Number(warning.recruiter_id)) || `employee #${warning.recruiter_id}`;
-  const windowLabel = [warning.date, warning.start_time && warning.end_time ? `${warning.start_time}-${warning.end_time}` : ""]
-    .filter(Boolean)
-    .join(" ");
-  return `${name}${windowLabel ? ` (${windowLabel})` : ""}: ${conflicts.map(formatLeaveConflictReason).join(" ")}`;
-};
-
 const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = [], onApplied }) => {
   const autoTimezone = useMemo(() => detectTimezone(), []);
 
@@ -188,6 +181,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
 
   const [suggestions, setSuggestions] = useState([]);
   const [selectedSuggestionIds, setSelectedSuggestionIds] = useState([]);
+  const [runDemand, setRunDemand] = useState(null);
   const [latestRun, setLatestRun] = useState(null);
   const [runs, setRuns] = useState([]);
   const [runDetail, setRunDetail] = useState(null);
@@ -200,7 +194,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
   const [runsExpanded, setRunsExpanded] = useState(false);
   const [selectedRunIds, setSelectedRunIds] = useState([]);
 
-  const [includeRecruiterIds, setIncludeRecruiterIds] = useState([]);
+  const [includeRecruiterIds, setIncludeRecruiterIds] = useState(null);
   const [selectedDepartment, setSelectedDepartment] = useState("");
   const [weeksSpan, setWeeksSpan] = useState(4);
   const [targetShiftsPerWeek, setTargetShiftsPerWeek] = useState(1);
@@ -208,8 +202,13 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
   const [includeManagers, setIncludeManagers] = useState(false);
 
   const [showUnscheduled, setShowUnscheduled] = useState(false);
-  const [availabilityPresence, setAvailabilityPresence] = useState({});
-  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const availabilityRequest = useRef(0);
+  const [availabilityData, setAvailabilityData] = useState(null);
+  const [availabilityLoading, setAvailabilityLoading] = useState(true);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const coverageRef = useRef(null);
+  const reviewRef = useRef(null);
+  const runRequest = useRef(0);
 
   const [groupMode, setGroupMode] = useState("week");
   const [weekFocus, setWeekFocus] = useState("current");
@@ -232,7 +231,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
   const [reportOverrideLoading, setReportOverrideLoading] = useState(false);
   const [reportOverrideByRecruiter, setReportOverrideByRecruiter] = useState({});
   const [hideEmployeeAvailabilityTab, setHideEmployeeAvailabilityTab] = useState(false);
-  const [policyLoading, setPolicyLoading] = useState(false);
+  const [policyError, setPolicyError] = useState(false);
+  const [policyLoading, setPolicyLoading] = useState(true);
   const [smartShiftAuditRunId, setSmartShiftAuditRunId] = useState(null);
   const [smartShiftAuditOpen, setSmartShiftAuditOpen] = useState(false);
 
@@ -256,7 +256,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     return recruiters.filter((r) => String(r.department_id || "") === String(selectedDepartment));
   }, [recruiters, selectedDepartment]);
   const selectableRecruiters = useMemo(
-    () => filteredRecruiters.filter((r) => includeManagers || !Boolean(r.is_manager)),
+    () => filteredRecruiters.filter(r => !r.archived_at && r.status !== "archived" &&
+      (includeManagers || !Boolean(r.is_manager))),
     [filteredRecruiters, includeManagers]
   );
 
@@ -270,21 +271,21 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     [selectableRecruiters]
   );
 
-  const effectiveRecruiterIds = useMemo(
-    () =>
-      includeRecruiterIds.length
-        ? normalizeIdList(includeRecruiterIds)
-        : selectableRecruiters.map((r) => Number(r.id)),
-    [includeRecruiterIds, selectableRecruiters]
+  const availability = useMemo(() => availabilityData
+    ? availabilityIndex(availabilityData.rules, availabilityData.exceptions, range) : null,
+    [availabilityData, range]);
+  const { selected: effectiveRecruiterIds, eligible: effectiveSuggestRecruiterIds, excluded } = useMemo(
+    () => plannerSelection(selectableRecruiters, includeRecruiterIds, onlyWithAvailability, availability),
+    [selectableRecruiters, includeRecruiterIds, onlyWithAvailability, availability]
   );
-
-  const selectedInScopeCount = useMemo(() => {
-    let count = 0;
-    effectiveRecruiterIds.forEach((id) => {
-      if (scopeRecruiterIds.has(Number(id))) count += 1;
-    });
-    return count;
-  }, [effectiveRecruiterIds, scopeRecruiterIds]);
+  const allFilteredSelected = selectableRecruiters.length > 0 && effectiveRecruiterIds.length === selectableRecruiters.length;
+  const checkingAvailability = onlyWithAvailability && !availability;
+  const readyCount = availability ? effectiveRecruiterIds.filter(id => availability.submitted.has(id)).length : null;
+  const availabilityLabel = id => {
+    if (availabilityLoading) return "Checking availability…";
+    if (!availability) return "Availability unknown";
+    return availability.submitted.has(Number(id)) ? "Availability on file" : "No active availability on file";
+  };
 
   const { scheduledRecruiterIds, recruiterWeekShiftCounts } = useMemo(() => {
     const scheduledSet = new Set();
@@ -320,8 +321,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
   }, [shifts, scopeRecruiterIds, range.start_date, range.end_date]);
 
   const unscheduledRecruiters = useMemo(
-    () => filteredRecruiters.filter((r) => !scheduledRecruiterIds.has(Number(r.id))),
-    [filteredRecruiters, scheduledRecruiterIds]
+    () => selectableRecruiters.filter((r) => !scheduledRecruiterIds.has(Number(r.id))),
+    [selectableRecruiters, scheduledRecruiterIds]
   );
 
   const { fullScheduledCount, partialScheduledCount, belowTargetRecruiters } = useMemo(() => {
@@ -330,7 +331,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     const below = [];
     const target = Math.max(1, Number(targetShiftsPerWeek) || 1);
 
-    filteredRecruiters.forEach((r) => {
+    selectableRecruiters.forEach((r) => {
       const rid = Number(r.id);
       const weekCounts = recruiterWeekShiftCounts.get(rid) || {};
       if (!weekKeysInRange.length) {
@@ -353,29 +354,28 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     });
 
     return { fullScheduledCount: full, partialScheduledCount: partial, belowTargetRecruiters: below };
-  }, [filteredRecruiters, recruiterWeekShiftCounts, weekKeysInRange, targetShiftsPerWeek]);
+  }, [selectableRecruiters, recruiterWeekShiftCounts, weekKeysInRange, targetShiftsPerWeek]);
+  const gapIds = belowTargetRecruiters.map(r => Number(r.id)).filter(id => effectiveSuggestRecruiterIds.includes(id));
 
   const loadAvailabilityPresence = useCallback(async () => {
+    const request = ++availabilityRequest.current;
     setAvailabilityLoading(true);
+    setAvailabilityData(null);
     try {
       const [rulesRes, exceptionsRes] = await Promise.all([
         api.get("/api/smart-shifts/availability-rules"),
         api.get("/api/smart-shifts/exceptions"),
       ]);
-      const set = new Set();
-      (rulesRes?.data?.items || []).forEach((r) => set.add(Number(r.recruiter_id)));
-      (exceptionsRes?.data?.items || []).forEach((e) => set.add(Number(e.recruiter_id)));
-      const map = {};
-      filteredRecruiters.forEach((r) => {
-        map[Number(r.id)] = set.has(Number(r.id));
-      });
-      setAvailabilityPresence(map);
+      const rules = rulesRes?.data?.items;
+      const exceptions = exceptionsRes?.data?.items;
+      if (!Array.isArray(rules) || !Array.isArray(exceptions)) throw new Error("Incomplete availability response");
+      if (request === availabilityRequest.current) setAvailabilityData({ rules, exceptions });
     } catch {
-      setAvailabilityPresence({});
+      if (request === availabilityRequest.current) setAvailabilityData(null);
     } finally {
-      setAvailabilityLoading(false);
+      if (request === availabilityRequest.current) setAvailabilityLoading(false);
     }
-  }, [filteredRecruiters]);
+  }, []);
 
   useEffect(() => {
     loadAvailabilityPresence();
@@ -385,9 +385,10 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     setPolicyLoading(true);
     try {
       const { data } = await smartShifts.manager.getPolicy();
+      setPolicyError(false);
       setHideEmployeeAvailabilityTab(Boolean(data?.hide_employee_availability_tab));
     } catch {
-      setHideEmployeeAvailabilityTab(false);
+      setPolicyError(true);
     } finally {
       setPolicyLoading(false);
     }
@@ -397,35 +398,10 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     loadManagerPolicy();
   }, [loadManagerPolicy]);
 
-  const availabilityFilteredRecruiterIds = useMemo(
-    () => selectableRecruiters.filter((r) => availabilityPresence[Number(r.id)]).map((r) => Number(r.id)),
-    [selectableRecruiters, availabilityPresence]
-  );
-  const selectedEmployeeDisplayIds = useMemo(
-    () =>
-      includeRecruiterIds.length
-        ? normalizeIdList(includeRecruiterIds)
-        : selectableRecruiters.map((r) => Number(r.id)),
-    [includeRecruiterIds, selectableRecruiters]
-  );
-  const allFilteredSelected = useMemo(
-    () =>
-      selectableRecruiters.length > 0 &&
-      selectableRecruiters.every((r) => selectedEmployeeDisplayIds.includes(Number(r.id))),
-    [selectableRecruiters, selectedEmployeeDisplayIds]
-  );
-
-  const effectiveSuggestRecruiterIds = useMemo(() => {
-    const base = normalizeIdList(effectiveRecruiterIds);
-    if (!onlyWithAvailability) return base;
-    const allowed = new Set(availabilityFilteredRecruiterIds);
-    return base.filter((id) => allowed.has(id));
-  }, [effectiveRecruiterIds, onlyWithAvailability, availabilityFilteredRecruiterIds]);
-
   const currentWeekKey = useMemo(() => {
-    const dt = DateTime.fromISO(range.start_date || "");
+    const dt = DateTime.fromISO(latestRun?.range?.start_date || range.start_date || "");
     return dt.isValid ? toWeekKey(dt) : "";
-  }, [range.start_date]);
+  }, [latestRun, range.start_date]);
 
   const buildPayload = () => {
     const normalizedCoverage = coverage
@@ -494,6 +470,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
 
   const fetchRuns = useCallback(
     async ({ page = runsPage, limit = runsPageSize } = {}) => {
+      const request = ++runRequest.current;
       setRunsLoading(true);
       try {
         const nextOffset = Math.max(0, (Number(page) - 1) * Number(limit));
@@ -503,32 +480,29 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           status: runsStatusFilter,
           q: runsSearch,
         });
+        if (request !== runRequest.current) return;
         const items = Array.isArray(data?.items) ? data.items : [];
         const total = Number(data?.paging?.total || 0);
         setRuns(items);
         setRunsTotal(total);
       } catch (e) {
-        setError(e?.response?.data?.error || "Failed to load runs.");
+        if (request === runRequest.current) setError("Failed to load runs.");
       } finally {
-        setRunsLoading(false);
+        if (request === runRequest.current) setRunsLoading(false);
       }
     },
     [runsPage, runsPageSize, runsSearch, runsStatusFilter]
   );
 
   useEffect(() => {
-    fetchRuns({ page: runsPage, limit: runsPageSize });
+    fetchRuns();
   }, [fetchRuns]);
-
-  useEffect(() => {
-    setRunsPage(1);
-  }, [runsSearch, runsStatusFilter, runsPageSize]);
 
   useEffect(() => {
     setSelectedRunIds((prev) => prev.filter((runId) => runs.some((r) => r.run_id === runId)));
   }, [runs]);
 
-  const handleSuggest = async ({ onlyBelowTarget = false } = {}) => {
+  const handleSuggest = async ({ onlyBelowTarget = false, nonManagersOnly = false } = {}) => {
     setLoading(true);
     setError("");
     setSuccess("");
@@ -537,18 +511,19 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     try {
       const payload = buildPayload();
       const spanDays = rangeSpanDays(payload.range.start_date, payload.range.end_date);
-      if (spanDays === null) {
+      if (spanDays === null || spanDays < 1) {
         throw new Error("Choose a valid planning range.");
       }
       if (spanDays > MAX_SUGGEST_RANGE_DAYS) {
         throw new Error(`Planning range cannot exceed ${MAX_SUGGEST_RANGE_DAYS} days.`);
       }
-      if (onlyBelowTarget) {
-        payload.filters.include_recruiter_ids = belowTargetRecruiters.map((r) => Number(r.id));
+      if (onlyBelowTarget) payload.filters.include_recruiter_ids = gapIds;
+      if (nonManagersOnly) {
+        payload.filters.include_recruiter_ids = effectiveSuggestRecruiterIds.filter(id => !recruiterById.get(id)?.is_manager);
       }
       if (!payload.coverage.length) throw new Error("Add at least one valid coverage row.");
       if (!payload.filters.include_recruiter_ids?.length) {
-        throw new Error("No eligible employees in current filter.");
+        throw new Error("Select eligible employees and check their availability before generating suggestions.");
       }
 
       const { data } = await smartShifts.manager.suggest(payload);
@@ -557,24 +532,17 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
       const maxSuggestionsReached = apiWarnings.some((w) =>
         String(w?.message || "").toLowerCase().includes("max_suggestions reached")
       );
-      const leaveWarningMessages = apiWarnings
-        .map((warning) => formatSmartShiftWarning(warning, recruiterNameById))
-        .filter(Boolean)
-        .slice(0, 5);
-      const recruiterSuggestionCounts = list.reduce((acc, item) => {
-        const rid = Number(item?.recruiter_id);
-        if (!Number.isFinite(rid)) return acc;
-        acc.set(rid, (acc.get(rid) || 0) + 1);
-        return acc;
-      }, new Map());
-      const dominantRecruiterEntry = Array.from(recruiterSuggestionCounts.entries()).sort((a, b) => b[1] - a[1])[0] || null;
+      const explanations = explainWarnings(apiWarnings, payload.filters.include_recruiter_ids, availability);
       const requestedSeats = plannerDemandSummary.requestedSeats;
       const warningMessages = [];
+      setRunDetail(null);
+      setRunDemand({ requestedSeats, rows: coverage, range, details: plannerDemandSummary.rows });
+      setWeekFocus("current");
       setLatestRun(data?.run || null);
       setSuggestions(list);
-      setSelectedSuggestionIds(list.map((s) => s.suggestion_id));
+      setSelectedSuggestionIds(list.filter(canApplySuggestion).map(s => s.suggestion_id));
       setVisibleSuggestionCount(DEFAULT_VISIBLE_SUGGESTIONS);
-      setSuccess(`Generated ${list.length} suggestions.`);
+      if (!list.length && !explanations.length) warningMessages.push("No suggestions were generated. Review availability and coverage.");
       if (maxSuggestionsReached) {
         warningMessages.push(
           `Preview limited to the first ${payload.options.max_suggestions} suggestions for this run. Narrow the planning range, employee filter, or coverage rows for a more focused result.`
@@ -586,41 +554,19 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
       }
       if (requestedSeats > 0 && list.length < requestedSeats) {
         const selectedEmployeeCount = payload.filters.include_recruiter_ids?.length || 0;
-        const underfillReasons = [
-          `Requested ${requestedSeats} seat${requestedSeats === 1 ? "" : "s"} across ${plannerDemandSummary.matchingSlots} matching slot${plannerDemandSummary.matchingSlots === 1 ? "" : "s"}, but Smart Shift generated ${list.length}.`,
-          "Headcount is a per-slot seat target, not a duplicate assignment count. Smart Shift fills each seat only when a selected employee passes availability, overlap, leave, and weekly-hours checks.",
-        ];
-        if (plannerDemandSummary.maxHeadcount > 0 && selectedEmployeeCount < plannerDemandSummary.maxHeadcount) {
-          underfillReasons.push(
-            `Largest slot headcount is ${plannerDemandSummary.maxHeadcount}, but only ${selectedEmployeeCount} employee${selectedEmployeeCount === 1 ? "" : "s"} are in the current planner filter.`
+        if (selectedEmployeeCount < plannerDemandSummary.maxHeadcount) {
+          warningMessages.push(
+            `One shift needs ${plannerDemandSummary.maxHeadcount} people. This run includes ${selectedEmployeeCount}.`
           );
         }
-        if (selectedEmployeesWithoutAvailability > 0) {
-          underfillReasons.push(
-            `${selectedEmployeesWithoutAvailability} selected employee${selectedEmployeesWithoutAvailability === 1 ? "" : "s"} do not have Smart Shift availability rules or exceptions on file.`
-          );
-        } else if (selectedEmployeesWithAvailability > 0) {
-          underfillReasons.push(
-            `${selectedEmployeesWithAvailability} selected employee${selectedEmployeesWithAvailability === 1 ? "" : "s"} currently have Smart Shift availability on file.`
-          );
-        }
-        warningMessages.push(underfillReasons.join(" "));
       }
-      if (dominantRecruiterEntry && dominantRecruiterEntry[1] === list.length && list.length > 0) {
-        const [dominantRecruiterId] = dominantRecruiterEntry;
-        const dominantRecruiterName = recruiterNameById.get(Number(dominantRecruiterId)) || `#${dominantRecruiterId}`;
-        warningMessages.push(
-          `All generated suggestions currently belong to ${dominantRecruiterName}. No other selected employees qualified for this run. If that was not intended, leave managers excluded and verify Smart Shift availability for the rest of the team.`
-        );
-      }
-      if (leaveWarningMessages.length) {
-        warningMessages.push(`Leave conflicts: ${leaveWarningMessages.join(" ")}`);
-      }
-      setSuggestWarning(warningMessages.join(" "));
+      warningMessages.push(...explanations);
+      setSuggestWarning(warningMessages.join("\n"));
+      reviewRef.current?.focus();
 
       await fetchRuns({ page: 1, limit: runsPageSize });
     } catch (e) {
-      setError(e?.response?.data?.error || e?.message || "Failed to generate smart shift suggestions.");
+      setError(e?.response?.data?.message || (e.response ? "Could not generate suggestions. Check the planning dates and coverage, then try again." : e.message));
     } finally {
       setLoading(false);
     }
@@ -635,7 +581,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
       setError("Select at least one suggestion.");
       return;
     }
-    const selectedSuggestions = suggestions.filter((s) => selectedSuggestionIds.includes(s.suggestion_id));
+    if (!selectedSuggestions.length) return;
     const selectedRecruiterIds = Array.from(
       new Set(
         selectedSuggestions
@@ -643,20 +589,16 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           .filter((rid) => Number.isFinite(rid))
       )
     );
-    const managerOnlySelection =
+    const excludedManagerSelected =
       !includeManagers &&
       selectedRecruiterIds.length > 0 &&
-      selectedRecruiterIds.every((rid) => Boolean(recruiterById.get(Number(rid))?.is_manager));
-    if (managerOnlySelection) {
+      selectedRecruiterIds.some((rid) => Boolean(recruiterById.get(Number(rid))?.is_manager));
+    if (excludedManagerSelected) {
       const managerNames = selectedRecruiterIds
+        .filter(id => recruiterById.get(id)?.is_manager)
         .map((rid) => recruiterNameById.get(Number(rid)) || `#${rid}`)
         .join(", ");
-      setError(
-        `Blocked apply: all selected suggestions belong to manager candidate${selectedRecruiterIds.length === 1 ? "" : "s"} (${managerNames}) while manager inclusion is turned off. Re-generate suggestions with non-manager employees only or explicitly enable managers.`
-      );
-      setSuggestWarning(
-        `Apply stopped because 100% of the selected suggestions belong to ${managerNames}. Smart Shift should not apply a manager-only run unless you explicitly allow managers in the candidate pool.`
-      );
+      setError("");
       setManagerOnlyBlockInfo({ managerNames });
       return;
     }
@@ -667,7 +609,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     try {
       const { data } = await smartShifts.manager.apply({
         run_id: latestRun.run_id,
-        selected_suggestion_ids: selectedSuggestionIds,
+        selected_suggestion_ids: selectedSuggestions.map(s => s.suggestion_id),
         apply_options: {
           dry_run: false,
           on_conflict: "skip",
@@ -682,7 +624,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
         .filter((row) => row?.error_code === "leave_conflict" || Array.isArray(row?.leave_conflicts))
         .map((row) => {
           const details = (row.leave_conflicts || []).map(formatLeaveConflictReason).join(" ");
-          return details || row.message || row.reason || "Leave conflict blocked this suggestion.";
+          return details || "Leave conflict blocked this suggestion.";
         })
         .filter(Boolean);
       const leaveWarningMessages = appliedRows
@@ -700,76 +642,47 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
             .join(" ")
         );
       }
+      setSelectedSuggestionIds([]);
+      setLatestRun(previous => ({ ...previous, ...data?.run }));
       if (onApplied) onApplied();
 
       await fetchRuns({ page: 1, limit: runsPageSize });
       if (latestRun?.run_id) {
         const detail = await smartShifts.manager.getRun(latestRun.run_id);
         setRunDetail(detail?.data || null);
+        setLatestRun(detail?.data?.run || null);
+        setSuggestions(detail?.data?.suggestions || []);
+        setSelectedSuggestionIds([]);
       }
     } catch (e) {
-      setError(e?.response?.data?.error || "Failed to apply suggestions.");
+      setError(e?.response?.data?.message || "Could not apply the selected shifts. Review the run before trying again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSeedDefaultAvailability = async () => {
-    setCoverage([
-      {
-        ...DEFAULT_COVERAGE,
-        coverage_id: "weekday-core",
-        days_of_week: [0, 1, 2, 3, 4],
-        start_time: "09:00",
-        end_time: "17:00",
-        headcount: 1,
-        timezone: range.timezone || autoTimezone,
-      },
-    ]);
-
-    const targets = normalizeIdList(effectiveRecruiterIds);
-    if (!targets.length) {
-      setError("Select at least one employee first.");
-      return;
-    }
-
+  const handleCreateAvailability = async plan => {
     setLoading(true);
     setError("");
     setSuccess("");
+    let created = 0;
+    let skipped = 0;
     try {
-      const days = [0, 1, 2, 3, 4];
-      let created = 0;
-      let skipped = 0;
-
-      for (const recruiterId of targets) {
-        for (const day of days) {
-          try {
-            await api.post("/api/smart-shifts/availability-rules", {
-              recruiter_id: recruiterId,
-              day_of_week: day,
-              start_time: "09:00",
-              end_time: "17:00",
-              timezone: range.timezone || autoTimezone,
-              location_id: null,
-              status: "active",
-            });
-            created += 1;
-          } catch (e) {
-            const isDup = e?.response?.status === 409 || e?.response?.data?.error === "duplicate_rule";
-            if (isDup) {
-              skipped += 1;
-              continue;
-            }
-            throw e;
-          }
+      for (const rule of plan) {
+        try {
+          await api.post("/api/smart-shifts/availability-rules", rule);
+          created += 1;
+        } catch (e) {
+          if (e?.response?.status !== 409 || e?.response?.data?.error !== "duplicate_rule") throw e;
+          skipped += 1;
         }
       }
-
-      await loadAvailabilityPresence();
-      setSuccess(`Default availability seeded. Created ${created} rules, skipped ${skipped} duplicates.`);
-    } catch (e) {
-      setError(e?.response?.data?.error || "Failed to seed default availability.");
+      setSuccess(`Created ${created} availability rules. Skipped ${skipped} duplicates.`);
+    } catch {
+      setError(`Stopped after creating ${created} rules. Review availability before trying again.`);
     } finally {
+      setSetupOpen(false);
+      await loadAvailabilityPresence();
       setLoading(false);
     }
   };
@@ -781,30 +694,31 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
       const { data } = await smartShifts.manager.getRun(runId);
       const list = Array.isArray(data?.suggestions) ? data.suggestions : [];
       setRunDetail(data || null);
+      setRunDemand(null);
+      setWeekFocus("current");
+      setSuggestWarning("");
+      setManagerOnlyBlockInfo(null);
+      setSuccess("");
       setLatestRun(data?.run || null);
       setSuggestions(list);
       setSelectedSuggestionIds(
         list
-          .filter((s) => (s.status || "").toLowerCase() !== "failed")
+          .filter(canApplySuggestion)
           .map((s) => s.suggestion_id)
       );
       setVisibleSuggestionCount(DEFAULT_VISIBLE_SUGGESTIONS);
     } catch (e) {
-      setError(e?.response?.data?.error || "Failed to load run details.");
+      setError("Failed to load run details.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleChangeDepartment = (value) => {
+  const handleChangeDepartment = value => {
     setSelectedDepartment(value);
-    if (!value) return;
-    const allowed = new Set(
-      recruiters
-        .filter((r) => String(r.department_id || "") === String(value))
-        .map((r) => Number(r.id))
-    );
-    setIncludeRecruiterIds((prev) => prev.filter((id) => allowed.has(Number(id))));
+    if (value && includeRecruiterIds !== null) {
+      setIncludeRecruiterIds(effectiveRecruiterIds.filter(id => String(recruiterById.get(id)?.department_id) === String(value)));
+    }
   };
 
   const handleSelectAllFilteredEmployees = () => setIncludeRecruiterIds(selectableRecruiters.map((r) => Number(r.id)));
@@ -812,13 +726,13 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
   const handleSelectUnscheduledEmployees = () => setIncludeRecruiterIds(unscheduledRecruiters.map((r) => Number(r.id)));
   const handleSelectBelowTargetEmployees = () => setIncludeRecruiterIds(belowTargetRecruiters.map((r) => Number(r.id)));
   const handleSelectNonManagerEmployees = () =>
-    setIncludeRecruiterIds(filteredRecruiters.filter((r) => !Boolean(r.is_manager)).map((r) => Number(r.id)));
+    setIncludeRecruiterIds(selectableRecruiters.filter(r => !r.is_manager).map(r => Number(r.id)));
   const handleRegenerateUsingNonManagers = () => {
     setIncludeManagers(false);
-    setIncludeRecruiterIds(filteredRecruiters.filter((r) => !Boolean(r.is_manager)).map((r) => Number(r.id)));
+    setIncludeRecruiterIds(effectiveRecruiterIds.filter(id => !recruiterById.get(id)?.is_manager));
     setHideManagerSuggestions(true);
     setManagerOnlyBlockInfo(null);
-    handleSuggest();
+    handleSuggest({ nonManagersOnly: true });
   };
 
   const suggestionsWithMeta = useMemo(() => {
@@ -907,16 +821,12 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
   }, [visibleSuggestionRows, groupMode, recruiterNameById]);
 
   useEffect(() => {
-    const next = {};
-    groupedSuggestionBlocks.forEach((g, idx) => {
-      next[g.key] = idx === 0;
-    });
-    setExpandedGroups(next);
-  }, [groupMode, focusedWeekKey, visibleSuggestionCount, suggestions.length]);
+    setExpandedGroups({});
+  }, [groupMode, focusedWeekKey, suggestions]);
 
   const selectedSet = useMemo(() => new Set(selectedSuggestionIds), [selectedSuggestionIds]);
   const visibleSuggestionIds = useMemo(
-    () => visibleSuggestionRows.map((s) => s.suggestion_id).filter(Boolean),
+    () => visibleSuggestionRows.filter(canApplySuggestion).map(s => s.suggestion_id),
     [visibleSuggestionRows]
   );
   const allVisibleRunsSelected =
@@ -956,6 +866,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
       if (runDetail?.run?.run_id === runId || latestRun?.run_id === runId) {
         setRunDetail(null);
         setLatestRun(null);
+        setRunDemand(null);
+        setSuggestWarning("");
         setSuggestions([]);
         setSelectedSuggestionIds([]);
       }
@@ -984,6 +896,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
       }
       if (latestRun?.run_id && selectedRunIds.includes(latestRun.run_id)) {
         setLatestRun(null);
+        setRunDemand(null);
+        setSuggestWarning("");
         setSuggestions([]);
         setSelectedSuggestionIds([]);
       }
@@ -1035,7 +949,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
   const openAvailabilityReport = async () => {
     setReportOpen(true);
     const nextDept = selectedDepartment ? String(selectedDepartment) : "";
-    const nextEmp = effectiveSuggestRecruiterIds || [];
+    const nextEmp = effectiveRecruiterIds;
     setReportDepartmentId(nextDept);
     setReportEmployeeIds(nextEmp);
     loadAvailabilityReport({ departmentId: nextDept, employeeIds: nextEmp });
@@ -1131,13 +1045,12 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     return `Range: ${start} to ${end} (${tz})`;
   }, [reportData, range, autoTimezone]);
 
-  const suggestionSummary = useMemo(() => {
-    const total = filteredSuggestionRows.length;
-    const selected = filteredSuggestionRows.filter((s) => selectedSet.has(s.suggestion_id)).length;
-    const warnings = filteredSuggestionRows.filter((s) => hasSuggestionWarnings(s)).length;
-    const fillRate = total > 0 ? Math.round((selected / total) * 100) : 0;
-    return { total, selected, warnings, fillRate };
-  }, [filteredSuggestionRows, selectedSet]);
+  const selectedSuggestions = suggestions.filter(s => canApplySuggestion(s) && selectedSet.has(s.suggestion_id));
+  const viewingWeek = groupMode === "week" && focusedWeekKey !== "all";
+  const weekSuggestions = viewingWeek ? suggestionsWithMeta.filter(s => s._weekKey === focusedWeekKey) : [];
+  const weekCount = weekSuggestions.length;
+  const committed = latestRun?.applied_count ?? suggestions.filter(s => s.status === "applied").length;
+  const missing = runDemand ? Math.max(0, runDemand.requestedSeats - (latestRun?.suggested_count ?? suggestions.length)) : null;
 
   const scheduledCount = scheduledRecruiterIds.size;
   const unscheduledCount = unscheduledRecruiters.length;
@@ -1149,96 +1062,37 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
   const plannerDemandSummary = useMemo(() => {
     const start = DateTime.fromISO(range.start_date || "").startOf("day");
     const end = DateTime.fromISO(range.end_date || "").startOf("day");
-    if (!start.isValid || !end.isValid || end < start) {
-      return { matchingSlots: 0, requestedSeats: 0, maxHeadcount: 0 };
+    const summary = { matchingSlots: 0, requestedSeats: 0, maxHeadcount: 0, rows: [] };
+    if (!start.isValid || !end.isValid || end < start || planningRangeDays > MAX_SUGGEST_RANGE_DAYS) return summary;
+    const dayCounts = Array(7).fill(0);
+    for (let day = start; day <= end; day = day.plus({ days: 1 })) {
+      dayCounts[toPlannerWeekday(day)] += 1;
     }
-
-    let matchingSlots = 0;
-    let requestedSeats = 0;
-    let maxHeadcount = 0;
-    let cursor = start;
-
-    while (cursor <= end) {
-      const weekday = toPlannerWeekday(cursor);
-      coverage.forEach((row) => {
-        const rowHeadcount = Math.max(0, Number(row?.headcount || 0));
-        if (!row?.start_time || !row?.end_time || rowHeadcount <= 0) return;
-        if (!Array.isArray(row?.days_of_week) || !row.days_of_week.includes(weekday)) return;
-        matchingSlots += 1;
-        requestedSeats += rowHeadcount;
-        if (rowHeadcount > maxHeadcount) maxHeadcount = rowHeadcount;
-      });
-      cursor = cursor.plus({ days: 1 });
+    for (const row of coverage) {
+      const headcount = Math.max(0, Number(row.headcount) || 0);
+      const matchingDays = row.start_time && row.end_time && headcount > 0
+        ? row.days_of_week.reduce((count, day) => count + dayCounts[day], 0) : 0;
+      const requestedSeats = matchingDays * headcount;
+      summary.rows.push({ matchingDays, requestedSeats });
+      summary.matchingSlots += matchingDays;
+      summary.requestedSeats += requestedSeats;
+      if (matchingDays) summary.maxHeadcount = Math.max(summary.maxHeadcount, headcount);
     }
-
-    return { matchingSlots, requestedSeats, maxHeadcount };
-  }, [coverage, range.end_date, range.start_date]);
-  const coverageDemandSummaryByKey = useMemo(() => {
-    const start = DateTime.fromISO(range.start_date || "").startOf("day");
-    const end = DateTime.fromISO(range.end_date || "").startOf("day");
-    const generatedByKey = new Map();
-    suggestions.forEach((item) => {
-      const key = String(item?.coverage_id || "");
-      if (!key) return;
-      generatedByKey.set(key, (generatedByKey.get(key) || 0) + 1);
-    });
-
-    return coverage.reduce((acc, row, idx) => {
-      const key = toCoverageRowKey(row, idx);
-      const rowHeadcount = Math.max(0, Number(row?.headcount || 0));
-      if (!start.isValid || !end.isValid || end < start || rowHeadcount <= 0) {
-        acc[key] = {
-          key,
-          matchingDays: 0,
-          requestedSeats: 0,
-          generatedSeats: generatedByKey.get(key) || 0,
-          missingSeats: 0,
-        };
-        return acc;
-      }
-
-      let matchingDays = 0;
-      let cursor = start;
-      while (cursor <= end) {
-        const weekday = toPlannerWeekday(cursor);
-        if (Array.isArray(row?.days_of_week) && row.days_of_week.includes(weekday)) {
-          matchingDays += 1;
-        }
-        cursor = cursor.plus({ days: 1 });
-      }
-
-      const requestedSeats = matchingDays * rowHeadcount;
-      const generatedSeats = generatedByKey.get(key) || 0;
-      acc[key] = {
-        key,
-        matchingDays,
-        requestedSeats,
-        generatedSeats,
-        missingSeats: Math.max(0, requestedSeats - generatedSeats),
-      };
-      return acc;
-    }, {});
-  }, [coverage, range.end_date, range.start_date, suggestions]);
-  const selectedEmployeesWithAvailability = useMemo(
-    () => effectiveSuggestRecruiterIds.filter((id) => availabilityPresence[Number(id)]).length,
-    [availabilityPresence, effectiveSuggestRecruiterIds]
-  );
-  const selectedEmployeesWithoutAvailability = Math.max(
-    0,
-    effectiveSuggestRecruiterIds.length - selectedEmployeesWithAvailability
-  );
-
+    return summary;
+  }, [coverage, range.end_date, range.start_date, planningRangeDays]);
   const shellCardSx = {
-    p: { xs: 2, md: 3 },
+    p: { xs: 1.25, md: 2 },
+    minWidth: 0,
     borderRadius: 1,
   };
 
   const subCardSx = {
-    p: 2,
+    p: { xs: 1, md: 1.5 },
+    minWidth: 0,
     borderRadius: 1,
     border: "1px solid",
     borderColor: "divider",
-    boxShadow: "0 4px 18px rgba(15,23,42,0.04)",
+    boxShadow: "none",
     backgroundColor: "background.paper",
   };
 
@@ -1248,49 +1102,45 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     mb: 0.5,
   };
 
+  const advancedSummary = [
+    range.timezone || autoTimezone,
+    `Target: ${targetShiftsPerWeek} shifts/week`,
+    includeManagers ? "Managers included" : "Managers excluded",
+    hideEmployeeAvailabilityTab ? "Employee availability tab hidden" : null,
+  ].filter(Boolean).join(" · ");
+
   return (
-    <Stack spacing={2} sx={{ mb: 2 }}>
+    <Stack spacing={2} sx={{ mb: 2, overflowWrap: "anywhere", "& .MuiChip-root": { maxWidth: "100%" } }}>
       <Paper sx={shellCardSx} variant="outlined">
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ gap: 1 }}>
+        <Stack direction={{ xs: "column", lg: "row" }} justifyContent="space-between"
+          alignItems={{ xs: "stretch", lg: "center" }} sx={{ gap: 1 }}>
           <Box>
             <Typography variant="h5" fontWeight={800}>Smart Shift</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              Generate shift suggestions from employee smart availability, then apply selected rows into real shifts.
-            </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
-              Timezone auto-detected: {autoTimezone}
+              Plan coverage, review suggested shifts and apply only the ones you select.
             </Typography>
           </Box>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ xs: "stretch", sm: "center" }}>
+          <Stack direction="row" gap={1} flexWrap="wrap" useFlexGap alignItems="center">
             <Button variant="outlined" size="small" onClick={() => setSmartShiftAuditOpen(true)}>
               Admin activity
             </Button>
-            <FormControlLabel
-              sx={{ ml: 0 }}
-              control={
-                <Switch
-                  size="small"
-                  checked={hideEmployeeAvailabilityTab}
-                  onChange={(e) => handleToggleEmployeeAvailability(e.target.checked)}
-                  disabled={policyLoading}
-                />
-              }
-              label="Hide employee availability tab"
-            />
             <Button variant="outlined" size="small" onClick={() => setGuideOpen(true)}>
               Smart Shift Guide
             </Button>
-            <Button variant="contained" size="small" onClick={openAvailabilityReport}>
+            <Button variant="outlined" size="small" onClick={openAvailabilityReport}>
               Availability Report
             </Button>
           </Stack>
         </Stack>
       </Paper>
 
+      {policyError && <Alert severity="warning" action={<Button onClick={loadManagerPolicy}>Retry</Button>}>Employee availability settings could not be loaded.</Alert>}
       {error ? <Alert severity="error">{error}</Alert> : null}
       {success ? <Alert severity="success">{success}</Alert> : null}
-      {suggestWarning ? <Alert severity="warning">{suggestWarning}</Alert> : null}
-      {managerOnlyBlockInfo ? (
+      {setupOpen && <TeamAvailabilitySetup employees={selectableRecruiters} selected={effectiveRecruiterIds}
+        availability={availability} timezone={range.timezone || autoTimezone} saving={loading}
+        onConfirm={handleCreateAvailability} onClose={() => setSetupOpen(false)} />}
+      {managerOnlyBlockInfo && !includeManagers ? (
         <Alert
           severity="error"
           action={
@@ -1299,15 +1149,12 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
             </Button>
           }
         >
-          Manager-only run blocked for {managerOnlyBlockInfo.managerNames}. Re-generate with non-manager employees only.
+          The selection includes {managerOnlyBlockInfo.managerNames}. Enable manager inclusion or remove those suggestions before applying.
         </Alert>
       ) : null}
 
       <Paper sx={shellCardSx} variant="outlined">
-        <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1.25 }}>Suggestion input</Typography>
-        <Alert severity="info" sx={{ mb: 1.5 }}>
-          Set a start date, plan up to 52 weeks, then define coverage rows and click Generate Suggestions.
-        </Alert>
+        <Typography component="h2" variant="h6" fontWeight={800} sx={{ mb: 1.25 }}>Planning &amp; Employees</Typography>
         {isLongPlanningRange ? (
           <Alert severity="warning" sx={{ mb: 1.5 }}>
             Long planning ranges generate preview-limited suggestions. For faster and more targeted runs, start with about one month or one department at a time, then expand.
@@ -1318,9 +1165,9 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           <Box
             sx={{
               display: "grid",
-              gridTemplateColumns: { xs: "1fr", xl: "0.95fr 1.05fr" },
+              gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "repeat(2, minmax(0, 1fr))" },
               gap: 2,
-              alignItems: "stretch",
+              alignItems: "start",
             }}
           >
           <Paper
@@ -1329,14 +1176,10 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               ...subCardSx,
               display: "flex",
               flexDirection: "column",
-              height: "100%",
             }}
           >
             <Stack sx={{ minHeight: "100%" }} spacing={1.5}>
-            <Typography sx={subCardTitleSx}>Planning Range</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-              Define the planning window and how far Smart Shift should extend the schedule.
-            </Typography>
+            <Typography sx={subCardTitleSx}>Planning Period</Typography>
             <Stack
               direction={{ xs: "column", md: "row" }}
               spacing={1.25}
@@ -1358,14 +1201,6 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 onChange={(e) => setRange((p) => ({ ...p, end_date: e.target.value }))}
                 sx={{ width: { xs: "100%", md: "auto" } }}
               />
-              <TextField
-                size="small"
-                type="number"
-                label="Target shifts/week"
-                value={targetShiftsPerWeek}
-                onChange={(e) => setTargetShiftsPerWeek(Math.max(1, Number(e.target.value) || 1))}
-                sx={{ width: { xs: "100%", md: 170 } }}
-              />
               <FormControl size="small" sx={{ minWidth: { xs: "100%", md: 150 }, width: { xs: "100%", md: "auto" } }}>
                 <InputLabel>Plan weeks</InputLabel>
                 <Select label="Plan weeks" value={weeksSpan} onChange={(e) => setWeeksSpan(Number(e.target.value))}>
@@ -1386,44 +1221,13 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 />
               ) : null}
             </Stack>
-            <Box sx={{ flex: 1 }} />
-            <Stack direction={{ xs: "column", md: "row" }} spacing={1} sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>
+
+            <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>
               <Button variant="outlined" fullWidth={false} sx={{ width: { xs: "100%", md: "auto" } }} onClick={() => applyRangeByWeeks()}>Set end date from weeks</Button>
               <Button size="small" onClick={() => applyRangeByWeeks(1)}>1w</Button>
               <Button size="small" onClick={() => applyRangeByWeeks(4)}>4w</Button>
               <Button size="small" onClick={() => applyRangeByWeeks(12)}>12w</Button>
               <Button size="small" onClick={() => applyRangeByWeeks(52)}>52w</Button>
-              <FormControlLabel
-                sx={{ ml: { xs: 0, md: 0.5 } }}
-                control={
-                  <Switch
-                    checked={onlyWithAvailability}
-                    onChange={(e) => setOnlyWithAvailability(e.target.checked)}
-                  />
-                }
-                label="Apply only employees with submitted availability"
-              />
-              <FormControlLabel
-                sx={{ ml: { xs: 0, md: 0.5 } }}
-                control={
-                  <Switch
-                    checked={includeManagers}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setIncludeManagers(checked);
-                      if (!checked) {
-                        setIncludeRecruiterIds((prev) =>
-                          normalizeIdList(prev).filter((id) => {
-                            const recruiter = recruiters.find((r) => Number(r.id) === Number(id));
-                            return recruiter ? !Boolean(recruiter.is_manager) : true;
-                          })
-                        );
-                      }
-                    }}
-                  />
-                }
-                label="Include managers in candidate pool"
-              />
             </Stack>
             </Stack>
           </Paper>
@@ -1434,14 +1238,10 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               ...subCardSx,
               display: "flex",
               flexDirection: "column",
-              height: "100%",
             }}
           >
             <Stack sx={{ minHeight: "100%" }} spacing={1.35}>
-            <Typography sx={subCardTitleSx}>Employees</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-              Filter the department, refine the employee pool, and use quick selection tools before generating suggestions.
-            </Typography>
+            <Typography sx={subCardTitleSx}>Choose your team</Typography>
             <Stack
               direction={{ xs: "column", md: "row" }}
               spacing={1.25}
@@ -1468,7 +1268,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 <Select
                   multiple
                   label="Employees"
-                  value={includeRecruiterIds}
+                  value={effectiveRecruiterIds}
                   onChange={(e) => {
                     const value = e.target.value;
                     if (value.includes(ALL_EMPLOYEES_VALUE)) {
@@ -1480,10 +1280,10 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                   renderValue={(selected) =>
                     allFilteredSelected
                       ? `All visible employees (${selectableRecruiters.length})`
-                      : `${selectedEmployeeDisplayIds.length} selected: ${selectedEmployeeDisplayIds
+                      : `${effectiveRecruiterIds.length} selected: ${effectiveRecruiterIds
                           .slice(0, 3)
                           .map((id) => recruiterNameById.get(Number(id)) || `#${id}`)
-                          .join(", ")}${selectedEmployeeDisplayIds.length > 3 ? ", ..." : ""}`
+                          .join(", ")}${effectiveRecruiterIds.length > 3 ? ", ..." : ""}`
                   }
                 >
                   <MenuItem value={ALL_EMPLOYEES_VALUE}>
@@ -1492,48 +1292,153 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                   </MenuItem>
                   {selectableRecruiters.map((r) => (
                     <MenuItem key={r.id} value={Number(r.id)}>
-                      <Checkbox checked={selectedEmployeeDisplayIds.includes(Number(r.id))} />
+                      <Checkbox checked={effectiveRecruiterIds.includes(Number(r.id))} />
                       <Stack direction="column" spacing={0.15}>
                         <Typography variant="body2">
                           {r.name || `${r.first_name || ""} ${r.last_name || ""}`.trim() || `#${r.id}`}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          {availabilityPresence[Number(r.id)] ? "Smart Shift availability on file" : "No Smart Shift availability yet"}
+                          {availabilityLabel(r.id)}
                         </Typography>
                       </Stack>
                     </MenuItem>
                   ))}
                 </Select>
-                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.6, px: 0.25 }}>
-                  Visible employees: {selectableRecruiters.length}. Selected for this run: {selectedEmployeeDisplayIds.length}.
-                </Typography>
               </FormControl>
             </Stack>
 
+              <FormControlLabel
+                sx={{ ml: { xs: 0, md: 0.5 } }}
+                control={
+                  <Switch
+                    checked={onlyWithAvailability}
+                    onChange={(e) => setOnlyWithAvailability(e.target.checked)}
+                  />
+                }
+                label="Apply only employees with submitted availability"
+              />
             <Stack direction="row" spacing={0.9} sx={{ mt: 0.15 }} flexWrap="wrap" useFlexGap>
-              <Button variant="outlined" size="small" sx={{ width: { xs: "100%", sm: "auto" } }} onClick={handleSelectAllFilteredEmployees}>
+              <Button variant="outlined" size="small" onClick={handleSelectAllFilteredEmployees}>
                 Select all in {selectedDepartment ? "department" : "list"}
               </Button>
-              <Button variant="outlined" size="small" sx={{ width: { xs: "100%", sm: "auto" } }} onClick={handleSelectNonManagerEmployees}>
-                Select non-managers only
-              </Button>
-              <Button variant="outlined" size="small" sx={{ width: { xs: "100%", sm: "auto" } }} onClick={handleSelectUnscheduledEmployees}>Select unscheduled</Button>
-              <Button variant="outlined" size="small" sx={{ width: { xs: "100%", sm: "auto" } }} onClick={handleSelectBelowTargetEmployees}>Select below target</Button>
-              <Button variant="text" size="small" sx={{ width: { xs: "100%", sm: "auto" } }} onClick={handleClearSelectedEmployees}>Clear selection</Button>
-              <Button variant="outlined" size="small" sx={{ width: { xs: "100%", sm: "auto" } }} onClick={handleSeedDefaultAvailability} disabled={loading}>
-                Seed default availability
+              <Button variant="text" size="small" onClick={handleClearSelectedEmployees}>Clear selection</Button>
+              <Button variant="outlined" size="small"
+                onClick={() => setSetupOpen(true)} disabled={loading || !availability || !effectiveRecruiterIds.length}>
+                Set Team Availability
               </Button>
             </Stack>
 
-            <Box sx={{ flex: 1 }} />
             <Stack direction="row" spacing={0.85} sx={{ mt: 0.15 }} flexWrap="wrap" useFlexGap>
-              <Chip label={`Employees in dept: ${filteredRecruiters.length}`} variant="outlined" />
+              <Chip label={`Selected: ${effectiveRecruiterIds.length}`} variant="outlined" />
+              <Chip label={`Eligible: ${checkingAvailability ? "Unknown" : effectiveSuggestRecruiterIds.length}`} color="primary" />
+              <Chip label={`Excluded: ${checkingAvailability ? "Unknown" : excluded}`} variant="outlined" />
+              {readyCount !== null && <Chip label={`Availability on file: ${readyCount} of ${effectiveRecruiterIds.length}`} variant="outlined" />}
+              <Button size="small" variant="outlined" sx={{ width: { xs: "100%", sm: "auto" } }} onClick={() => setShowUnscheduled((v) => !v)}>
+                {showUnscheduled ? "Hide unscheduled" : "View unscheduled"}
+              </Button>
+            </Stack>
+
+            <Typography variant="body2" color="text.secondary">
+              Eligible employees pass the current filters. Even with the filter off, each shift requires matching availability.
+              {!includeManagers && filteredRecruiters.some(r => r.is_manager) && " Managers are excluded."}
+            </Typography>
+            {availabilityLoading ? <Typography role="status">Checking employee availability…</Typography> :
+              !availability ? (
+                <Alert severity="warning" sx={{ flexWrap: "wrap" }} action={<Button onClick={loadAvailabilityPresence}>Retry availability</Button>}>
+                  Availability could not be verified. {onlyWithAvailability && "Retry before generating suggestions."}
+                </Alert>
+              ) : excluded > 0 ? (
+                <Alert severity="info">
+                  {excluded} selected {excluded === 1 ? "employee has" : "employees have"} no active rule or available exception in this period.
+                  {effectiveSuggestRecruiterIds.length === 0 && " Review availability or set team availability before generating suggestions."}
+                </Alert>
+              ) : null}
+            {!effectiveRecruiterIds.length && <Alert severity="info">Select employees in this department to generate suggestions.</Alert>}
+            <Collapse in={showUnscheduled}>
+              <Paper sx={{ p: 1.25, mt: 1.1, borderRadius: 1 }} variant="outlined">
+                {availabilityLoading ? (
+                  <Typography variant="body2" color="text.secondary">Loading availability status...</Typography>
+                ) : unscheduledRecruiters.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">All filtered employees have at least one shift in this range.</Typography>
+                ) : (
+                  <Stack spacing={0.75}>
+                    {unscheduledRecruiters.map((r) => (
+                      <Stack key={r.id} direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                        <Typography variant="body2">
+                          {r.name || `${r.first_name || ""} ${r.last_name || ""}`.trim() || `#${r.id}`}
+                        </Typography>
+                        <Chip
+                          size="small"
+                          color={availability?.submitted.has(Number(r.id)) ? "success" : "default"}
+                          label={availabilityLabel(r.id)}
+                        />
+                      </Stack>
+                    ))}
+                  </Stack>
+                )}
+              </Paper>
+            </Collapse>
+            </Stack>
+          </Paper>
+          </Box>
+
+          <Accordion disableGutters expanded={showAdvanced} onChange={(_, open) => setShowAdvanced(open)}
+            sx={{ boxShadow: "none", border: "1px solid", borderColor: "divider" }}>
+            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+              <Box>
+                <Typography fontWeight={700}>Advanced settings</Typography>
+                <Typography variant="body2" color="text.secondary">{advancedSummary}</Typography>
+              </Box>
+            </AccordionSummary>
+            <AccordionDetails>
+              <Stack direction="row" gap={1} flexWrap="wrap" useFlexGap>
+              <TextField
+                size="small"
+                type="number"
+                label="Target shifts/week"
+                value={targetShiftsPerWeek}
+                onChange={(e) => setTargetShiftsPerWeek(Math.max(1, Number(e.target.value) || 1))}
+                sx={{ width: { xs: "100%", md: 170 } }}
+              />
+              <FormControlLabel
+                sx={{ ml: { xs: 0, md: 0.5 } }}
+                control={
+                  <Switch
+                    checked={includeManagers}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setIncludeManagers(checked);
+                      if (!checked && includeRecruiterIds !== null) {
+                        setIncludeRecruiterIds(effectiveRecruiterIds.filter(id => !recruiterById.get(id)?.is_manager));
+                      }
+                    }}
+                  />
+                }
+                label="Include managers in candidate pool"
+              />
+            <FormControlLabel
+              sx={{ ml: 0 }}
+              control={
+                <Switch
+                  size="small"
+                  checked={hideEmployeeAvailabilityTab}
+                  onChange={(e) => handleToggleEmployeeAvailability(e.target.checked)}
+                  disabled={policyLoading || policyError}
+                />
+              }
+              label="Hide employee availability tab"
+            />
+              <Stack direction="row" gap={0.5} flexWrap="wrap" useFlexGap sx={{ width: "100%" }}>
+                <Button variant="outlined" size="small" onClick={handleSelectNonManagerEmployees}>Select non-managers only</Button>
+                <Button variant="outlined" size="small" onClick={handleSelectUnscheduledEmployees}>Select unscheduled</Button>
+                <Button variant="outlined" size="small" onClick={handleSelectBelowTargetEmployees}>Select below target</Button>
+              </Stack>
+              <Chip label={`Employees in department: ${filteredRecruiters.length}`} variant="outlined" />
               <Chip
-                label={`Smart Shift candidates: ${selectableRecruiters.length}`}
+                label={`In scope: ${selectableRecruiters.length}`}
                 color={includeManagers ? "secondary" : "primary"}
                 variant="outlined"
               />
-              <Chip label={`Selected: ${selectedInScopeCount}`} variant="outlined" />
               <Chip
                 label={`Has shifts in range: ${scheduledCount}`}
                 color={scheduledCount > 0 ? "success" : "default"}
@@ -1559,48 +1464,14 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 color={unscheduledCount > 0 ? "warning" : "default"}
                 variant={unscheduledCount > 0 ? "filled" : "outlined"}
               />
-              <Button size="small" variant="outlined" sx={{ width: { xs: "100%", sm: "auto" } }} onClick={() => setShowUnscheduled((v) => !v)}>
-                {showUnscheduled ? "Hide unscheduled" : "View unscheduled"}
-              </Button>
-            </Stack>
-
-            <Collapse in={showUnscheduled}>
-              <Paper sx={{ p: 1.25, mt: 1.1, borderRadius: 1 }} variant="outlined">
-                {availabilityLoading ? (
-                  <Typography variant="body2" color="text.secondary">Loading availability status...</Typography>
-                ) : unscheduledRecruiters.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary">All filtered employees have at least one shift in this range.</Typography>
-                ) : (
-                  <Stack spacing={0.75}>
-                    {unscheduledRecruiters.map((r) => (
-                      <Stack key={r.id} direction="row" spacing={1} alignItems="center" justifyContent="space-between">
-                        <Typography variant="body2">
-                          {r.name || `${r.first_name || ""} ${r.last_name || ""}`.trim() || `#${r.id}`}
-                        </Typography>
-                        <Chip
-                          size="small"
-                          color={availabilityPresence[Number(r.id)] ? "success" : "warning"}
-                          label={availabilityPresence[Number(r.id)] ? "Availability exists" : "No availability submitted"}
-                        />
-                      </Stack>
-                    ))}
-                  </Stack>
-                )}
-              </Paper>
-            </Collapse>
-            </Stack>
-          </Paper>
-          </Box>
-
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: { xs: "1fr" },
-              gap: 2,
-              alignItems: "start",
-            }}
-          >
-          <Paper variant="outlined" sx={subCardSx}>
+              </Stack>
+            </AccordionDetails>
+          </Accordion>
+        </Stack>
+      </Paper>
+      <Paper variant="outlined" sx={shellCardSx}>
+        <Stack spacing={1.5}>
+          <Box sx={{ minWidth: 0 }}>
             <Stack
               direction={{ xs: "column", md: "row" }}
               justifyContent="space-between"
@@ -1609,9 +1480,9 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               sx={{ mb: 1.5 }}
             >
               <Box>
-                <Typography sx={subCardTitleSx}>Coverage Rules</Typography>
+                <Typography ref={coverageRef} tabIndex={-1} component="h2" variant="h6" fontWeight={800}>Coverage Requirements</Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Keep the same coverage logic, but organize rows in a cleaner planning surface.
+                  Headcount is the number of people needed per shift. Smart Shift checks hours, leave and existing shifts.
                 </Typography>
               </Box>
               <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ width: { xs: "100%", md: "auto" } }}>
@@ -1644,12 +1515,15 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
             >
               {(() => {
                 const coverageKey = toCoverageRowKey(c, idx);
-                const coverageSummary = coverageDemandSummaryByKey[coverageKey];
-                const showCoverageSummary = Boolean(latestRun?.run_id || suggestions.length);
+                const uniqueKey = !coverage.some((row, i) => i !== idx && toCoverageRowKey(row, i) === coverageKey);
+                const coverageSummary = runDemand?.rows === coverage && runDemand.range === range && uniqueKey
+                  ? runDemand.details[idx] : null;
+                const generatedSeats = suggestions.filter(item => item.coverage_id === coverageKey).length;
+                const missingSeats = Math.max(0, (coverageSummary?.requestedSeats || 0) - generatedSeats);
                 return (
               <Stack spacing={1}>
-                <Stack direction={{ xs: "column", lg: "row" }} spacing={1.25}>
-                  <Stack direction="row" spacing={0.25} alignItems="center" sx={{ minWidth: 210, flex: 1 }}>
+                {showAdvanced && <Stack direction={{ xs: "column", lg: "row" }} spacing={1.25}>
+                  <Stack direction="row" spacing={0.25} alignItems="center" sx={{ minWidth: 0, flex: 1 }}>
                     <TextField
                       size="small"
                       label="Coverage label"
@@ -1665,7 +1539,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                     </Tooltip>
                   </Stack>
 
-                  <Stack direction="row" spacing={0.25} alignItems="center" sx={{ minWidth: 170, flex: 1 }}>
+                  <Stack direction="row" spacing={0.25} alignItems="center" sx={{ minWidth: 0, flex: 1 }}>
                     <TextField
                       size="small"
                       label="Role (optional)"
@@ -1680,7 +1554,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                       </IconButton>
                     </Tooltip>
                   </Stack>
-                </Stack>
+                </Stack>}
 
                 <Stack
                   direction={{ xs: "column", xl: "row" }}
@@ -1695,7 +1569,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                     flexWrap="wrap"
                     useFlexGap
                   >
-                    <Stack direction="row" spacing={0.25} alignItems="center" sx={{ minWidth: 260 }}>
+                    <Stack direction="row" spacing={0.25} alignItems="center" sx={{ minWidth: 0 }}>
                     <FormControl size="small" sx={{ minWidth: { xs: 0, md: 240 }, width: { xs: "100%", md: "auto" }, flex: { xs: 1, md: "none" } }}>
                         <InputLabel>Days of week</InputLabel>
                         <Select
@@ -1723,42 +1597,6 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                       </Tooltip>
                     </Stack>
 
-                    <FormControl size="small" sx={{ minWidth: { xs: "100%", md: 160 }, width: { xs: "100%", md: "auto" } }}>
-                      <InputLabel>Break strategy</InputLabel>
-                      <Select
-                        label="Break strategy"
-                        value={c.break_strategy}
-                        onChange={(e) =>
-                          setCoverage((prev) => prev.map((it, i) => (i === idx ? { ...it, break_strategy: e.target.value } : it)))
-                        }
-                      >
-                        <MenuItem value="fixed_time">Fixed time</MenuItem>
-                        <MenuItem value="window">Window</MenuItem>
-                        <MenuItem value="manual">Manual</MenuItem>
-                        <MenuItem value="auto_stagger">Auto stagger</MenuItem>
-                      </Select>
-                    </FormControl>
-
-                    <TextField
-                      size="small"
-                      label="Break min"
-                      type="number"
-                      value={c.break_minutes}
-                      onChange={(e) =>
-                        setCoverage((prev) => prev.map((it, i) => (i === idx ? { ...it, break_minutes: e.target.value } : it)))
-                      }
-                      sx={{ width: { xs: "100%", md: 120 } }}
-                    />
-
-                    <Box sx={{ display: "flex", alignItems: "center" }}>
-                      <Checkbox
-                        checked={Boolean(c.break_paid)}
-                        onChange={(e) =>
-                          setCoverage((prev) => prev.map((it, i) => (i === idx ? { ...it, break_paid: e.target.checked } : it)))
-                        }
-                      />
-                      <Typography variant="body2">Paid break</Typography>
-                    </Box>
                   </Stack>
 
                   <Stack
@@ -1813,22 +1651,68 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                   </Stack>
                 </Stack>
 
-                {showCoverageSummary && coverageSummary ? (
+                {coverageSummary ? (
                   <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
                     <Chip size="small" variant="outlined" label={`Matching days: ${coverageSummary.matchingDays}`} />
                     <Chip size="small" variant="outlined" label={`Requested seats: ${coverageSummary.requestedSeats}`} />
-                    <Chip size="small" color="success" variant={coverageSummary.generatedSeats > 0 ? "filled" : "outlined"} label={`Generated: ${coverageSummary.generatedSeats}`} />
+                    <Chip size="small" color="success" variant={generatedSeats > 0 ? "filled" : "outlined"} label={`Generated: ${generatedSeats}`} />
                     <Chip
                       size="small"
-                      color={coverageSummary.missingSeats > 0 ? "warning" : "default"}
-                      variant={coverageSummary.missingSeats > 0 ? "filled" : "outlined"}
-                      label={`Missing seats: ${coverageSummary.missingSeats}`}
+                      color={missingSeats > 0 ? "warning" : "default"}
+                      variant={missingSeats > 0 ? "filled" : "outlined"}
+                      label={`Missing seats: ${missingSeats}`}
                     />
                   </Stack>
                 ) : null}
 
+                <Typography component="div" variant="body2" color="text.secondary">
+                  {c.coverage_id && `${c.coverage_id} · `}{c.role_key && `Role: ${c.role_key} · `}
+                  {c.break_minutes || 30} min {c.break_paid ? "paid" : "unpaid"} break · {c.break_strategy.replace(/_/g, " ")}
+                  {c.location_id && ` · ${departments.find(d => String(d.id) === String(c.location_id))?.name || "Department selected"}`}
+                  {c.timezone && ` · ${c.timezone}`}
+                  <Button size="small" onClick={() => setShowAdvanced(!showAdvanced)} aria-expanded={showAdvanced}>
+                    {showAdvanced ? "Hide" : "Edit"} advanced settings
+                  </Button>
+                </Typography>
                 {showAdvanced ? (
                   <Stack direction={{ xs: "column", md: "row" }} spacing={1.25} flexWrap="wrap" useFlexGap>
+                    <FormControl size="small" sx={{ minWidth: { xs: "100%", md: 160 }, width: { xs: "100%", md: "auto" } }}>
+                      <InputLabel>Break strategy</InputLabel>
+                      <Select
+                        label="Break strategy"
+                        value={c.break_strategy}
+                        onChange={(e) =>
+                          setCoverage((prev) => prev.map((it, i) => (i === idx ? { ...it, break_strategy: e.target.value } : it)))
+                        }
+                      >
+                        <MenuItem value="fixed_time">Fixed time</MenuItem>
+                        <MenuItem value="window">Window</MenuItem>
+                        <MenuItem value="manual">Manual</MenuItem>
+                        <MenuItem value="auto_stagger">Auto stagger</MenuItem>
+                      </Select>
+                    </FormControl>
+
+                    <TextField
+                      size="small"
+                      label="Break min"
+                      type="number"
+                      value={c.break_minutes}
+                      onChange={(e) =>
+                        setCoverage((prev) => prev.map((it, i) => (i === idx ? { ...it, break_minutes: e.target.value } : it)))
+                      }
+                      sx={{ width: { xs: "100%", md: 120 } }}
+                    />
+
+                    <Box sx={{ display: "flex", alignItems: "center" }}>
+                      <Checkbox
+                        checked={Boolean(c.break_paid)}
+                        onChange={(e) =>
+                          setCoverage((prev) => prev.map((it, i) => (i === idx ? { ...it, break_paid: e.target.checked } : it)))
+                        }
+                      />
+                      <Typography variant="body2">Paid break</Typography>
+                    </Box>
+
                     <TextField
                       select
                       size="small"
@@ -1860,7 +1744,6 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
             </Paper>
           ))}
             </Stack>
-          </Paper>
           </Box>
 
           <Paper
@@ -1869,7 +1752,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               ...subCardSx,
               py: 1.1,
               px: 1.5,
-              backgroundColor: "rgba(248,250,252,0.78)",
+              backgroundColor: "background.paper",
             }}
           >
             <Stack
@@ -1878,34 +1761,22 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               justifyContent="space-between"
               alignItems={{ xs: "stretch", lg: "center" }}
             >
-              <Button
-                variant="text"
-                onClick={() => setShowAdvanced((v) => !v)}
-                sx={{ alignSelf: { xs: "flex-start", lg: "center" } }}
-              >
-                {showAdvanced ? "Hide advanced" : "Show advanced"}
-              </Button>
+              <Typography fontWeight={700}>
+                {planningRangeDays > MAX_SUGGEST_RANGE_DAYS ? "Choose a shorter planning period." :
+                  `${plannerDemandSummary.requestedSeats} seats requested across ${plannerDemandSummary.matchingSlots} shift windows`}
+              </Typography>
               <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ width: { xs: "100%", lg: "auto" } }}>
                 <Button
                   variant="outlined"
                   color="secondary"
                   sx={{ width: { xs: "100%", sm: "auto" } }}
                   onClick={() => handleSuggest({ onlyBelowTarget: true })}
-                  disabled={loading || belowTargetRecruiters.length === 0}
+                  disabled={loading || gapIds.length === 0}
                 >
                   Fill Gaps
                 </Button>
-                <Button variant="contained" sx={{ width: { xs: "100%", sm: "auto" } }} onClick={() => handleSuggest()} disabled={loading}>
+                <Button variant="contained" sx={{ width: { xs: "100%", sm: "auto" } }} onClick={() => handleSuggest()} disabled={loading || !effectiveSuggestRecruiterIds.length}>
                   Generate Suggestions
-                </Button>
-                <Button
-                  variant="contained"
-                  color="success"
-                  sx={{ width: { xs: "100%", sm: "auto" } }}
-                  onClick={handleApply}
-                  disabled={loading || !selectedSuggestionIds.length}
-                >
-                  Apply Selected
                 </Button>
               </Stack>
             </Stack>
@@ -1913,22 +1784,62 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
         </Stack>
       </Paper>
 
-      <Paper sx={{ p: 2, borderRadius: 1 }} variant="outlined">
-        <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>Suggestions</Typography>
-        {unscheduledCount > 0 ? (
-          <Alert severity="warning" sx={{ mb: 1 }}>
-            Warning: {unscheduledCount} employee{unscheduledCount === 1 ? "" : "s"} in this department have no shifts in this range.
-          </Alert>
-        ) : null}
-
-        <Stack direction={{ xs: "column", md: "row" }} spacing={1} sx={{ mb: 1.25 }} flexWrap="wrap" useFlexGap>
-          <Chip label={`Suggestions: ${suggestionSummary.total}`} />
-          <Chip label={`Selected: ${suggestionSummary.selected}`} color={suggestionSummary.selected > 0 ? "primary" : "default"} />
-          <Chip label={`Coverage fill: ${suggestionSummary.fillRate}%`} color={suggestionSummary.fillRate >= 70 ? "success" : "warning"} />
-          <Chip label={`Warnings: ${suggestionSummary.warnings}`} color={suggestionSummary.warnings > 0 ? "warning" : "default"} />
+      <Paper sx={shellCardSx} variant="outlined">
+        <Stack direction="row" gap={1} flexWrap="wrap" useFlexGap alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
+          <Typography component="h2" variant="h6" fontWeight={800} ref={reviewRef} tabIndex={-1}>Review &amp; Apply</Typography>
+                <Button
+                  variant="contained"
+                  color="success"
+                  sx={{ width: { xs: "100%", sm: "auto" } }}
+                  onClick={handleApply}
+                  disabled={loading || !latestRun?.run_id || !selectedSuggestions.length}
+                >
+                  Apply Selected
+                </Button>
         </Stack>
-
-        <Stack direction={{ xs: "column", md: "row" }} spacing={1} sx={{ mb: 1.25 }} flexWrap="wrap" useFlexGap>
+        {latestRun && (
+          <Stack spacing={1.25} sx={{ mb: 2 }}>
+            {latestRun.range && <Typography variant="body2" color="text.secondary">
+              Plan: {latestRun.range.start_date} – {latestRun.range.end_date} · {latestRun.range.timezone}
+            </Typography>}
+            <Stack direction="row" gap={0.75} flexWrap="wrap" useFlexGap>
+              <Chip variant="outlined" label={`Requested: ${runDemand?.requestedSeats ?? "Unavailable"}`} />
+              <Chip variant="outlined" label={`Generated for period: ${latestRun.suggested_count ?? suggestions.length}`} />
+              {viewingWeek && <Chip variant="outlined" label={`This week: ${weekCount}`} />}
+              <Chip color="primary" label={`Selected: ${selectedSuggestions.length}`} />
+              <Chip color={missing > 0 ? "warning" : "default"} label={`Missing coverage: ${missing ?? "Unavailable"}`} />
+              <Chip variant="outlined" label={`Already applied: ${committed}`} />
+            </Stack>
+            {weekCount > 0 && (
+              <Box aria-label="Suggestions by day" role="group" sx={{
+                display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(4, minmax(0, 1fr))", lg: "repeat(7, minmax(0, 1fr))" }, gap: 0.75,
+              }}>
+                {teamDates(weekSuggestions[0]._dayKey, true).map(day => (
+                  <Box key={day} sx={{ p: 1, borderRadius: 1, bgcolor: "action.hover" }}>
+                    <Typography variant="body2" color="text.secondary">{displayDate(day)}</Typography>
+                    <Typography fontWeight={700}>{weekSuggestions.filter(row => row._dayKey === day).length}</Typography>
+                  </Box>
+                ))}
+              </Box>
+            )}
+            {selectedSuggestions.length > 0 && <Typography variant="body2" color="text.secondary">
+              Apply Selected includes selections across all weeks, even those hidden by filters.
+            </Typography>}
+          </Stack>
+        )}
+        {suggestWarning && (
+        <Alert severity="warning" sx={{ mb: 1.5, whiteSpace: "pre-line", "& .MuiAlert-message": { minWidth: 0 } }}>
+          {suggestWarning}
+          {latestRun && !suggestions.length && (
+            <Stack direction="row" gap={1} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
+              <Button onClick={openAvailabilityReport}>Review Availability</Button>
+              <Button disabled={!availability || !effectiveRecruiterIds.length} onClick={() => setSetupOpen(true)}>Set Team Availability</Button>
+              <Button onClick={() => coverageRef.current?.focus()}>Adjust Coverage</Button>
+            </Stack>
+          )}
+        </Alert>
+      )}
+        {suggestions.length > 0 && <Stack direction={{ xs: "column", md: "row" }} spacing={1} sx={{ mb: 1.25 }} flexWrap="wrap" useFlexGap>
           <FormControl size="small" sx={{ minWidth: 170 }}>
             <InputLabel>Group by</InputLabel>
             <Select label="Group by" value={groupMode} onChange={(e) => setGroupMode(e.target.value)}>
@@ -1985,16 +1896,18 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           <Button size="small" variant="outlined" onClick={handleClearVisibleSuggestions}>
             Clear visible
           </Button>
-        </Stack>
+        </Stack>}
 
         {filteredSuggestionRows.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">No suggestions for current filters.</Typography>
+          <Typography variant="body2" color="text.secondary">
+            {!latestRun ? "Generate suggestions to review your plan." : suggestions.length ? "No suggestions match these filters." : "No shifts suggested for this plan."}
+          </Typography>
         ) : (
           <Stack spacing={1}>
-            {groupedSuggestionBlocks.map((group) => (
+            {groupedSuggestionBlocks.map((group, index) => (
               <Accordion
                 key={group.key}
-                expanded={Boolean(expandedGroups[group.key])}
+                expanded={expandedGroups[group.key] ?? index === 0}
                 onChange={(_, expanded) => setExpandedGroups((prev) => ({ ...prev, [group.key]: expanded }))}
                 disableGutters
                 sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1, overflow: "hidden" }}
@@ -2021,8 +1934,10 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                           alignItems={{ xs: "flex-start", md: "center" }}
                           sx={{ p: 1.25, border: "1px solid", borderColor: warnings ? "warning.main" : "divider", borderRadius: 1 }}
                         >
-                          <Stack direction={{ xs: "column", md: "row" }} spacing={1.25} alignItems={{ md: "center" }}>
+                          <Stack direction="row" gap={1} flexWrap="wrap" useFlexGap alignItems="center" sx={{ minWidth: 0 }}>
                             <Checkbox
+                              inputProps={{ "aria-label": `Select ${recName}, ${s.date} at ${s.start_time}` }}
+                              disabled={!canApplySuggestion(s)}
                               checked={selected}
                               onChange={(e) => {
                                 if (e.target.checked) {
@@ -2036,8 +1951,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                             <Typography variant="body2" color="text.secondary">
                               {toSuggestionDateTime(s.date, s.start_time, s.timezone)} - {toSuggestionDateTime(s.date, s.end_time, s.timezone)}
                             </Typography>
-                            <Chip size="small" label={`Score ${Number(s.score || 0).toFixed(2)}`} />
-                            <Chip size="small" variant="outlined" label={s.coverage_id || "coverage"} />
+
+                            <Chip size="small" variant="outlined" label={s.coverage_id?.replace(/^coverage-(\d+)$/, "Coverage $1") || "Coverage"} />
                             {warnings ? <Chip size="small" color="warning" label={`${s.conflicts.length} warning(s)`} /> : null}
                             {s.location_id ? (
                               <Chip
@@ -2051,13 +1966,17 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                             ) : null}
                             {warnings ? (
                               <Typography variant="caption" color="warning.dark" sx={{ maxWidth: 520 }}>
-                                {s.conflicts.map(formatLeaveConflictReason).join(" ")}
+                                {Array.from(new Set(s.conflicts.map(formatLeaveConflictReason))).join(" ")}
                               </Typography>
                             ) : null}
                           </Stack>
-                          <Typography variant="caption" color="text.secondary">
-                            {Array.isArray(s.reasons) && s.reasons.length ? s.reasons.join(", ") : "no reasons"}
-                          </Typography>
+                          <Box component="details" sx={{ fontSize: "0.875rem", color: "text.secondary" }}>
+                            <Box component="summary" sx={{ cursor: "pointer" }}>Why this shift?</Box>
+                            <Typography variant="body2">Score: {Number(s.score || 0).toFixed(2)}</Typography>
+                            {s.reasons?.includes("fair_hours_balance") && <Typography variant="body2">Hours balanced across the team.</Typography>}
+                            {s.reasons?.includes("available_window_match") && <Typography variant="body2">Availability covers this shift.</Typography>}
+                          </Box>
+                          {!canApplySuggestion(s) && <Chip size="small" label={s.status === "applied" ? "Applied" : "Unavailable for application"} />}
                         </Stack>
                       );
                     })}
@@ -2107,7 +2026,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               <Select
                 label="Status"
                 value={runsStatusFilter}
-                onChange={(e) => setRunsStatusFilter(e.target.value)}
+                onChange={e => { setRunsPage(1); setRunsStatusFilter(e.target.value); }}
               >
                 <MenuItem value="all">All</MenuItem>
                 <MenuItem value="preview">Preview</MenuItem>
@@ -2119,7 +2038,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               size="small"
               label="Search run"
               value={runsSearch}
-              onChange={(e) => setRunsSearch(e.target.value)}
+              onChange={e => { setRunsPage(1); setRunsSearch(e.target.value); }}
               placeholder="run id, status, timezone"
             />
             <FormControl size="small" sx={{ minWidth: 130 }}>
@@ -2127,7 +2046,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               <Select
                 label="Rows"
                 value={runsPageSize}
-                onChange={(e) => setRunsPageSize(Number(e.target.value))}
+                onChange={e => { setRunsPage(1); setRunsPageSize(Number(e.target.value)); }}
               >
                 <MenuItem value={10}>10</MenuItem>
                 <MenuItem value={20}>20</MenuItem>
@@ -2256,7 +2175,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           <Box>
             <Typography variant="subtitle2" fontWeight={700}>1) Quick workflow</Typography>
             <Typography variant="body2">
-              1. Pick date range and department. 2. Select employees (or keep empty to include all filtered).
+              1. Pick dates and a department. 2. Review the selected and eligible employees.
               3. Set coverage row(s). 4. Generate suggestions. 5. Review and Apply Selected.
             </Typography>
           </Box>
@@ -2265,8 +2184,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           <Box>
             <Typography variant="subtitle2" fontWeight={700}>2) Department and employee picker</Typography>
             <Typography variant="body2">
-              Department filter narrows the pool. Employee selection is optional:
-              if you leave it empty, Smart Shift uses all employees in the filtered department.
+              The planner initially selects all employees in scope. Clear selection removes everyone.
+              The availability filter narrows the pool. Matching availability is always required.
             </Typography>
           </Box>
 
@@ -2275,7 +2194,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
             <Typography variant="subtitle2" fontWeight={700}>3) Headcount vs selected employees</Typography>
             <Typography variant="body2">
               Headcount means how many employees are required per coverage slot.
-              Selected employees are the candidate pool.
+              Selected employees form the pool. Eligible employees pass the current filters.
+              Smart Shift checks each proposed shift for availability, leave, overlap and weekly limits.
             </Typography>
             <Typography variant="body2" sx={{ mt: 0.5 }}>
               Example: IT has 20 staff. If headcount = 10, Smart Shift tries to place 10 per slot.
@@ -2287,8 +2207,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           <Box>
             <Typography variant="subtitle2" fontWeight={700}>4) New employees with no availability</Typography>
             <Typography variant="body2">
-              Use <strong>Seed default availability</strong> to create Mon–Fri 09:00–17:00
-              for selected employees. This also resets planner coverage to the same default set.
+              Open <strong>Set Team Availability</strong>, choose employees, days, hours and timezone,
+              then review the new weekly rules. Confirm to save. Existing coverage, rules and exceptions stay in place.
             </Typography>
           </Box>
 
@@ -2296,7 +2216,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           <Box>
             <Typography variant="subtitle2" fontWeight={700}>5) Range health chips</Typography>
             <Typography variant="body2">
-              Fully scheduled, Partial, Below target, and Unscheduled are computed for the selected date range.
+              Open Advanced settings to compare the loaded schedule with weekly targets for the selected period.
               Use <strong>Select below target</strong> or <strong>Select unscheduled</strong> for targeted fixes.
             </Typography>
           </Box>
@@ -2306,7 +2226,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
             <Typography variant="subtitle2" fontWeight={700}>6) Availability-only mode</Typography>
             <Typography variant="body2">
               Toggle <strong>Apply only employees with submitted availability</strong> to exclude employees
-              who have no rules/exceptions from suggestion generation.
+              who lack an active rule or available exception in this period. Every proposed shift must still fit available hours.
             </Typography>
           </Box>
 
@@ -2350,8 +2270,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           <Box>
             <Typography variant="subtitle2" fontWeight={700}>11) What this does not change</Typography>
             <Typography variant="body2">
-              Smart Shift suggestions and applies create normal shifts in the existing pipeline.
-              Payroll, leave, overlap checks, and swap behavior stay on the same source-of-truth shift records.
+              Only Apply Selected creates shifts. The existing payroll, leave, overlap and swap rules still apply.
             </Typography>
           </Box>
         </Stack>
@@ -2615,7 +2534,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                       <Stack spacing={0.5} sx={{ mt: 1 }}>
                         {(selectedReportItem?.missing_by_date || []).slice(0, 60).map((m, idx) => (
                           <Typography key={`rm-${idx}`} variant="body2">
-                            {m.date} • {m.code} • {m.message}
+                            {m.date} • {m.message || "Review this date’s availability."}
                           </Typography>
                         ))}
                         {(selectedReportItem?.missing_by_date || []).length > 60 ? (

@@ -161,6 +161,18 @@ Selecting an empty cell prepares the existing assignment form for one employee a
 
 The approved candidate is `b4fa8b761ff3fbd94fb6f6c3e74d2bb03df8e4ed`. Its verified Windows source archive and patch are under `Schedulaa-Recovery/Shift-Management-b4fa8b761ff3`. Follow `RESTORE.md` there for a source restore, then apply the subsequent release corrections from Git history. For production rollback use the existing release guard, confirm the live revision and prior deployment, and restore the toolbar-only frontend `392f5f5cb2b6ee5caedb78f00165ce03ef3b8c4d` from `dep-dcpj37gae00c738rvja0`. No database rollback is required.
 
+### Smart Shift and manual assignment
+
+The local Smart Shift follow-up starts from the deployed workforce revision `285b6b7791699cd39a9eb663643e3bcfe5c6ed91` (Render `dep-dcpjg88ae00c738t4030`). Revert the follow-up commit to restore the deployed presentation. No database changes are involved.
+
+Assign Shift still submits the existing single, multiple or recurring assignment form. The dialog shows the submission roster. Smart Shift uses `SmartShiftPlannerPanel.jsx` and `smartShiftPlanning.js` for Planning & Employees, Coverage Requirements and Review & Apply. The team selector starts with everyone in scope. An explicit empty selection prevents generation. Fill Gaps further narrows the eligible employees to those below target in the loaded schedule.
+
+The submitted availability switch filters the pool by active rules and available exceptions in the period. The server always checks the requested hours, exceptions, leave, overlap and weekly limits. A failed availability read remains unknown and can be retried. A missing match may reflect hours, dates or location. The service returns a leading rejection reason per uncovered seat, so the planner cannot infer each employee's individual cause from that result.
+
+Set Team Availability reviews new recurring rules before writing. It skips existing weekdays and defaults to employees without any rules or exceptions. The current API saves one rule per request. Each confirmation is capped at 25 sequential writes. A partial failure stops the batch and reloads availability. Existing coverage stays in place.
+
+Review totals refer to the generated period. Week counts use the same Monday-first dates as Team Week. Selections may span filtered or hidden groups. Already applied counts refer to the current run. Missing coverage counts requested seats without generated suggestions. Saved run details omit requested coverage, so historical requested and missing counts display as unavailable.
+
 ## Calendar / Event Badge Standard
 
 FullCalendar and calendar-style badges must not use large pill radii by default.

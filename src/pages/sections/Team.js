@@ -4816,6 +4816,15 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
               <Typography variant="h6" sx={{ mb: editingShift && editingShiftRecruiter ? 1.5 : 0 }}>
                 {editingShift ? "Edit Shift" : "Add New Shift"}
               </Typography>
+              {!editingShift && !cellEmployee && (
+                <Typography fontWeight={600} sx={{ overflowWrap: "anywhere" }}>
+                  {assignmentEmployees.length} {assignmentEmployees.length === 1 ? "employee" : "employees"} selected
+                  {assignmentEmployees.length <= 3 && assignmentEmployees.map(id => {
+                    const person = recruiters.find(r => String(r.id) === String(id));
+                    return person?.name || [person?.first_name, person?.last_name].filter(Boolean).join(" ");
+                  }).filter(Boolean).map(name => ` · ${name}`)}
+                </Typography>
+              )}
               {!editingShift && cellEmployee && (
                 <Typography fontWeight={600} sx={{ overflowWrap: "anywhere" }}>
                   {cellEmployee.name} · {resolveRecruiterTimezone(cellEmployee.id)}

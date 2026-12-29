@@ -85,7 +85,7 @@ export function scheduleRows({ employees, dates, events, availability, search })
   return rows;
 }
 
-const displayDate = date => format(parseISO(date), "EEE, MMM d");
+export const displayDate = date => format(parseISO(date), "EEE, MMM d");
 const initials = name => name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("");
 
 function ShiftBlock({ segment, compact, onEdit, timeline }) {
