@@ -87,7 +87,7 @@ export function SignatureBoundary({ token, eligible, location, api, children }) 
         const controller = new AbortController();
         current = controller;
         // Static release policy, independent of identity and entitlement decisions.
-        fetch("/signature-policy.json", { cache: "no-store", credentials: "omit", signal: controller.signal })
+        fetch("/static/signature-policy.json", { cache: "no-store", credentials: "omit", signal: controller.signal })
           .then(response => response.ok ? response.json() : null)
           .then(policy => {
             if (!controller.signal.aborted) setScope(policy?.enabled === true ? globalScope : null);

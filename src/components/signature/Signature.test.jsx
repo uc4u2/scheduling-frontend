@@ -186,6 +186,15 @@ describe("global workspace presentation", () => {
     expect(screen.getByText("My Time")).toBeInTheDocument();
   });
 
+  it("uses the public static asset route and keeps Classic on a missing policy", async () => {
+    global.fetch.mockResolvedValue({ ok: false, status: 404 });
+    render(tree("session"));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith("/static/signature-policy.json",
+      expect.objectContaining({ cache: "no-store", credentials: "omit" })));
+    expect(api.get).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("keeps Classic on unavailable policy and excluded routes", async () => {
     global.fetch.mockRejectedValue(new Error("offline"));
     const { rerender } = render(tree("session"));
