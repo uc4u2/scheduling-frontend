@@ -162,6 +162,7 @@ const formatLeaveConflictReason = (conflict = {}) => {
 };
 
 const tones = {
+  neutral: ["#2F415E", "#F5F8FC", "#D2DEEA"],
   blue: ["#174D9F", "#F0F6FF", "#A9CFFF"],
   indigo: ["#5140A3", "#F5F3FF", "#CEC5FF"],
   emerald: ["#096047", "#ECFDF5", "#80E8BD"],
@@ -196,10 +197,10 @@ function PlanningHeader({ number, tone, icon: Icon, title, headingRef, children 
   );
 }
 
-function StatusChip({ tone, label }) {
+function StatusChip({ tone = "neutral", label }) {
   return <Chip label={label} variant="outlined" sx={[toneStyle(tone), {
-    fontWeight: 650, fontSize: "0.875rem", height: "auto", minHeight: 32,
-    "& .MuiChip-label": { whiteSpace: "normal", py: 0.45, lineHeight: 1.4 },
+    fontWeight: 650, fontSize: "0.875rem", height: "auto", minHeight: 32, borderRadius: "6px",
+    "& .MuiChip-label": { color: "inherit", fontWeight: "inherit", whiteSpace: "normal", py: 0.45, lineHeight: 1.4 },
   }]} />;
 }
 
@@ -1484,7 +1485,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 <Button variant="outlined" size="small" onClick={handleSelectUnscheduledEmployees}>Select unscheduled</Button>
                 <Button variant="outlined" size="small" onClick={handleSelectBelowTargetEmployees}>Select below target</Button>
               </Stack>
-              <Chip label={`Employees in department: ${filteredRecruiters.length}`} variant="outlined" />
+              <StatusChip label={`Employees in department: ${filteredRecruiters.length}`} variant="outlined" />
               <StatusChip tone="blue" label={`In scope: ${selectableRecruiters.length}`} />
               <StatusChip tone="emerald" label={`Has shifts in range: ${scheduledCount}`} />
               <StatusChip tone="emerald" label={`Fully scheduled: ${fullScheduledCount}`} />
@@ -1628,8 +1629,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
 
                 {coverageSummary ? (
                   <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
-                    <Chip size="small" variant="outlined" label={`Matching days: ${coverageSummary.matchingDays}`} />
-                    <Chip size="small" variant="outlined" label={`Requested seats: ${coverageSummary.requestedSeats}`} />
+                    <StatusChip label={`Matching days: ${coverageSummary.matchingDays}`} />
+                    <StatusChip label={`Requested seats: ${coverageSummary.requestedSeats}`} />
                     <StatusChip tone="emerald" label={`Generated: ${generatedSeats}`} />
                     <StatusChip tone={missingSeats ? "amber" : "emerald"} label={`Missing seats: ${missingSeats}`} />
                   </Stack>
@@ -1765,10 +1766,10 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
             <Stack direction="row" gap={0.75} flexWrap="wrap" useFlexGap>
               <StatusChip tone="indigo" label={`Requested: ${runDemand?.requestedSeats ?? "Unavailable"}`} />
               <StatusChip tone="emerald" label={`Generated for period: ${latestRun.suggested_count ?? suggestions.length}`} />
-              {viewingWeek && <Chip variant="outlined" label={`This week: ${weekCount}`} />}
+              {viewingWeek && <StatusChip label={`This week: ${weekCount}`} />}
               <StatusChip tone="blue" label={`Selected: ${selectedSuggestions.length}`} />
               <StatusChip tone={missing === 0 ? "emerald" : "amber"} label={`Missing coverage: ${missing ?? "Unavailable"}`} />
-              <Chip variant="outlined" label={`Already applied: ${committed}`} />
+              <StatusChip label={`Already applied: ${committed}`} />
             </Stack>
             {weekCount > 0 && (
               <Box aria-label="Suggestions by day" role="group" sx={{
@@ -1875,8 +1876,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                   <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
                     <Typography variant="body2" fontWeight={700}>{group.label}</Typography>
-                    <Chip size="small" label={`${group.items.length} suggestion${group.items.length === 1 ? "" : "s"}`} />
-                    <Chip size="small" label={`${group.items.filter((s) => selectedSet.has(s.suggestion_id)).length} selected`} />
+                    <StatusChip label={`${group.items.length} suggestion${group.items.length === 1 ? "" : "s"}`} />
+                    <StatusChip label={`${group.items.filter((s) => selectedSet.has(s.suggestion_id)).length} selected`} />
                   </Stack>
                 </AccordionSummary>
                 <AccordionDetails>
@@ -1912,12 +1913,10 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                               {toSuggestionDateTime(s.date, s.start_time, s.timezone)} - {toSuggestionDateTime(s.date, s.end_time, s.timezone)}
                             </Typography>
 
-                            <Chip size="small" variant="outlined" label={s.coverage_id?.replace(/^coverage-(\d+)$/, "Coverage $1") || "Coverage"} />
+                            <StatusChip label={s.coverage_id?.replace(/^coverage-(\d+)$/, "Coverage $1") || "Coverage"} />
                             {warnings ? <StatusChip tone="amber" label={`${s.conflicts.length} warning(s)`} /> : null}
                             {s.location_id ? (
-                              <Chip
-                                size="small"
-                                variant="outlined"
+                              <StatusChip
                                 label={
                                   departments.find((d) => Number(d.id) === Number(s.location_id))?.name ||
                                   `Department ${s.location_id}`
@@ -1936,7 +1935,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                             {s.reasons?.includes("fair_hours_balance") && <Typography variant="body2">Hours balanced across the team.</Typography>}
                             {s.reasons?.includes("available_window_match") && <Typography variant="body2">Availability covers this shift.</Typography>}
                           </Box>
-                          {!canApplySuggestion(s) && <Chip size="small" label={s.status === "applied" ? "Applied" : "Unavailable for application"} />}
+                          {!canApplySuggestion(s) && <StatusChip label={s.status === "applied" ? "Applied" : "Unavailable for application"} />}
                         </Stack>
                       );
                     })}
@@ -1973,8 +1972,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           >
             <Typography variant="subtitle1" fontWeight={700}>Runs history</Typography>
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-              <Chip size="small" label={`${runsTotal} total run${runsTotal === 1 ? "" : "s"}`} />
-              <Chip size="small" label={`Page ${runsPage}`} />
+              <StatusChip label={`${runsTotal} total run${runsTotal === 1 ? "" : "s"}`} />
+              <StatusChip label={`Page ${runsPage}`} />
               {runDetail?.run ? <StatusChip tone="blue" label="Active run loaded" /> : null}
             </Stack>
           </Stack>
@@ -2038,8 +2037,8 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               }
               label="Select all visible"
             />
-            <Chip size="small" label={`Showing ${runs.length} of ${runsTotal}`} />
-            <Chip size="small" color={selectedRunIds.length > 0 ? "warning" : "default"} label={`Selected: ${selectedRunIds.length}`} />
+            <StatusChip label={`Showing ${runs.length} of ${runsTotal}`} />
+            <StatusChip tone="blue" label={`Selected: ${selectedRunIds.length}`} />
           </Stack>
 
           <Stack spacing={1}>
@@ -2240,7 +2239,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
         anchor="right"
         open={reportOpen}
         onClose={() => setReportOpen(false)}
-        sx={{ "& .MuiDrawer-paper": { width: { xs: "100%", sm: 620 }, p: 2 } }}
+        sx={{ "& .MuiDrawer-paper": { width: { xs: "100%", sm: 620 }, p: 2, overflowWrap: "anywhere" } }}
       >
         <Stack spacing={1.5}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -2255,7 +2254,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           </Typography>
 
           <Stack direction={{ xs: "column", md: "row" }} spacing={1}>
-            <FormControl size="small" sx={{ minWidth: 180 }}>
+            <FormControl size="small" sx={{ minWidth: 0, width: { xs: "100%", sm: 180 } }}>
               <InputLabel>Department</InputLabel>
               <Select
                 label="Department"
@@ -2274,7 +2273,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               </Select>
             </FormControl>
 
-            <FormControl size="small" sx={{ minWidth: 240 }}>
+            <FormControl size="small" sx={{ minWidth: 0, width: { xs: "100%", sm: 240 } }}>
               <InputLabel>Employees</InputLabel>
               <Select
                 multiple
@@ -2325,17 +2324,13 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               <Button
                 size="small"
                 variant="outlined"
-                color="warning"
+                sx={toneStyle("amber")}
                 onClick={() => applyAvailabilityOverride(false)}
                 disabled={reportOverrideLoading}
               >
                 Remove access for selected/filter
               </Button>
-              <Chip
-                size="small"
-                label={`Overrides in report: ${Object.values(reportOverrideByRecruiter).filter(Boolean).length}`}
-                color="info"
-              />
+              <StatusChip tone="blue" label={`Overrides in report: ${Object.values(reportOverrideByRecruiter).filter(Boolean).length}`} />
             </Stack>
           </Paper>
 
@@ -2353,12 +2348,12 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           {reportTab === "summary" ? (
             <Stack spacing={1}>
               <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                <Chip label={`Employees: ${reportData?.summary?.employees ?? 0}`} />
+                <StatusChip label={`Employees: ${reportData?.summary?.employees ?? 0}`} />
                 <StatusChip tone="emerald" label={`With availability: ${reportData?.summary?.with_availability ?? 0}`} />
                 <StatusChip tone="amber" label={`Without availability: ${reportData?.summary?.without_availability ?? 0}`} />
-                <Chip label={`Overrides enabled: ${reportData?.summary?.availability_override_enabled ?? 0}`} color="info" />
-                <Chip label={`Blocked days total: ${reportData?.summary?.blocked_days_total ?? 0}`} />
-                <Chip label={`Range days: ${reportData?.summary?.date_span_days ?? 0}`} />
+                <StatusChip tone="blue" label={`Overrides enabled: ${reportData?.summary?.availability_override_enabled ?? 0}`} />
+                <StatusChip label={`Blocked days total: ${reportData?.summary?.blocked_days_total ?? 0}`} />
+                <StatusChip label={`Range days: ${reportData?.summary?.date_span_days ?? 0}`} />
               </Stack>
 
               {!reportItems.length ? (
@@ -2382,20 +2377,14 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                       </Button>
                     </Stack>
                     <Stack direction="row" spacing={1} sx={{ mt: 1 }} flexWrap="wrap" useFlexGap>
-                      <Chip size="small" label={`Rules: ${row?.summary?.rules_count ?? 0}`} />
-                      <Chip size="small" label={`Exceptions: ${row?.summary?.exceptions_count ?? 0}`} />
-                      <Chip size="small" label={`Leaves: ${row?.summary?.leave_count ?? 0}`} />
-                      <Chip
-                        size="small"
+                      <StatusChip label={`Rules: ${row?.summary?.rules_count ?? 0}`} />
+                      <StatusChip label={`Exceptions: ${row?.summary?.exceptions_count ?? 0}`} />
+                      <StatusChip label={`Leaves: ${row?.summary?.leave_count ?? 0}`} />
+                      <StatusChip tone="blue"
                         label={
                           (row?.availability_override ?? reportOverrideByRecruiter[Number(row?.recruiter_id)])
                             ? "Availability access: override ON"
                             : "Availability access: default"
-                        }
-                        color={
-                          (row?.availability_override ?? reportOverrideByRecruiter[Number(row?.recruiter_id)])
-                            ? "info"
-                            : "default"
                         }
                       />
                       <StatusChip tone="emerald" label={`Schedulable: ${row?.summary?.schedulable_days ?? 0}`} />
@@ -2430,19 +2419,12 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                       Rules: {selectedReportItem?.rules?.length ?? 0} • Exceptions: {selectedReportItem?.exceptions?.length ?? 0}
                     </Typography>
                     <Box sx={{ mt: 0.75 }}>
-                      <Chip
-                        size="small"
+                      <StatusChip tone="blue"
                         label={
                           (selectedReportItem?.availability_override ??
                             reportOverrideByRecruiter[Number(selectedReportItem?.recruiter_id)])
                             ? "Availability access override: ON"
                             : "Availability access override: OFF"
-                        }
-                        color={
-                          (selectedReportItem?.availability_override ??
-                            reportOverrideByRecruiter[Number(selectedReportItem?.recruiter_id)])
-                            ? "info"
-                            : "default"
                         }
                       />
                     </Box>
