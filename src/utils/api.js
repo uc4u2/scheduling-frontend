@@ -1874,6 +1874,7 @@ export const smartShifts = {
     putEmployeeOverrides: (payload) =>
       api.put("/api/smart-shifts/policy/employee-overrides", payload),
     suggest: (payload) => api.post("/api/smart-shifts/suggest", payload),
+    createAvailabilityBatch: (payload) => api.post("/api/smart-shifts/availability-rules/bulk", payload),
     apply: (payload) => api.post("/api/smart-shifts/apply", payload),
     availabilityReport: (payload) => api.post("/api/smart-shifts/availability-report", payload),
     listRuns: (opts = 20) => {

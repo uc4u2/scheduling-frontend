@@ -6,11 +6,11 @@ import {
 import { DateTime } from "luxon";
 import TimezoneSelect from "../../../components/TimezoneSelect";
 import { ThemedTimeField } from "../../../components/ui/ThemedDateField";
-import { availabilityPlan, MAX_AVAILABILITY_WRITES } from "./smartShiftPlanning";
+import { availabilityPlan, AVAILABILITY_BATCH_SIZE } from "./smartShiftPlanning";
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-export default function TeamAvailabilitySetup({ employees, selected, availability, timezone, onClose, onConfirm, saving }) {
+export default function TeamAvailabilitySetup({ employees, selected, availability, timezone, onClose, onConfirm, saving, confirmed = 0 }) {
   const [ids, setIds] = useState(selected);
   const [days, setDays] = useState([0, 1, 2, 3, 4]);
   const [start, setStart] = useState("09:00");
@@ -21,36 +21,48 @@ export default function TeamAvailabilitySetup({ employees, selected, availabilit
   const validZone = Boolean(zone && DateTime.now().setZone(zone).isValid);
   const validTime = validZone && Boolean(start && end && end > start);
   const plan = availabilityPlan(ids, availability, { days, start, end, timezone: validZone ? zone : "", missingOnly });
-  const affected = employees.filter(e => plan.some(rule => rule.recruiter_id === Number(e.id)));
-  const skipped = employees.filter(e => ids.includes(Number(e.id))).map(employee => {
+  const employeeDays = new Map();
+  for (const rule of plan) {
+    if (!employeeDays.has(rule.recruiter_id)) employeeDays.set(rule.recruiter_id, []);
+    employeeDays.get(rule.recruiter_id).push(weekdays[rule.day_of_week]);
+  }
+  const selectedIds = new Set(ids);
+  const affected = employees.filter(e => employeeDays.has(Number(e.id)));
+  const skipped = employees.filter(e => selectedIds.has(Number(e.id))).map(employee => {
     const id = Number(employee.id);
     const name = employee.name || [employee.first_name, employee.last_name].join(" ");
     if (missingOnly && availability.recorded.has(id)) return `${name} (existing availability record)`;
     const occupied = days.filter(day => availability.weekdays.has(id + ":" + day));
     return occupied.length ? `${name} (${occupied.map(day => weekdays[day]).join(", ")})` : null;
   }).filter(Boolean);
-  const tooMany = plan.length > MAX_AVAILABILITY_WRITES;
-  const valid = plan.length > 0 && !tooMany;
+  const valid = plan.length > 0;
+  const potential = ids.length * days.length;
+  const batches = days.length ? Math.ceil(ids.length / Math.floor(AVAILABILITY_BATCH_SIZE / days.length)) : 0;
   const summary = `${affected.length} employees · ${plan.length} new weekly rules`;
   return (
     <Dialog open fullWidth maxWidth="sm" onClose={saving ? undefined : onClose} aria-labelledby="availability-setup-title">
       <DialogTitle id="availability-setup-title">{review ? "Confirm team availability" : "Set team availability"}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
-          <Typography variant="body2" color="text.secondary">
-            Up to {MAX_AVAILABILITY_WRITES} new weekly rules per confirmation. Each employee and weekday counts as one rule.
+          <Typography fontWeight={700} aria-live="polite">
+            {ids.length} employees selected · {days.length} working days · {potential} potential rules
           </Typography>
+          {batches > 1 && <Typography variant="body2" color="text.secondary">
+            One confirmation saves {batches} batches in order. If a batch stops, earlier batches stay saved.
+          </Typography>}
+          {saving && <Alert role="status" severity="info">Saving availability · {confirmed} of {potential} checked</Alert>}
           {review ? (
             <>
               <Typography fontWeight={700}>{summary}</Typography>
               <Typography>{start}–{end} · {zone}</Typography>
-              {affected.map(e => (
-                <Typography key={e.id} variant="body2">
-                  {e.name || [e.first_name, e.last_name].join(" ")} · {plan
-                    .filter(rule => rule.recruiter_id === Number(e.id))
-                    .map(rule => weekdays[rule.day_of_week]).join(", ")}
-                </Typography>
-              ))}
+              <details>
+                <summary>Review employees and days</summary>
+                {affected.map(e => (
+                  <Typography key={e.id} variant="body2">
+                    {e.name || [e.first_name, e.last_name].join(" ")} · {employeeDays.get(Number(e.id)).join(", ")}
+                  </Typography>
+                ))}
+              </details>
               <Alert severity="info">These recurring rules take effect when saved. Existing rules, exceptions and coverage stay intact.</Alert>
             </>
           ) : (
@@ -81,14 +93,13 @@ export default function TeamAvailabilitySetup({ employees, selected, availabilit
               <TimezoneSelect value={zone} onChange={setZone} showQuickAction={false} />
               <Typography variant="body2">Days with an existing rule are skipped. Exceptions continue to apply. No shifts will be created.</Typography>
               <Typography fontWeight={700} aria-live="polite">{summary}</Typography>
-              {tooMany && <Alert severity="warning">Select fewer employees or days before reviewing.</Alert>}
               {!validTime && <Alert severity="warning">Choose a valid timezone and an end time after the start time.</Alert>}
               {validTime && !plan.length && <Typography variant="body2">Select employees and days without existing rules.</Typography>}
             </>
           )}
           {validTime && days.length > 0 && skipped.length > 0 && (
             <Alert severity="info">
-              Existing records will be kept. Skipped {ids.length * days.length - plan.length} employee-day combinations.
+              Existing records will be kept. Skipped {potential - plan.length} employee-day combinations.
               <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>{skipped.join(" · ")}</Typography>
             </Alert>
           )}
@@ -98,7 +109,7 @@ export default function TeamAvailabilitySetup({ employees, selected, availabilit
         <Button onClick={onClose} disabled={saving}>Cancel</Button>
         {review && <Button disabled={saving} onClick={() => setReview(false)}>Back</Button>}
         <Button variant="contained" disabled={!valid || saving}
-          onClick={() => review ? onConfirm(plan) : setReview(true)}>
+          onClick={() => review ? onConfirm({ ids, days, start, end, timezone: zone, missingOnly, plan }) : setReview(true)}>
           {review ? (saving ? "Saving…" : "Confirm and create rules") : "Review rules"}
         </Button>
       </DialogActions>

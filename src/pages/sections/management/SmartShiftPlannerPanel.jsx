@@ -38,7 +38,7 @@ import { teamDates, displayDate } from "./TeamSchedule";
 import TeamAvailabilitySetup from "./TeamAvailabilitySetup";
 import {
   availabilityIndex, canApplySuggestion, endDateForWeeks, explainWarnings,
-  MAX_AVAILABILITY_WRITES, MAX_SUGGEST_RANGE_WEEKS, plannerSelection, rangeSpanDays,
+  availabilityBatches, MAX_SUGGEST_RANGE_WEEKS, plannerSelection, rangeSpanDays, saveAvailabilityBatches,
 } from "./smartShiftPlanning";
 import TutorialHelpCard from "../../../components/tutorials/TutorialHelpCard";
 import { SHIFT_MANAGEMENT_TUTORIAL_GROUP } from "../../../tutorials/appTutorialCatalog";
@@ -200,6 +200,9 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
   const [availabilityData, setAvailabilityData] = useState(null);
   const [availabilityLoading, setAvailabilityLoading] = useState(true);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [confirmedRules, setConfirmedRules] = useState(0);
+  const [availabilitySkips, setAvailabilitySkips] = useState([]);
+  const savingAvailability = useRef(false);
   const coverageRef = useRef(null);
   const reviewRef = useRef(null);
   const runRequest = useRef(0);
@@ -651,35 +654,36 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     }
   };
 
-  const handleCreateAvailability = async plan => {
+  const handleCreateAvailability = async review => {
+    if (savingAvailability.current) return;
+    savingAvailability.current = true;
     setLoading(true);
+    setConfirmedRules(0);
+    setAvailabilitySkips([]);
     setError("");
     setSuccess("");
-    let created = 0;
-    const duplicates = [];
     try {
-      for (const rule of plan) {
-        try {
-          await api.post("/api/smart-shifts/availability-rules", rule);
-          created += 1;
-        } catch (e) {
-          if (e?.response?.status !== 409 || e?.response?.data?.error !== "duplicate_rule") throw e;
-          duplicates.push(rule);
-        }
-      }
-      const result = `Created ${created} of ${plan.length} reviewed availability rules.`;
-      if (duplicates.length) {
-        const skipped = duplicates.map(rule => `${recruiterNameById.get(rule.recruiter_id)} (${DOW[rule.day_of_week].label})`);
-        setError(`${result} Already on file: ${skipped.join(", ")}. Existing rules were kept.`);
+      const batches = availabilityBatches(review);
+      const result = await saveAvailabilityBatches(
+        batches, smartShifts.manager.createAvailabilityBatch, setConfirmedRules
+      );
+      const total = review.ids.length * review.days.length;
+      setAvailabilitySkips(result.skipped);
+      const summary = `Created ${result.created} rules for ${result.affected} employees. Checked ${result.confirmed} of ${total} requested. Existing: ${result.existing}. Conflicts: ${result.conflicts}. Rejected: ${result.rejected}.`;
+      if (result.stopped) {
+        const outcome = result.failureStatus === 404
+          ? "Check employee access and whether bulk availability is available."
+          : "The last batch could not be confirmed.";
+        setError(`${summary} ${outcome} Remaining batches stopped. Review refreshed availability before retrying.`);
+      } else if (result.rejected || result.conflicts || result.created !== review.plan.length) {
+        setError(`${summary} Some reviewed rules could not be created. Check availability before retrying.`);
       } else {
-        setSuccess(result);
+        setSuccess(summary);
       }
-    } catch {
-      const rule = plan[created + duplicates.length];
-      setError(`Saved ${created} of ${plan.length} reviewed rules. ${duplicates.length} already existed. Could not confirm ${recruiterNameById.get(rule.recruiter_id)} on ${DOW[rule.day_of_week].label}. Remaining requests stopped. Review availability before retrying.`);
     } finally {
       setSetupOpen(false);
       await loadAvailabilityPresence();
+      savingAvailability.current = false;
       setLoading(false);
     }
   };
@@ -1134,8 +1138,23 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
       {policyError && <Alert severity="warning" action={<Button onClick={loadManagerPolicy}>Retry</Button>}>Employee availability settings could not be loaded.</Alert>}
       {error ? <Alert severity="error">{error}</Alert> : null}
       {success ? <Alert severity="success">{success}</Alert> : null}
+      {availabilitySkips.length > 0 && (
+        <Box component="details" sx={{ px: 2, py: 1, bgcolor: "background.paper", borderRadius: 1 }}>
+          <summary>Review skipped availability</summary>
+          <Box sx={{ maxHeight: 240, overflowY: "auto" }}>
+            {availabilitySkips.map(item => (
+              <Typography key={`${item.recruiter_id}-${item.day_of_week}`} variant="body2">
+                {recruiterNameById.get(item.recruiter_id)} · {DOW[item.day_of_week].label} · {{
+                  duplicate: "Already on file", existing: "Existing availability preserved",
+                  conflict: "Overlapping hours", review_changed: "Review changed",
+                }[item.reason]}
+              </Typography>
+            ))}
+          </Box>
+        </Box>
+      )}
       {setupOpen && <TeamAvailabilitySetup employees={selectableRecruiters} selected={effectiveRecruiterIds}
-        availability={availability} timezone={range.timezone || autoTimezone} saving={loading}
+        availability={availability} timezone={range.timezone || autoTimezone} saving={loading} confirmed={confirmedRules}
         onConfirm={handleCreateAvailability} onClose={() => setSetupOpen(false)} />}
       {managerOnlyBlockInfo && !includeManagers ? (
         <Alert
@@ -1318,9 +1337,6 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 onClick={() => setSetupOpen(true)} disabled={loading || !availability || !effectiveRecruiterIds.length}>
                 Set Team Availability
               </Button>
-              <Typography variant="body2" color="text.secondary" sx={{ alignSelf: "center" }}>
-                Up to {MAX_AVAILABILITY_WRITES} new rules per confirmation
-              </Typography>
             </Stack>
 
             <Stack direction="row" spacing={0.85} sx={{ mt: 0.15 }} flexWrap="wrap" useFlexGap>
@@ -1828,7 +1844,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           {latestRun && !suggestions.length && (
             <Stack direction="row" gap={1} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
               <Button onClick={openAvailabilityReport}>Review Availability</Button>
-              <Button disabled={!availability || !effectiveRecruiterIds.length} onClick={() => setSetupOpen(true)}>Set Team Availability</Button>
+              <Button disabled={loading || !availability || !effectiveRecruiterIds.length} onClick={() => setSetupOpen(true)}>Set Team Availability</Button>
               <Button onClick={() => coverageRef.current?.focus()}>Adjust Coverage</Button>
             </Stack>
           )}

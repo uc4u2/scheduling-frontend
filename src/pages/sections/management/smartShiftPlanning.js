@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 
-export const MAX_AVAILABILITY_WRITES = 25;
+export const AVAILABILITY_BATCH_SIZE = 700;
 export const MAX_SUGGEST_RANGE_WEEKS = 52;
 
 export function rangeSpanDays(startDate, endDate) {
@@ -54,6 +54,54 @@ export function availabilityPlan(selected, availability, { missingOnly, days, st
       recruiter_id: id, day_of_week: day, start_time: start, end_time: end,
       timezone, location_id: null, status: "active",
     })));
+}
+
+// Keep each employee's entire week in one transaction. A later batch must
+// never mistake rules created by this confirmation for pre-existing records.
+export function availabilityBatches({ ids, days, start, end, timezone, missingOnly, plan }) {
+  const approved = new Map(ids.map(id => [id, []]));
+  for (const rule of plan) approved.get(rule.recruiter_id).push(rule.day_of_week);
+  const perBatch = Math.floor(AVAILABILITY_BATCH_SIZE / days.length);
+  const batches = [];
+  for (let index = 0; index < ids.length; index += perBatch) {
+    const recruiter_ids = ids.slice(index, index + perBatch);
+    batches.push({
+      recruiter_ids, days_of_week: days, start_time: start, end_time: end,
+      timezone, missing_only: missingOnly,
+      reviewed_days: Object.fromEntries(recruiter_ids.map(id => [id, approved.get(id)])),
+    });
+  }
+  return batches;
+}
+
+export async function saveAvailabilityBatches(batches, submit, progress) {
+  const affected = new Set();
+  const result = { created: 0, existing: 0, conflicts: 0, rejected: 0, confirmed: 0, skipped: [] };
+  for (const batch of batches) {
+    const expected = batch.recruiter_ids.length * batch.days_of_week.length;
+    try {
+      const { data } = await submit(batch);
+      const counts = [data.created, data.existing_skipped, data.conflicts, data.rejected];
+      if (!counts.every(n => Number.isInteger(n) && n >= 0) || data.requested !== expected ||
+          counts.reduce((sum, n) => sum + n, 0) !== expected ||
+          data.skipped.length !== expected - data.created || !Array.isArray(data.affected_employee_ids)) {
+        throw new Error("Incomplete availability response");
+      }
+      result.created += data.created;
+      result.existing += data.existing_skipped;
+      result.conflicts += data.conflicts;
+      result.rejected += data.rejected;
+      result.skipped.push(...data.skipped);
+      data.affected_employee_ids.forEach(id => affected.add(id));
+      result.confirmed += expected;
+      progress(result.confirmed);
+    } catch (error) {
+      result.stopped = true;
+      result.failureStatus = error.response?.status;
+      break;
+    }
+  }
+  return { ...result, affected: affected.size };
 }
 
 const reasons = {
