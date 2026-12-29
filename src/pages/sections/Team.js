@@ -3853,7 +3853,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
     <Box
       sx={{
         bgcolor: { xs: "transparent", md: "background.default" },
-        pt: { xs: 7, md: 2 },
+        pt: 2,
         mt: 0,
         px: { xs: 1, md: 2 },
         pb: { xs: 1, md: 2 },
@@ -3955,16 +3955,16 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
         spacing={2}
         sx={{ mb: 2 }}
       >
-        {!isSmDown && (
         <Box>
-          <Typography variant="h5" fontWeight={700}>
+          <Typography component="h1" variant={isSmDown ? "h6" : "h5"} fontWeight={700}>
             Shift Management
           </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Plan, assign, and manage team schedules in one place.
-          </Typography>
+          {!isSmDown && (
+            <Typography variant="body2" color="text.secondary">
+              Plan, assign, and manage team schedules in one place.
+            </Typography>
+          )}
         </Box>
-        )}
         {shiftManagementTab === "schedule" && (
           isSmDown ? (
             <Stack spacing={1.25} sx={{ width: "100%" }}>
@@ -4002,7 +4002,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
                 <Button size="small" sx={{ minHeight: 40 }} variant="outlined" onClick={fetchShifts}>
                   Refresh
                 </Button>
-                <Tooltip title={selectedRecruiters.length === 0 ? "Select at least one employee above" : ""}>
+                <Tooltip title={selectedRecruiters.length === 0 ? "Select at least one employee in Filters & templates" : ""}>
                   <span style={{ display: "contents" }}>
                     <Button
                       size="small"
@@ -4045,13 +4045,10 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
             alignItems="center"
             useFlexGap
             sx={{
-              flexWrap: { xs: "nowrap", md: "wrap" },
-              overflowX: { xs: "auto", md: "visible" },
+              flexWrap: "wrap",
               width: { xs: "100%", md: "auto" },
               pb: { xs: 0.5, md: 0 },
               "& > *": { flexShrink: 0 },
-              "&::-webkit-scrollbar": { display: "none" },
-              scrollbarWidth: "none",
             }}
           >
             <Button size={isSmDown ? "small" : "medium"} sx={{ minHeight: isSmDown ? 36 : undefined }} variant="outlined" onClick={() => setScheduleGuideOpen(true)}>
@@ -4096,7 +4093,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
             <Button size={isSmDown ? "small" : "medium"} sx={{ minHeight: isSmDown ? 36 : undefined }} variant="outlined" onClick={fetchShifts}>
               Refresh
             </Button>
-            <Tooltip title={selectedRecruiters.length === 0 ? "Select at least one employee above" : ""}>
+            <Tooltip title={selectedRecruiters.length === 0 ? "Select at least one employee in the filters" : ""}>
               <span>
                 <Button
                   size={isSmDown ? "small" : "medium"}

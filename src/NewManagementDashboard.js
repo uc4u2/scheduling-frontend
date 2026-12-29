@@ -4638,10 +4638,7 @@ const NewManagementDashboard = ({
       case "team":
         return (
           <ManagementFrame
-            title={null}
-            subtitle={null}
             fullWidth
-            sx={{ mt: { xs: -15, md: -15 } }}
             contentSx={{
               p: { xs: 1.5, md: 2.5 },
             }}

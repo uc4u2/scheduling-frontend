@@ -7,6 +7,18 @@ const source = fs.readFileSync(
 );
 
 describe("mobile manager navigation layout", () => {
+  it("keeps the shift toolbar in normal flow below the header and wraps actions on tablets", () => {
+    const teamView = source.slice(source.indexOf('case "team":'), source.indexOf('case "team-activity":'));
+    expect(teamView).toContain("<Team token={token} />");
+    expect(teamView).not.toMatch(/\b(?:mt|marginTop)\s*:/);
+
+    const team = fs.readFileSync(path.resolve(__dirname, "pages/sections/Team.js"), "utf8");
+    const toolbar = team.slice(team.indexOf("Shift Management\n"), team.indexOf('<Tab value="schedule"'));
+    expect(toolbar).toContain('flexWrap: "wrap"');
+    expect(toolbar).not.toContain("overflowX:");
+    expect(toolbar).toContain('disabled={selectedRecruiters.length === 0}');
+  });
+
   it("keeps the AI Assistant between Website and Offers and supports a collapsed menu", () => {
     const config = source.slice(source.indexOf("const menuConfig = ["), source.indexOf("const hrMenuConfig"));
     const keys = [...config.matchAll(/key: "([^"]+)"/g)].map(match => match[1]);
