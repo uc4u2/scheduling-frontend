@@ -30,7 +30,13 @@ function accountScope(data, requested) {
   if (![id, company].every(value => Number.isSafeInteger(value) && value > 0)) return null;
   const key = `${company}:${id}`;
   if (requested !== globalScope) return key === requested ? key : null;
-  if (typeof data.is_manager !== "boolean" || (data.role && !["manager", "recruiter", "employee"].includes(data.role))) return null;
+  if (typeof data.is_manager !== "boolean") return null;
+  const role = String(data.role || "").trim().toLowerCase();
+  // /auth/me returns recruiter records. Older staff titles can differ from the login role.
+  // Require the full staff identity contract for those titles.
+  if (role && !["manager", "recruiter", "employee"].includes(role)) {
+    if (typeof data.is_primary !== "boolean" || ["client", "customer", "platform_admin", "platform_owner"].includes(role)) return null;
+  }
   const selectedCompany = localStorage.getItem("company_id");
   return selectedCompany && selectedCompany !== String(company) ? null : key;
 }

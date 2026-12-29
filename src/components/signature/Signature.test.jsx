@@ -147,13 +147,22 @@ describe("global workspace presentation", () => {
     }
   );
 
+  it.each([["Junior", false], ["Junior", true], ["Manager", true]])(
+    "uses verified staff identity for legacy title %s (manager %s)",
+    async (role, is_manager) => {
+      api.get.mockResolvedValue({ data: { id: 15, company: { id: 73 }, role, is_manager, is_primary: false } });
+      render(tree("session", is_manager ? "/manager/dashboard" : "/employee/home"));
+      expect(await screen.findByRole("button", { name: "Switch to Classic" })).toBeInTheDocument();
+    }
+  );
+
   it("does not activate a different company or a non-workspace role", async () => {
     localStorage.setItem("company_id", "73");
     api.get.mockResolvedValue({ data: { id: 15, company: { id: 22 }, is_manager: true } });
     const { rerender } = render(tree("a"));
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("button")).toBeNull();
-    api.get.mockResolvedValue({ data: { id: 15, company: { id: 73 }, is_manager: false, role: "client" } });
+    api.get.mockResolvedValue({ data: { id: 15, company: { id: 73 }, is_manager: false, is_primary: false, role: "client" } });
     rerender(tree("b"));
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("button")).toBeNull();
