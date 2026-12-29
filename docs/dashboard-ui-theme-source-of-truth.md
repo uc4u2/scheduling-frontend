@@ -135,6 +135,8 @@ The existing conversion checks remain authoritative.
 Expenses and Month-End use the same wrapping toolbar for filters and actions.
 Keep the date fields compact, the search field visible and buttons readable.
 Use the local semantic chip styles for named statuses in both themes.
+Estimate status and secondary indicators share one aligned width and a 28px
+minimum height. Let longer labels wrap and keep invoice details below the stack.
 Check long labels, pagination, menu visibility and keyboard focus at 320px
 as well as desktop widths. Compare requests with fictional records before release.
 

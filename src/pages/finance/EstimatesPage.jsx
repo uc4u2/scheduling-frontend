@@ -1402,8 +1402,8 @@ export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
             <TableCell sx={{ width: expanded ? 130 : "19%" }}>{tEstimate("table.headers.estimateNumber", "Estimate #")}</TableCell>
             {expanded && <TableCell sx={{ minWidth: 220 }}>{tEstimate("table.headers.title", "Title")}</TableCell>}
             <TableCell sx={{ width: expanded ? 220 : "18%" }}>{tEstimate("table.headers.client", "Client")}</TableCell>
-            <TableCell sx={{ width: expanded ? 130 : "12%" }}>{tEstimate("table.headers.issueDate", "Issue date")}</TableCell>
-            <TableCell sx={{ width: expanded ? 210 : "16%" }}>{tEstimate("table.headers.status", "Status")}</TableCell>
+            <TableCell sx={{ width: expanded ? 130 : "10%" }}>{tEstimate("table.headers.issueDate", "Issue date")}</TableCell>
+            <TableCell sx={{ width: expanded ? 210 : "18%" }}>{tEstimate("table.headers.status", "Status")}</TableCell>
             <TableCell align="right" sx={{ width: expanded ? 150 : "14%" }}>{tEstimate("table.headers.total", "Total")}</TableCell>
             {expanded && <>
               <TableCell>{tEstimate("table.headers.sent", "Sent")}</TableCell>
@@ -1435,7 +1435,12 @@ export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
                   {item.issue_date || tEstimate("fallbacks.dash", "-")}
                 </TableCell>
                 <TableCell>
-                  <Stack spacing={0.5} alignItems="flex-start">
+                  <Stack spacing={0.5} sx={{
+                    maxWidth: 176,
+                    "& .MuiChip-root": { width: "100%", minHeight: 28, justifyContent: "flex-start" },
+                    "& .MuiChip-root:first-of-type": { fontWeight: 700 },
+                    "& .MuiChip-root:not(:first-of-type)": { fontWeight: 500, borderColor: "transparent" },
+                  }}>
                     <FinanceStatusChip variant="document" status={item.status} />
                     {buildSupplementalFlags(item, tEstimate).map((flag) => (
                       <Chip key={flag.label} label={flag.label} size="small" variant="outlined" sx={documentFlag(flag.color)} />
