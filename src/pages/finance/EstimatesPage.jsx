@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { DocumentHeader, DocumentList, documentFilters, documentFlag } from "./components/FinanceDocumentLayout";
 import { useLocation } from "react-router-dom";
 import {
   Alert,
@@ -40,7 +41,6 @@ import LinkIcon from "@mui/icons-material/Link";
 import EmailOutlinedIcon from "@mui/icons-material/EmailOutlined";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LocalPrintshopOutlinedIcon from "@mui/icons-material/LocalPrintshopOutlined";
 import PictureAsPdfOutlinedIcon from "@mui/icons-material/PictureAsPdfOutlined";
 import PaymentOutlinedIcon from "@mui/icons-material/PaymentOutlined";
@@ -119,23 +119,6 @@ const downloadBlob = (response, fallbackName) => {
   link.click();
   link.remove();
   window.setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
-};
-
-const statusFlagChipSx = {
-  height: 24,
-  borderRadius: 1.5,
-  "& .MuiChip-label": {
-    px: 1,
-    fontWeight: 600,
-  },
-};
-
-const captionClampSx = {
-  display: "-webkit-box",
-  WebkitLineClamp: 2,
-  WebkitBoxOrient: "vertical",
-  overflow: "hidden",
-  lineHeight: 1.4,
 };
 
 const formatPaymentState = (item, tEstimate) => {
@@ -305,7 +288,7 @@ function EstimateActionMenu({ actions, tEstimate }) {
   return (
     <>
       <Tooltip title={tEstimate("actions.moreActions", "More actions")}>
-        <IconButton size="small" onClick={handleOpen}>
+        <IconButton size="small" onClick={handleOpen} aria-haspopup="menu" aria-expanded={open}>
           <MoreVertIcon fontSize="small" />
         </IconButton>
       </Tooltip>
@@ -315,7 +298,7 @@ function EstimateActionMenu({ actions, tEstimate }) {
         onClose={handleClose}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
-        PaperProps={{ sx: { minWidth: 260, borderRadius: 2 } }}
+        PaperProps={{ sx: { minWidth: "min(260px, 90vw)", maxWidth: "min(380px, 90vw)", borderRadius: 2 } }}
       >
         {cleanedActions.map((action, index) => {
           if (action.type === "divider") {
@@ -325,11 +308,11 @@ function EstimateActionMenu({ actions, tEstimate }) {
             <MenuItem key={action.key || action.label} onClick={run(action.onClick)} sx={{ py: 1 }}>
               {action.icon ? <Box sx={{ mr: 1.5, display: "inline-flex", color: "text.secondary" }}>{action.icon}</Box> : null}
               <Stack spacing={0.25} sx={{ minWidth: 0 }}>
-                <Typography variant="body2" fontWeight={600} noWrap>
+                <Typography variant="body2" fontWeight={600} sx={{ whiteSpace: "normal" }}>
                   {action.label}
                 </Typography>
                 {action.help ? (
-                  <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "normal", lineHeight: 1.35 }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "normal", lineHeight: 1.35, overflowWrap: "anywhere" }}>
                     {action.help}
                   </Typography>
                 ) : null}
@@ -352,7 +335,7 @@ function EstimateActionMenu({ actions, tEstimate }) {
   );
 }
 
-export default function EstimatesPage({ createNonce, onNavigate }) {
+export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
   const { t } = useTranslation();
   const { enqueueSnackbar } = useSnackbar();
   const location = useLocation();
@@ -1193,7 +1176,7 @@ export default function EstimatesPage({ createNonce, onNavigate }) {
     setInvoiceDialogOpen(true);
   };
 
-  const estimateCountLabel = pagination?.total || items.length;
+  const estimateCountLabel = pagination?.total ?? items.length;
 
   const buildRowActions = (item) => {
     const canOpenInvoice = Boolean(item.converted_invoice_id);
@@ -1411,288 +1394,97 @@ export default function EstimatesPage({ createNonce, onNavigate }) {
     };
   };
 
-  const renderCollapsedStatus = (item) => {
-    const supplemental = buildSupplementalFlags(item, tEstimate);
-    const visibleSupplemental = supplemental.slice(0, 1);
-    const hiddenSupplemental = supplemental.slice(1);
-
-    return (
-      <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
-        <FinanceStatusChip status={item.status} />
-        {visibleSupplemental.map((flag) => (
-          <Chip
-            key={flag.label}
-            size="small"
-            label={flag.label}
-            color={flag.color}
-            variant={flag.variant || "outlined"}
-            sx={statusFlagChipSx}
-          />
-        ))}
-        {hiddenSupplemental.length ? (
-          <Tooltip
-            title={
-              <Stack spacing={0.25} sx={{ py: 0.25 }}>
-                {hiddenSupplemental.map((flag) => (
-                  <Typography key={flag.label} variant="caption">{flag.label}</Typography>
-                ))}
-              </Stack>
-            }
-          >
-            <Chip size="small" label={`+${hiddenSupplemental.length}`} variant="outlined" sx={statusFlagChipSx} />
-          </Tooltip>
-        ) : null}
-      </Stack>
-    );
-  };
-
-  const renderCompactRows = () => (
-    <Stack spacing={1.25}>
-      {items.map((item) => {
-        const { primaryActions, menuActions } = buildRowActions(item);
-        return (
-          <Paper key={item.id} variant="outlined" sx={{ p: 1.75, borderRadius: 3 }}>
-            <Stack direction={{ xs: "column", lg: "row" }} spacing={1.5} justifyContent="space-between">
-              <Stack spacing={1.1} sx={{ flex: 1, minWidth: 0 }}>
-                <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} justifyContent="space-between" alignItems={{ md: "flex-start" }}>
-                  <Stack spacing={0.45} sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.2, fontWeight: 800 }}>
-                      {item.estimate_number}
-                    </Typography>
-                    <Typography variant="subtitle1" fontWeight={800} sx={{ lineHeight: 1.3 }}>
-                      {item.title || tEstimate("fallbacks.untitled", "Untitled estimate")}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" noWrap>
-                      {item.client_name || "-"}{item.client_email ? ` • ${item.client_email}` : ""}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" sx={captionClampSx}>
-                      {item.issue_date || tEstimate("fallbacks.noIssueDate", "No issue date")} • {item.sent_at ? tEstimate("metadata.sentAt", "Sent {{value}}", { value: formatDateTimeInTz(item.sent_at, timezone) }) : tEstimate("fallbacks.notSent", "Not sent")} • {tEstimate(Number(item.line_count ?? 0) === 1 ? "metadata.lineCount_one" : "metadata.lineCount_other", Number(item.line_count ?? 0) === 1 ? "{{count}} line" : "{{count}} lines", { count: item.line_count ?? 0 })}
-                    </Typography>
+  const renderEstimateTable = (expanded = false) => (
+    <DocumentList expanded={expanded} label={tEstimate("page.title", "Estimates")}>
+      <Table size="small" role="table">
+        <TableHead role="rowgroup">
+          <TableRow role="row">
+            <TableCell sx={{ width: expanded ? 130 : "19%" }}>{tEstimate("table.headers.estimateNumber", "Estimate #")}</TableCell>
+            {expanded && <TableCell sx={{ minWidth: 220 }}>{tEstimate("table.headers.title", "Title")}</TableCell>}
+            <TableCell sx={{ width: expanded ? 220 : "18%" }}>{tEstimate("table.headers.client", "Client")}</TableCell>
+            <TableCell sx={{ width: expanded ? 130 : "12%" }}>{tEstimate("table.headers.issueDate", "Issue date")}</TableCell>
+            <TableCell sx={{ width: expanded ? 210 : "16%" }}>{tEstimate("table.headers.status", "Status")}</TableCell>
+            <TableCell align="right" sx={{ width: expanded ? 150 : "14%" }}>{tEstimate("table.headers.total", "Total")}</TableCell>
+            {expanded && <>
+              <TableCell>{tEstimate("table.headers.sent", "Sent")}</TableCell>
+              <TableCell align="center">{tEstimate("table.headers.lines", "Lines")}</TableCell>
+              <TableCell>{tEstimate("table.headers.invoice", "Invoice")}</TableCell>
+            </>}
+            <TableCell align="right" sx={{ width: expanded ? 310 : "21%" }}>{tEstimate("table.headers.actions", "Actions")}</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody role="rowgroup">
+          {items.map((item) => {
+            const { primaryActions, menuActions } = buildRowActions(item);
+            const title = item.title || tEstimate("fallbacks.untitled", "Untitled estimate");
+            const sent = item.sent_at ? formatDateTimeInTz(item.sent_at, timezone) : tEstimate("fallbacks.dash", "-");
+            const invoice = item.converted_invoice_number || tEstimate("fallbacks.noInvoiceYet", "No invoice yet");
+            const payment = formatPaymentState(item, tEstimate);
+            return (
+              <TableRow key={item.id} hover role="row">
+                <TableCell>
+                  <Typography variant="body2" fontWeight={700} color="primary.main">{item.estimate_number}</Typography>
+                  {!expanded && <Typography variant="body2" fontWeight={600}>{title}</Typography>}
+                </TableCell>
+                {expanded && <TableCell>{title}</TableCell>}
+                <TableCell>
+                  <Typography variant="body2" fontWeight={600}>{item.client_name || "-"}</Typography>
+                  <Typography variant="body2" color="text.secondary">{item.client_email}</Typography>
+                </TableCell>
+                <TableCell data-label={tEstimate("table.headers.issueDate", "Issue date")}>
+                  {item.issue_date || tEstimate("fallbacks.dash", "-")}
+                </TableCell>
+                <TableCell>
+                  <Stack spacing={0.5} alignItems="flex-start">
+                    <FinanceStatusChip variant="document" status={item.status} />
+                    {buildSupplementalFlags(item, tEstimate).map((flag) => (
+                      <Chip key={flag.label} label={flag.label} size="small" variant="outlined" sx={documentFlag(flag.color)} />
+                    ))}
+                    {!expanded && item.converted_invoice_number && (
+                      <Typography variant="body2">{invoice} · {payment}</Typography>
+                    )}
                   </Stack>
-
-                  <Stack spacing={0.65} alignItems={{ xs: "flex-start", md: "flex-end" }} sx={{ minWidth: { md: 180 } }}>
-                    {renderCollapsedStatus(item)}
-                    <Typography variant="h6" fontWeight={800} sx={{ lineHeight: 1 }}>
-                      {formatCurrency(item.total, item.currency)}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ textAlign: { md: "right" } }}>
-                      {item.converted_invoice_number ? `${item.converted_invoice_number} • ${formatPaymentState(item, tEstimate)}` : `${tEstimate("fallbacks.noInvoiceYet", "No invoice yet")} • ${tEstimate("paymentState.convertFirst", "Convert first")}`}
-                    </Typography>
-                  </Stack>
-                </Stack>
-              </Stack>
-
-              <Stack direction={{ xs: "row", md: "row" }} spacing={1} alignItems="center" justifyContent={{ xs: "flex-start", lg: "flex-end" }} flexWrap="wrap" useFlexGap sx={{ minWidth: { lg: 320 } }}>
-                {primaryActions.map((action) => (
-                  action.tooltip ? (
-                    <Tooltip key={action.key} title={action.tooltip} disableHoverListener={!action.tooltip}>
-                      <span>
-                        <Button
-                          size="small"
-                          variant={action.variant}
-                          startIcon={action.icon}
-                          onClick={action.onClick}
-                          disabled={action.disabled}
-                          sx={{ whiteSpace: "nowrap" }}
-                        >
-                          {action.label}
-                        </Button>
-                      </span>
-                    </Tooltip>
-                  ) : (
-                    <Button
-                      key={action.key}
-                      size="small"
-                      variant={action.variant}
-                      startIcon={action.icon}
-                      onClick={action.onClick}
-                      disabled={action.disabled}
-                      sx={{ whiteSpace: "nowrap" }}
-                    >
-                      {action.label}
-                    </Button>
-                  )
-                ))}
-                <EstimateActionMenu actions={menuActions} tEstimate={tEstimate} />
-              </Stack>
-            </Stack>
-          </Paper>
-        );
-      })}
-    </Stack>
-  );
-
-  const renderExpandedTable = () => (
-    <Paper variant="outlined" sx={{ overflow: "hidden", borderRadius: 0, borderColor: "transparent" }}>
-      <Box sx={{ overflowX: "auto" }}>
-        <Table sx={{ minWidth: 1380 }}>
-          <TableHead>
-            <TableRow
-              sx={{
-                bgcolor: "background.default",
-                "& .MuiTableCell-root": {
-                  fontWeight: 800,
-                  fontSize: 12,
-                  letterSpacing: 0.2,
-                  textTransform: "uppercase",
-                  color: "text.secondary",
-                  whiteSpace: "nowrap",
-                },
-              }}
-            >
-              <TableCell sx={{ minWidth: 124 }}>{tEstimate("table.headers.estimateNumber", "Estimate #")}</TableCell>
-              <TableCell sx={{ minWidth: 280 }}>{tEstimate("table.headers.title", "Title")}</TableCell>
-              <TableCell sx={{ minWidth: 240 }}>{tEstimate("table.headers.client", "Client")}</TableCell>
-              <TableCell sx={{ minWidth: 270 }}>{tEstimate("table.headers.status", "Status")}</TableCell>
-              <TableCell align="right" sx={{ minWidth: 110 }}>{tEstimate("table.headers.total", "Total")}</TableCell>
-              <TableCell sx={{ minWidth: 120 }}>{tEstimate("table.headers.issueDate", "Issue date")}</TableCell>
-              <TableCell sx={{ minWidth: 176 }}>{tEstimate("table.headers.sent", "Sent")}</TableCell>
-              <TableCell align="center" sx={{ minWidth: 72 }}>{tEstimate("table.headers.lines", "Lines")}</TableCell>
-              <TableCell sx={{ minWidth: 220 }}>{tEstimate("table.headers.invoice", "Invoice")}</TableCell>
-              <TableCell
-                align="right"
-                sx={{
-                  minWidth: 320,
-                  position: "sticky",
-                  right: 0,
-                  zIndex: 3,
-                  bgcolor: "background.paper",
-                  borderLeft: (theme) => `1px solid ${theme.palette.divider}`,
-                }}
-              >
-                {tEstimate("table.headers.actions", "Actions")}
-              </TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {items.map((item) => {
-              const { primaryActions, menuActions } = buildRowActions(item);
-              return (
-                <TableRow
-                  key={item.id}
-                  hover
-                  sx={{
-                    "& .MuiTableCell-root": {
-                      py: 1.5,
-                      borderBottomColor: "divider",
-                      verticalAlign: "top",
-                    },
-                  }}
-                >
-                  <TableCell>
-                    <Typography variant="body2" fontWeight={800} sx={{ whiteSpace: "nowrap" }}>
-                      {item.estimate_number}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" fontWeight={700} sx={{ lineHeight: 1.35 }}>
-                      {item.title || tEstimate("fallbacks.untitled", "Untitled estimate")}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Stack spacing={0.35} sx={{ minWidth: 0 }}>
-                      <Typography variant="body2" fontWeight={700} noWrap>
-                        {item.client_name || "-"}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary" noWrap>
-                        {item.client_email || ""}
-                      </Typography>
-                    </Stack>
-                  </TableCell>
-                  <TableCell>
-                    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
-                      <FinanceStatusChip status={item.status} />
-                      {buildSupplementalFlags(item, tEstimate).map((flag) => (
-                        <Chip
-                          key={flag.label}
-                          size="small"
-                          label={flag.label}
-                          color={flag.color}
-                          variant={flag.variant || "outlined"}
-                          sx={statusFlagChipSx}
-                        />
-                      ))}
-                    </Stack>
-                  </TableCell>
-                  <TableCell align="right">
-                    <Typography variant="body2" fontWeight={800} sx={{ whiteSpace: "nowrap" }}>
-                      {formatCurrency(item.total, item.currency)}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>
-                      {item.issue_date || tEstimate("fallbacks.dash", "-")}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color={item.sent_at ? "text.primary" : "text.secondary"} sx={{ whiteSpace: "nowrap" }}>
-                      {item.sent_at ? formatDateTimeInTz(item.sent_at, timezone) : tEstimate("fallbacks.dash", "-")}
-                    </Typography>
-                  </TableCell>
-                  <TableCell align="center">
-                    <Chip label={item.line_count ?? 0} size="small" variant="outlined" sx={statusFlagChipSx} />
-                  </TableCell>
-                  <TableCell>
-                    <Stack spacing={0.35}>
-                      <Typography variant="body2" fontWeight={item.converted_invoice_number ? 700 : 500} color={item.converted_invoice_number ? "text.primary" : "text.secondary"} sx={{ whiteSpace: "nowrap" }}>
-                        {item.converted_invoice_number || tEstimate("fallbacks.noInvoiceYet", "No invoice yet")}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary" noWrap>
-                        {formatPaymentState(item, tEstimate)}
-                      </Typography>
-                    </Stack>
-                  </TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{
-                      position: "sticky",
-                      right: 0,
-                      zIndex: 2,
-                      bgcolor: "background.paper",
-                      borderLeft: (theme) => `1px solid ${theme.palette.divider}`,
-                    }}
-                  >
-                    <Stack direction="row" spacing={1} justifyContent="flex-end" alignItems="center" flexWrap="wrap" useFlexGap>
-                      {primaryActions.map((action) => (
-                        action.tooltip ? (
-                          <Tooltip key={action.key} title={action.tooltip} disableHoverListener={!action.tooltip}>
-                            <span>
-                              <Button
-                                size="small"
-                                variant={action.variant}
-                                startIcon={action.icon}
-                                onClick={action.onClick}
-                                disabled={action.disabled}
-                                sx={{ whiteSpace: "nowrap" }}
-                              >
-                                {action.label}
-                              </Button>
-                            </span>
-                          </Tooltip>
-                        ) : (
-                          <Button
-                            key={action.key}
-                            size="small"
-                            variant={action.variant}
-                            startIcon={action.icon}
-                            onClick={action.onClick}
-                            disabled={action.disabled}
-                            sx={{ whiteSpace: "nowrap" }}
-                          >
+                </TableCell>
+                <TableCell align="right" data-label={tEstimate("table.headers.total", "Total")}>
+                  <Typography variant="body2" fontWeight={700} sx={{ fontVariantNumeric: "tabular-nums" }}>
+                    {formatCurrency(item.total, item.currency, { currencyDisplay: "code" })}
+                  </Typography>
+                  {!expanded && (
+                    <Box component="details" sx={{ mt: 0.5, color: "text.secondary" }}>
+                      <summary>{tEstimate("table.details", "Details")}</summary>
+                      <div>{tEstimate("table.headers.sent", "Sent")} · {sent}</div>
+                      <div>{tEstimate("table.headers.lines", "Lines")} · {item.line_count ?? 0}</div>
+                      {!item.converted_invoice_number && <div>{invoice} · {payment}</div>}
+                    </Box>
+                  )}
+                </TableCell>
+                {expanded && <>
+                  <TableCell>{sent}</TableCell>
+                  <TableCell align="center">{item.line_count ?? 0}</TableCell>
+                  <TableCell>{invoice}<Typography variant="body2" color="text.secondary">{payment}</Typography></TableCell>
+                </>}
+                <TableCell align="right">
+                  <Stack direction="row" gap={0.75} flexWrap="wrap" useFlexGap alignItems="center"
+                    sx={{ justifyContent: "flex-end", "@container (max-width: 900px)": { justifyContent: "flex-start" } }}>
+                    {primaryActions.map((action) => (
+                      <Tooltip key={action.key} title={action.tooltip || ""}>
+                        <span>
+                          <Button size="small" variant={action.variant} startIcon={action.icon}
+                            onClick={action.onClick} disabled={action.disabled}>
                             {action.label}
                           </Button>
-                        )
-                      ))}
-                      <EstimateActionMenu actions={menuActions} tEstimate={tEstimate} />
-                    </Stack>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </Box>
-    </Paper>
+                        </span>
+                      </Tooltip>
+                    ))}
+                    <EstimateActionMenu actions={menuActions} tEstimate={tEstimate} />
+                  </Stack>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </DocumentList>
   );
 
   return (
@@ -1700,122 +1492,104 @@ export default function EstimatesPage({ createNonce, onNavigate }) {
       <Paper
         variant="outlined"
         sx={{
-          p: { xs: 2, md: 2.5 },
+          p: { xs: 1.5, md: 2 },
           borderRadius: 3,
           borderColor: "divider",
           background: (theme) => theme.palette.background.paper,
         }}
       >
         <Stack spacing={2}>
-          <Stack direction={{ xs: "column", lg: "row" }} spacing={2} justifyContent="space-between" alignItems={{ lg: "flex-start" }}>
-            <Stack spacing={0.75} sx={{ minWidth: 0 }}>
-              <Tooltip
-                title={tEstimate(
-                  "page.description",
-                  "Price custom work, keep client-ready estimate links organized, and move approved jobs into invoice and work-order workflow without losing finance context."
-                )}
-              >
-                <Stack direction="row" spacing={0.75} alignItems="center" sx={{ width: "fit-content", cursor: "help" }}>
-                  <Typography variant="h5" fontWeight={800}>
-                    {tEstimate("page.title", "Estimates")}
-                  </Typography>
-                  <InfoOutlinedIcon sx={{ fontSize: 18, color: "text.secondary" }} />
-                </Stack>
-              </Tooltip>
-            </Stack>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-              <Button variant="outlined" onClick={() => setEstimateAuditOpen(true)}>
-                {tEstimate("toolbar.activityLog", "Activity log")}
-              </Button>
-              <Button
-                variant="outlined"
-                startIcon={<SchoolOutlinedIcon />}
-                onClick={() => setHelpDrawerOpen(true)}
-              >
-                {tEstimate("toolbar.howItWorks", "How estimates work")}
-              </Button>
-              <Button variant="outlined" startIcon={<OpenInFullIcon />} onClick={() => setExpandedOpen(true)} disabled={loading || items.length === 0}>
-                {tEstimate("toolbar.expandView", "Expand View")}
-              </Button>
-              <Button
-                variant="contained"
-                startIcon={<AddTaskOutlinedIcon />}
-                onClick={() => {
-                  setEditing(null);
-                  setDialogOpen(true);
-                }}
-              >
-                {tEstimate("toolbar.newEstimate", "New Estimate")}
-              </Button>
-            </Stack>
-          </Stack>
+          <DocumentHeader
+            title={tEstimate("page.title", "Estimates")}
+            description={tEstimate(
+              "page.description",
+              "Price custom work, keep client-ready estimate links organized, and move approved jobs into invoice and work-order workflow without losing finance context."
+            )}
+          >
+            {helpButton}
+            <Button variant="outlined" onClick={() => setEstimateAuditOpen(true)}>
+              {tEstimate("toolbar.activityLog", "Activity log")}
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<SchoolOutlinedIcon />}
+              onClick={() => setHelpDrawerOpen(true)}
+            >
+              {tEstimate("toolbar.howItWorks", "How estimates work")}
+            </Button>
+            <Button variant="outlined" startIcon={<OpenInFullIcon />} onClick={() => setExpandedOpen(true)} disabled={loading || items.length === 0}>
+              {tEstimate("toolbar.expandView", "Expand View")}
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddTaskOutlinedIcon />}
+              onClick={() => {
+                setEditing(null);
+                setDialogOpen(true);
+              }}
+            >
+              {tEstimate("toolbar.newEstimate", "New Estimate")}
+            </Button>
+          </DocumentHeader>
 
-          <Stack direction={{ xs: "column", xl: "row" }} spacing={1.5} alignItems={{ xl: "center" }} justifyContent="space-between">
-            <Stack direction={{ xs: "column", md: "row" }} spacing={1.25} sx={{ flex: 1 }}>
-              <TextField
-                size="small"
-                label={tEstimate("toolbar.searchLabel", "Search estimates")}
-                placeholder={tEstimate("toolbar.searchPlaceholder", "Estimate #, title, client, or invoice")}
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") load();
-                }}
-                sx={{ minWidth: { xs: "100%", md: 320 } }}
+          <Box sx={documentFilters}>
+            <TextField
+              size="small"
+              label={tEstimate("toolbar.searchLabel", "Search estimates")}
+              placeholder={tEstimate("toolbar.searchPlaceholder", "Estimate #, title, client, or invoice")}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") load();
+              }}
               />
-              <FormControl size="small" sx={{ minWidth: { xs: "100%", md: 190 } }}>
-                <InputLabel>{tEstimate("toolbar.statusLabel", "Status")}</InputLabel>
-                <Select label={tEstimate("toolbar.statusLabel", "Status")} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
-                  <MenuItem value="">{tEstimate("toolbar.allStatuses", "All statuses")}</MenuItem>
-                  <MenuItem value="draft">{t("manager.finance.shared.statuses.draft", { defaultValue: "Draft" })}</MenuItem>
-                  <MenuItem value="sent">{t("manager.finance.shared.statuses.sent", { defaultValue: "Sent" })}</MenuItem>
-                  <MenuItem value="viewed">{t("manager.finance.shared.statuses.viewed", { defaultValue: "Viewed" })}</MenuItem>
-                  <MenuItem value="approved">{t("manager.finance.shared.statuses.approved", { defaultValue: "Approved" })}</MenuItem>
-                  <MenuItem value="rejected">{t("manager.finance.shared.statuses.rejected", { defaultValue: "Rejected" })}</MenuItem>
-                  <MenuItem value="converted_to_invoice">{t("manager.finance.shared.statuses.converted_to_invoice", { defaultValue: "Converted to Invoice" })}</MenuItem>
-                </Select>
-              </FormControl>
-              <ThemedDateField
-                size="small"
-                label={tEstimate("toolbar.dateFrom", "From")}
-                value={dateFrom}
-                onChange={(e) => {
-                  setDateFrom(e.target.value);
-                  setPage(1);
-                }}
-                sx={{ minWidth: { xs: "100%", md: 150 } }}
+            <FormControl size="small">
+              <InputLabel>{tEstimate("toolbar.statusLabel", "Status")}</InputLabel>
+              <Select label={tEstimate("toolbar.statusLabel", "Status")} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
+                <MenuItem value="">{tEstimate("toolbar.allStatuses", "All statuses")}</MenuItem>
+                <MenuItem value="draft">{t("manager.finance.shared.statuses.draft", { defaultValue: "Draft" })}</MenuItem>
+                <MenuItem value="sent">{t("manager.finance.shared.statuses.sent", { defaultValue: "Sent" })}</MenuItem>
+                <MenuItem value="viewed">{t("manager.finance.shared.statuses.viewed", { defaultValue: "Viewed" })}</MenuItem>
+                <MenuItem value="approved">{t("manager.finance.shared.statuses.approved", { defaultValue: "Approved" })}</MenuItem>
+                <MenuItem value="rejected">{t("manager.finance.shared.statuses.rejected", { defaultValue: "Rejected" })}</MenuItem>
+                <MenuItem value="converted_to_invoice">{t("manager.finance.shared.statuses.converted_to_invoice", { defaultValue: "Converted to Invoice" })}</MenuItem>
+              </Select>
+            </FormControl>
+            <ThemedDateField
+              size="small"
+              label={tEstimate("toolbar.dateFrom", "From")}
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setPage(1);
+              }}
               />
-              <ThemedDateField
-                size="small"
-                label={tEstimate("toolbar.dateTo", "To")}
-                value={dateTo}
-                onChange={(e) => {
-                  setDateTo(e.target.value);
-                  setPage(1);
-                }}
-                sx={{ minWidth: { xs: "100%", md: 150 } }}
+            <ThemedDateField
+              size="small"
+              label={tEstimate("toolbar.dateTo", "To")}
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setPage(1);
+              }}
               />
-            </Stack>
-            <Chip label={tEstimate(Number(estimateCountLabel) === 1 ? "toolbar.count_one" : "toolbar.count_other", Number(estimateCountLabel) === 1 ? "{{count}} estimate" : "{{count}} estimates", { count: estimateCountLabel })} variant="outlined" sx={{ alignSelf: { xs: "flex-start", xl: "center" }, fontWeight: 700 }} />
-          </Stack>
+            <Button variant="outlined" onClick={load}>{tEstimate("toolbar.refresh", "Refresh")}</Button>
+            <Chip label={tEstimate(Number(estimateCountLabel) === 1 ? "toolbar.count_one" : "toolbar.count_other", Number(estimateCountLabel) === 1 ? "{{count}} estimate" : "{{count}} estimates", { count: estimateCountLabel })} variant="outlined" sx={documentFlag()} />
+          </Box>
 
-          <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2.5, bgcolor: "background.default" }}>
+          <Paper variant="outlined" sx={{ px: 1.5, py: 0.5, borderRadius: 2, bgcolor: "background.default" }}>
             <Stack spacing={1.25}>
-              <Stack direction={{ xs: "column", lg: "row" }} spacing={1.25} alignItems={{ lg: "center" }} justifyContent="space-between">
-                <Stack spacing={0.35}>
-                  <Typography variant="subtitle2" fontWeight={800}>
-                    {tEstimate("templateShortcut.title", "Estimate templates")}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {tEstimate("templateShortcut.description", "Save a reusable estimate structure for repeat jobs with the same notes, terms, and line items.")}
-                  </Typography>
-                </Stack>
+              <Stack direction="row" flexWrap="wrap" useFlexGap gap={1} alignItems="center" justifyContent="space-between">
+                <Typography variant="subtitle2" fontWeight={700}>
+                  {tEstimate("templateShortcut.title", "Estimate templates")}
+                </Typography>
                 <Button
                   variant="text"
                   endIcon={templateSectionOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                  aria-expanded={templateSectionOpen}
                   onClick={() => setTemplateSectionOpen((prev) => !prev)}
                   sx={{ alignSelf: { xs: "flex-start", lg: "center" } }}
                 >
@@ -1825,6 +1599,9 @@ export default function EstimatesPage({ createNonce, onNavigate }) {
                 </Button>
               </Stack>
               <Collapse in={templateSectionOpen}>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  {tEstimate("templateShortcut.description", "Save a reusable estimate structure for repeat jobs with the same notes, terms, and line items.")}
+                </Typography>
                 <Stack direction={{ xs: "column", lg: "row" }} spacing={1.25} alignItems={{ lg: "center" }} justifyContent="space-between">
                   <Stack spacing={0.35}>
                     <Typography variant="caption" color="text.secondary">
@@ -1839,12 +1616,12 @@ export default function EstimatesPage({ createNonce, onNavigate }) {
                       </Typography>
                     ) : null}
                   </Stack>
-                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ width: { xs: "100%", lg: "auto" } }}>
-                    <TextField size="small" disabled={!editing} label={tEstimate("templateShortcut.templateName", "Template name")} value={templateName} onChange={(e) => setTemplateName(e.target.value)} sx={{ minWidth: { xs: "100%", sm: 240 } }} />
-                    <Button variant="outlined" onClick={saveAsTemplate} disabled={!editing || !String(templateName || "").trim()} sx={{ whiteSpace: "nowrap" }}>
+                  <Stack direction="row" flexWrap="wrap" useFlexGap gap={1} sx={{ width: { xs: "100%", lg: "auto" } }}>
+                    <TextField size="small" disabled={!editing} label={tEstimate("templateShortcut.templateName", "Template name")} value={templateName} onChange={(e) => setTemplateName(e.target.value)} sx={{ minWidth: "min(100%, 240px)" }} />
+                    <Button variant="outlined" onClick={saveAsTemplate} disabled={!editing || !String(templateName || "").trim()}>
                       {tEstimate("templateShortcut.saveCurrent", "Save reusable structure")}
                     </Button>
-                    <Button variant="text" onClick={openTemplateManager} sx={{ whiteSpace: "nowrap" }}>
+                    <Button variant="text" onClick={openTemplateManager}>
                       {tEstimate("templateShortcut.manage", "Manage templates")}
                     </Button>
                   </Stack>
@@ -1876,10 +1653,11 @@ export default function EstimatesPage({ createNonce, onNavigate }) {
           }}
         />
       ) : (
-        renderCompactRows()
+        renderEstimateTable()
       )}
 
       <FinancePagination
+        wrap
         pagination={pagination}
         page={page}
         perPage={perPage}
@@ -1894,14 +1672,14 @@ export default function EstimatesPage({ createNonce, onNavigate }) {
         <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pr: 1.5 }}>
           <Stack spacing={0.25}>
             <Typography variant="h6" fontWeight={800}>{tEstimate("expanded.title", "Estimates")}</Typography>
-            <Typography variant="body2" color="text.secondary">{tEstimate("expanded.description", "Expanded working view with sticky actions and full estimate columns.")}</Typography>
+            <Typography variant="body2" color="text.secondary">{tEstimate("expanded.description", "Full estimate columns. Scroll horizontally to see all actions.")}</Typography>
           </Stack>
-          <IconButton onClick={() => setExpandedOpen(false)}>
+          <IconButton aria-label={t("common.close", { defaultValue: "Close" })} onClick={() => setExpandedOpen(false)}>
             <CloseIcon />
           </IconButton>
         </DialogTitle>
         <DialogContent dividers sx={{ p: 0, bgcolor: "background.default" }}>
-          {renderExpandedTable()}
+          {renderEstimateTable(true)}
         </DialogContent>
       </Dialog>
       <Drawer

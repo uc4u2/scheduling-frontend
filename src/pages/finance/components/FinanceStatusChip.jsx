@@ -2,6 +2,7 @@ import React from "react";
 import { Chip } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
+import { documentFlag } from "./FinanceDocumentLayout";
 
 const STATUS_MAP = {
   new: { label: "New", color: "warning" },
@@ -46,6 +47,10 @@ export default function FinanceStatusChip({ status, size = "small", variant = "s
           contrastText: theme.palette.text.primary,
         }
       : theme.palette[paletteKey] || theme.palette.primary;
+
+  if (variant === "document") {
+    return <Chip size={size} variant="outlined" label={label} sx={documentFlag(paletteKey)} />;
+  }
 
   const isOutlined = variant === "outlined";
   const isStrong = meta.emphasis === "strong";

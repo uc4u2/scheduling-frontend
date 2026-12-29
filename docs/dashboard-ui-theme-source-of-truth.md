@@ -122,6 +122,22 @@ Reason:
 - Theme overrides can make default semantic chip foregrounds too light for pale-surface status rows and help dialogs.
 - Explicit chip contracts prevent recurring low-contrast regressions like unreadable readiness/status labels.
 
+## Manager finance document lists
+
+Estimates and Quotes share `src/pages/finance/components/FinanceDocumentLayout.jsx`.
+The layout follows the available workspace width. Below 901px each row stacks
+into a card with its own actions. Expanded views scroll within a named region
+so the action column cannot cover the timeline. The same action handlers serve
+both views. Estimate amounts use the document currency code and tabular digits.
+Only matching, nonempty normalized names and emails share a contact display.
+The existing conversion checks remain authoritative.
+
+Expenses and Month-End use the same wrapping toolbar for filters and actions.
+Keep the date fields compact, the search field visible and buttons readable.
+Use the local semantic chip styles for named statuses in both themes.
+Check long labels, pagination, menu visibility and keyboard focus at 320px
+as well as desktop widths. Compare requests with fictional records before release.
+
 ## Date / Time Picker Standard
 
 Use the shared picker wrapper for dashboard date/time fields:

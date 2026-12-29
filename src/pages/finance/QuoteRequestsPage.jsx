@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { DocumentHeader, DocumentList, documentFilters, documentFlag } from "./components/FinanceDocumentLayout";
 import {
   Alert,
   Box,
@@ -107,14 +108,10 @@ const hasNameMismatch = (item) => {
   return !contact.includes(client) && !client.includes(contact);
 };
 
-const compactChipSx = {
-  height: 24,
-  borderRadius: 1.5,
-  "& .MuiChip-label": {
-    px: 1,
-    fontWeight: 600,
-  },
-};
+const sameContact = (item) =>
+  Boolean(item.client_id && normalizeText(item.client_name) && normalizeText(item.client_email)) &&
+  normalizeText(item.contact_name) === normalizeText(item.client_name) &&
+  normalizeText(item.contact_email) === normalizeText(item.client_email);
 
 function QuoteActionMenu({ item, actions, moreActionsLabel, unavailableNote }) {
   const [anchorEl, setAnchorEl] = useState(null);
@@ -130,7 +127,7 @@ function QuoteActionMenu({ item, actions, moreActionsLabel, unavailableNote }) {
   return (
     <>
       <Tooltip title={moreActionsLabel}>
-        <IconButton size="small" onClick={handleOpen}>
+        <IconButton size="small" onClick={handleOpen} aria-haspopup="menu" aria-expanded={open}>
           <MoreVertIcon fontSize="small" />
         </IconButton>
       </Tooltip>
@@ -140,7 +137,7 @@ function QuoteActionMenu({ item, actions, moreActionsLabel, unavailableNote }) {
         onClose={handleClose}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
-        PaperProps={{ sx: { minWidth: 260, borderRadius: 2 } }}
+        PaperProps={{ sx: { minWidth: "min(260px, 90vw)", maxWidth: "min(380px, 90vw)", borderRadius: 2 } }}
       >
         {actions.map((action, index) => {
           if (action.type === "divider") {
@@ -155,11 +152,11 @@ function QuoteActionMenu({ item, actions, moreActionsLabel, unavailableNote }) {
             >
               {action.icon ? <Box sx={{ mr: 1.5, display: "inline-flex", color: "text.secondary" }}>{action.icon}</Box> : null}
               <Stack spacing={0.25} sx={{ minWidth: 0 }}>
-                <Typography variant="body2" fontWeight={600} noWrap>
+                <Typography variant="body2" fontWeight={600} sx={{ whiteSpace: "normal" }}>
                   {action.label}
                 </Typography>
                 {action.help ? (
-                  <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "normal", lineHeight: 1.35 }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "normal", lineHeight: 1.35, overflowWrap: "anywhere" }}>
                     {action.help}
                   </Typography>
                 ) : null}
@@ -182,7 +179,7 @@ function QuoteActionMenu({ item, actions, moreActionsLabel, unavailableNote }) {
   );
 }
 
-export default function QuoteRequestsPage({ createNonce, onNavigate }) {
+export default function QuoteRequestsPage({ createNonce, onNavigate, helpButton }) {
   const theme = useTheme();
   const { t } = useTranslation();
   const { enqueueSnackbar } = useSnackbar();
@@ -467,60 +464,37 @@ export default function QuoteRequestsPage({ createNonce, onNavigate }) {
     }
   };
 
-  const quoteCountLabel = pagination?.total || items.length;
+  const quoteCountLabel = pagination?.total ?? items.length;
 
   const renderQuoteTable = (expanded = false) => (
-    <Paper variant="outlined" sx={{ overflow: "hidden", borderRadius: expanded ? 0 : 3, borderColor: expanded ? "transparent" : "divider" }}>
-      <Box sx={{ overflowX: "auto" }}>
-        <Table sx={{ minWidth: expanded ? 1380 : 980 }}>
-          <TableHead>
-            <TableRow
-              sx={{
-                bgcolor: "background.default",
-                "& .MuiTableCell-root": {
-                  fontWeight: 800,
-                  fontSize: 12,
-                  letterSpacing: 0.2,
-                  textTransform: "uppercase",
-                  color: "text.secondary",
-                  whiteSpace: "nowrap",
-                },
-              }}
-            >
-              <TableCell sx={{ minWidth: expanded ? 260 : 280 }}>{expanded ? tQuote("table.headers.title", "Title") : tQuote("table.headers.titleSource", "Title / Source")}</TableCell>
-              <TableCell sx={{ minWidth: 170 }}>{tQuote("table.headers.status", "Status")}</TableCell>
-              {expanded ? (
-                <TableCell sx={{ minWidth: 220 }}>
-                  <Stack direction="row" spacing={0.5} alignItems="center">
-                    <Typography variant="inherit">{tQuote("table.headers.source", "Source")}</Typography>
-                    <Tooltip title={tQuote("table.sourceTooltip", "This is a source label unless automation is connected.")}>
-                      <InfoOutlinedIcon sx={{ fontSize: 16, color: "text.secondary" }} />
-                    </Tooltip>
-                  </Stack>
-                </TableCell>
-              ) : null}
-              <TableCell sx={{ minWidth: 220 }}>{tQuote("table.headers.requestContact", "Intake Contact")}</TableCell>
-              <TableCell sx={{ minWidth: expanded ? 260 : 240 }}>{tQuote("table.headers.linkedClient", "Official Client Record")}</TableCell>
-              <TableCell sx={{ minWidth: 150 }}>{expanded ? tQuote("table.headers.timeline", "Timeline") : tQuote("table.headers.timelineCreated", "Timeline / Created")}</TableCell>
-              {expanded ? <TableCell sx={{ minWidth: 176 }}>{tQuote("table.headers.created", "Created")}</TableCell> : null}
-              <TableCell sx={{ minWidth: expanded ? 280 : 220 }}>{tQuote("table.headers.description", "Description")}</TableCell>
-              <TableCell
-                align="right"
-                sx={{
-                  minWidth: expanded ? 300 : 280,
-                  position: "sticky",
-                  right: 0,
-                  zIndex: 3,
-                  bgcolor: "background.paper",
-                  borderLeft: (themeArg) => `1px solid ${themeArg.palette.divider}`,
-                }}
-              >
-                {tQuote("table.headers.actions", "Actions")}
+    <DocumentList expanded={expanded} label={tQuote("page.title", "Quote Requests")}>
+      <Table size="small" role="table">
+        <TableHead role="rowgroup">
+          <TableRow role="row">
+            <TableCell sx={{ width: expanded ? 240 : "25%" }}>{expanded ? tQuote("table.headers.title", "Title") : tQuote("table.headers.titleSource", "Title / Source")}</TableCell>
+            <TableCell sx={{ width: expanded ? 160 : "15%" }}>{tQuote("table.headers.status", "Status")}</TableCell>
+            {expanded && (
+              <TableCell>
+                <Stack direction="row" spacing={0.5} alignItems="center">
+                  {tQuote("table.headers.source", "Source")}
+                  <Tooltip title={tQuote("table.sourceTooltip", "This is a source label unless automation is connected.")}>
+                    <InfoOutlinedIcon sx={{ fontSize: 16, color: "text.secondary" }} />
+                  </Tooltip>
+                </Stack>
               </TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {items.map((item) => {
+            )}
+            <TableCell sx={{ width: expanded ? 215 : "24%" }}>{tQuote("table.headers.requestContact", "Intake Contact")}</TableCell>
+            {expanded && <TableCell sx={{ width: 220 }}>{tQuote("table.headers.linkedClient", "Official Client Record")}</TableCell>}
+            <TableCell sx={{ width: expanded ? 150 : "16%" }}>{expanded ? tQuote("table.headers.timeline", "Timeline") : tQuote("table.headers.timelineCreated", "Timeline / Created")}</TableCell>
+            {expanded && <>
+              <TableCell>{tQuote("table.headers.created", "Created")}</TableCell>
+              <TableCell>{tQuote("table.headers.description", "Description")}</TableCell>
+            </>}
+            <TableCell align="right" sx={{ width: expanded ? 235 : "20%" }}>{tQuote("table.headers.actions", "Actions")}</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody role="rowgroup">
+          {items.map((item) => {
               const hasLinkedClient = Boolean(item.client_id);
               const hasEstimate = item.status === "estimate_created";
               const primaryActions = hasEstimate
@@ -591,128 +565,71 @@ export default function QuoteRequestsPage({ createNonce, onNavigate }) {
                 return prev && prev.type !== "divider" && next && next.type !== "divider";
               });
 
+              const source = formatSourceLabel(item.request_type, item.source_type, tQuote);
+              const created = item.created_at ? formatDateTimeInTz(item.created_at, timezone) : "-";
+              const contact = (
+                <Box>
+                  <Typography variant="body2" fontWeight={600}>{item.contact_name || "-"}</Typography>
+                  <Typography variant="body2" color="text.secondary">{item.contact_email || item.contact_phone || "-"}</Typography>
+                  {item.contact_email && item.contact_phone && (
+                    <Typography variant="body2" color="text.secondary">{item.contact_phone}</Typography>
+                  )}
+                </Box>
+              );
+              const client = (
+                <Stack spacing={0.5} alignItems="flex-start">
+                  {(expanded || !sameContact(item)) && (
+                    <Box>
+                      <Typography variant="body2" fontWeight={600}>{item.client_name || tQuote("fallbacks.notLinked", "Not linked yet")}</Typography>
+                      <Typography variant="body2" color="text.secondary">{item.client_email || tQuote("fallbacks.noClientEmail", "Estimate and invoice records will use this official client.")}</Typography>
+                    </Box>
+                  )}
+                  <Chip size="small" variant="outlined" label={hasLinkedClient ? tQuote("chips.linked", "Linked") : tQuote("chips.notLinked", "Not linked")} sx={documentFlag(hasLinkedClient ? "success" : "default")} />
+                  {!hasLinkedClient && <Chip size="small" variant="outlined" label={tQuote("chips.requiredBeforeEstimate", "Required before estimate")} sx={documentFlag("warning")} />}
+                  {hasEmailMismatch(item) && <Chip size="small" variant="outlined" label={tQuote("chips.contactDiffers", "Contact differs from client")} sx={documentFlag("warning")} />}
+                  {hasNameMismatch(item) && <Chip size="small" variant="outlined" label={tQuote("chips.checkClientMatch", "Check client match")} sx={documentFlag("warning")} />}
+                </Stack>
+              );
+
               return (
-                <TableRow
-                  key={item.id}
-                  hover
-                  sx={{
-                    "& .MuiTableCell-root": {
-                      py: 1.5,
-                      borderBottomColor: "divider",
-                      verticalAlign: "top",
-                    },
-                  }}
-                >
+                <TableRow key={item.id} hover role="row">
                   <TableCell>
-                    <Stack spacing={0.35} sx={{ minWidth: 0 }}>
-                      <Typography variant="body2" fontWeight={800} sx={{ lineHeight: 1.35 }}>
-                        {item.title || tQuote("fallbacks.untitled", "Untitled quote request")}
-                      </Typography>
-                      {!expanded ? (
-                        <Typography variant="body2" color="text.secondary" noWrap>
-                          {formatSourceLabel(item.request_type, item.source_type, tQuote)}{item.source_ref ? ` • ${item.source_ref}` : ""}
-                        </Typography>
-                      ) : item.request_type ? (
-                        <Typography variant="body2" color="text.secondary" noWrap>
-                          {item.request_type}
-                        </Typography>
-                      ) : null}
-                    </Stack>
-                  </TableCell>
-                  <TableCell>
-                    <FinanceStatusChip status={item.status} />
-                  </TableCell>
-                  {expanded ? (
-                    <TableCell>
-                      <Stack spacing={0.35} sx={{ minWidth: 0 }}>
-                        <Typography variant="body2" fontWeight={700} noWrap>
-                          {formatSourceLabel(item.request_type, item.source_type, tQuote)}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary" noWrap>
-                          {item.source_ref || tQuote("fallbacks.noExternalReference", "No external reference")}
-                        </Typography>
-                      </Stack>
-                    </TableCell>
-                  ) : null}
-                  <TableCell>
-                    <Stack spacing={0.35} sx={{ minWidth: 0 }}>
-                      <Typography variant="body2" fontWeight={700} noWrap>
-                        {item.contact_name || "-"}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary" noWrap>
-                        {item.contact_email || item.contact_phone || "-"}
-                      </Typography>
-                      {expanded && item.contact_email && item.contact_phone ? (
-                        <Typography variant="caption" color="text.secondary" noWrap>
-                          {item.contact_phone}
-                        </Typography>
-                      ) : null}
-                    </Stack>
-                  </TableCell>
-                  <TableCell>
-                    <Stack spacing={0.75} sx={{ minWidth: 0 }}>
-                      <Stack spacing={0.35} sx={{ minWidth: 0 }}>
-                        <Typography variant="body2" fontWeight={700} noWrap>
-                          {item.client_name || tQuote("fallbacks.notLinked", "Not linked yet")}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary" noWrap>
-                          {item.client_email || tQuote("fallbacks.noClientEmail", "Estimate and invoice records will use this official client.")}
-                        </Typography>
-                      </Stack>
-                      <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
-                        <Chip size="small" variant="outlined" color={item.client_id ? "success" : "default"} label={item.client_id ? tQuote("chips.linked", "Linked") : tQuote("chips.notLinked", "Not linked")} sx={compactChipSx} />
-                        {!item.client_id ? <Chip size="small" variant="outlined" color="warning" label={tQuote("chips.requiredBeforeEstimate", "Required before estimate")} sx={compactChipSx} /> : null}
-                        {hasEmailMismatch(item) ? <Chip size="small" variant="outlined" color="warning" label={tQuote("chips.contactDiffers", "Contact differs from client")} sx={compactChipSx} /> : null}
-                        {hasNameMismatch(item) ? <Chip size="small" variant="outlined" color="warning" label={tQuote("chips.checkClientMatch", "Check client match")} sx={compactChipSx} /> : null}
-                      </Stack>
-                    </Stack>
-                  </TableCell>
-                  <TableCell>
-                    <Stack spacing={0.25}>
-                      <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>
-                        {item.preferred_timeline || "-"}
-                      </Typography>
-                      {!expanded ? (
-                        <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
-                          {item.created_at ? formatDateTimeInTz(item.created_at, timezone) : "-"}
-                        </Typography>
-                      ) : null}
-                    </Stack>
-                  </TableCell>
-                  {expanded ? (
-                    <TableCell>
-                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
-                        {item.created_at ? formatDateTimeInTz(item.created_at, timezone) : "-"}
-                      </Typography>
-                    </TableCell>
-                  ) : null}
-                  <TableCell>
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{
-                        display: "-webkit-box",
-                        WebkitLineClamp: expanded ? 2 : 1,
-                        WebkitBoxOrient: "vertical",
-                        overflow: "hidden",
-                        lineHeight: 1.45,
-                        maxWidth: expanded ? 320 : 240,
-                      }}
-                    >
-                      {item.description || "-"}
+                    <Typography variant="body2" fontWeight={700}>{item.title || tQuote("fallbacks.untitled", "Untitled quote request")}</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {expanded ? item.request_type : source}{!expanded && item.source_ref ? ` • ${item.source_ref}` : ""}
                     </Typography>
+                    {!expanded && item.description && (
+                      <Box component="details" sx={{ mt: 0.5, color: "text.secondary" }}>
+                        <summary>{tQuote("table.headers.description", "Description")}</summary>
+                        {item.description}
+                      </Box>
+                    )}
                   </TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{
-                      position: "sticky",
-                      right: 0,
-                      zIndex: 2,
-                      bgcolor: "background.paper",
-                      borderLeft: (themeArg) => `1px solid ${themeArg.palette.divider}`,
-                    }}
-                  >
-                    <Stack direction="row" spacing={1} justifyContent="flex-end" alignItems="center" flexWrap="wrap" useFlexGap>
+                  <TableCell><FinanceStatusChip variant="document" status={item.status} /></TableCell>
+                  {expanded && <TableCell>{source}<Typography variant="body2" color="text.secondary">{item.source_ref || tQuote("fallbacks.noExternalReference", "No external reference")}</Typography></TableCell>}
+                  <TableCell data-label={tQuote("table.headers.requestContact", "Intake Contact")}>
+                    {contact}
+                    {!expanded && (
+                      <Box sx={{ mt: 0.75 }}>
+                        {hasLinkedClient && !sameContact(item) && (
+                          <Typography variant="caption" color="text.secondary">{tQuote("table.headers.linkedClient", "Official Client Record")}</Typography>
+                        )}
+                        {client}
+                      </Box>
+                    )}
+                  </TableCell>
+                  {expanded && <TableCell>{client}</TableCell>}
+                  <TableCell data-label={tQuote("table.headers.timelineCreated", "Timeline / Created")}>
+                    {item.preferred_timeline || "-"}
+                    {!expanded && <Typography variant="body2" color="text.secondary">{created}</Typography>}
+                  </TableCell>
+                  {expanded && <>
+                    <TableCell>{created}</TableCell>
+                    <TableCell>{item.description || "-"}</TableCell>
+                  </>}
+                  <TableCell align="right">
+                    <Stack direction="row" gap={0.75} alignItems="center" flexWrap="wrap" useFlexGap
+                      sx={{ justifyContent: "flex-end", "@container (max-width: 900px)": { justifyContent: "flex-start" } }}>
                       {primaryActions.map((action) => (
                         <Button
                           key={action.key}
@@ -721,7 +638,6 @@ export default function QuoteRequestsPage({ createNonce, onNavigate }) {
                           startIcon={action.icon}
                           onClick={action.onClick}
                           disabled={action.disabled}
-                          sx={{ whiteSpace: "nowrap" }}
                         >
                           {action.label}
                         </Button>
@@ -738,9 +654,8 @@ export default function QuoteRequestsPage({ createNonce, onNavigate }) {
               );
             })}
           </TableBody>
-        </Table>
-      </Box>
-    </Paper>
+      </Table>
+    </DocumentList>
   );
 
   return (
@@ -748,76 +663,67 @@ export default function QuoteRequestsPage({ createNonce, onNavigate }) {
       <Paper
         variant="outlined"
         sx={{
-          p: { xs: 2, md: 2.5 },
+          p: { xs: 1.5, md: 2 },
           borderRadius: 3,
           borderColor: "divider",
           background: (themeArg) => themeArg.palette.background.paper,
         }}
       >
         <Stack spacing={2}>
-          <Stack direction={{ xs: "column", lg: "row" }} spacing={2} justifyContent="space-between" alignItems={{ lg: "flex-start" }}>
-            <Stack spacing={0.75} sx={{ minWidth: 0 }}>
-              <Typography variant="h5" fontWeight={800}>
-                {tQuote("page.title", "Quote Requests")}
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 720 }}>
-                {tQuote(
-                  "page.description",
-                  "Capture custom job intake cleanly, verify the right client, and move the request into estimate workflow without losing source, contact, or timeline context."
-                )}
-              </Typography>
-            </Stack>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-              <Button variant="outlined" startIcon={<OpenInFullIcon />} onClick={() => setExpandedOpen(true)} disabled={loading || items.length === 0}>
-                {tQuote("toolbar.expandView", "Expand View")}
-              </Button>
-              <Button variant="contained" startIcon={<AddTaskOutlinedIcon />} onClick={openCreate}>
-                {tQuote("toolbar.newQuote", "New Quote")}
-              </Button>
-            </Stack>
-          </Stack>
+          <DocumentHeader
+            title={tQuote("page.title", "Quote Requests")}
+            description={tQuote(
+              "page.description",
+              "Capture custom job intake cleanly, verify the right client, and move the request into estimate workflow without losing source, contact, or timeline context."
+            )}
+          >
+            {helpButton}
+            <Button variant="outlined" startIcon={<OpenInFullIcon />} onClick={() => setExpandedOpen(true)} disabled={loading || items.length === 0}>
+              {tQuote("toolbar.expandView", "Expand View")}
+            </Button>
+            <Button variant="contained" startIcon={<AddTaskOutlinedIcon />} onClick={openCreate}>
+              {tQuote("toolbar.newQuote", "New Quote")}
+            </Button>
+          </DocumentHeader>
 
-          <Stack direction={{ xs: "column", xl: "row" }} spacing={1.5} alignItems={{ xl: "center" }} justifyContent="space-between">
-            <Stack direction={{ xs: "column", md: "row" }} spacing={1.25} sx={{ flex: 1 }}>
-              <TextField
-                size="small"
-                label={tQuote("toolbar.searchLabel", "Search quotes")}
-                placeholder={tQuote("toolbar.searchPlaceholder", "Title, contact, client, or source")}
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") load();
-                }}
-                sx={{ minWidth: { xs: "100%", md: 320 } }}
+          <Box sx={documentFilters}>
+            <TextField
+              size="small"
+              label={tQuote("toolbar.searchLabel", "Search quotes")}
+              placeholder={tQuote("toolbar.searchPlaceholder", "Title, contact, client, or source")}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") load();
+              }}
               />
-              <FormControl size="small" sx={{ minWidth: { xs: "100%", md: 180 } }}>
-                <InputLabel>{tQuote("toolbar.statusLabel", "Status")}</InputLabel>
-                <Select label={tQuote("toolbar.statusLabel", "Status")} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
-                  <MenuItem value="">{tQuote("toolbar.allStatuses", "All statuses")}</MenuItem>
-                  <MenuItem value="new">{t(`manager.finance.shared.statuses.new`, { defaultValue: "New" })}</MenuItem>
-                  <MenuItem value="reviewed">{t(`manager.finance.shared.statuses.reviewed`, { defaultValue: "Reviewed" })}</MenuItem>
-                  <MenuItem value="estimate_created">{t(`manager.finance.shared.statuses.estimate_created`, { defaultValue: "Estimate Created" })}</MenuItem>
-                  <MenuItem value="closed">{t(`manager.finance.shared.statuses.closed`, { defaultValue: "Closed" })}</MenuItem>
-                  <MenuItem value="rejected">{t(`manager.finance.shared.statuses.rejected`, { defaultValue: "Rejected" })}</MenuItem>
-                </Select>
-              </FormControl>
-              <Button variant="outlined" onClick={load} sx={{ minWidth: 110 }}>
-                {tQuote("toolbar.refresh", "Refresh")}
-              </Button>
-            </Stack>
+            <FormControl size="small">
+              <InputLabel>{tQuote("toolbar.statusLabel", "Status")}</InputLabel>
+              <Select label={tQuote("toolbar.statusLabel", "Status")} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
+                <MenuItem value="">{tQuote("toolbar.allStatuses", "All statuses")}</MenuItem>
+                <MenuItem value="new">{t(`manager.finance.shared.statuses.new`, { defaultValue: "New" })}</MenuItem>
+                <MenuItem value="reviewed">{t(`manager.finance.shared.statuses.reviewed`, { defaultValue: "Reviewed" })}</MenuItem>
+                <MenuItem value="estimate_created">{t(`manager.finance.shared.statuses.estimate_created`, { defaultValue: "Estimate Created" })}</MenuItem>
+                <MenuItem value="closed">{t(`manager.finance.shared.statuses.closed`, { defaultValue: "Closed" })}</MenuItem>
+                <MenuItem value="rejected">{t(`manager.finance.shared.statuses.rejected`, { defaultValue: "Rejected" })}</MenuItem>
+              </Select>
+            </FormControl>
+            <Button variant="outlined" onClick={load} sx={{ minWidth: 110 }}>
+              {tQuote("toolbar.refresh", "Refresh")}
+            </Button>
             <Chip
               label={tQuote(
-                Number(quoteCountLabel) === 1 ? "toolbar.countLabel_one" : "toolbar.countLabel_other",
-                Number(quoteCountLabel) === 1 ? "{{count}} quote" : "{{count}} quotes",
-                { count: quoteCountLabel }
+              Number(quoteCountLabel) === 1 ? "toolbar.countLabel_one" : "toolbar.countLabel_other",
+              Number(quoteCountLabel) === 1 ? "{{count}} quote" : "{{count}} quotes",
+              { count: quoteCountLabel }
               )}
               variant="outlined"
-              sx={{ alignSelf: { xs: "flex-start", xl: "center" }, fontWeight: 700 }}
+              sx={documentFlag()}
             />
-          </Stack>
+          </Box>
         </Stack>
       </Paper>
 
@@ -837,6 +743,7 @@ export default function QuoteRequestsPage({ createNonce, onNavigate }) {
       )}
 
       <FinancePagination
+        wrap
         pagination={pagination}
         page={page}
         perPage={perPage}
@@ -851,9 +758,9 @@ export default function QuoteRequestsPage({ createNonce, onNavigate }) {
         <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pr: 1.5 }}>
           <Stack spacing={0.25}>
             <Typography variant="h6" fontWeight={800}>{tQuote("expanded.title", "Quote Requests")}</Typography>
-            <Typography variant="body2" color="text.secondary">{tQuote("expanded.description", "Expanded working view with sticky actions and full request columns.")}</Typography>
+            <Typography variant="body2" color="text.secondary">{tQuote("expanded.description", "Full request columns. Scroll horizontally to see all actions.")}</Typography>
           </Stack>
-          <IconButton onClick={() => setExpandedOpen(false)}>
+          <IconButton aria-label={t("common.close", { defaultValue: "Close" })} onClick={() => setExpandedOpen(false)}>
             <CloseIcon />
           </IconButton>
         </DialogTitle>

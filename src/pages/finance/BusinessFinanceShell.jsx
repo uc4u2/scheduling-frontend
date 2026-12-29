@@ -117,14 +117,22 @@ export default function BusinessFinanceShell({ viewKey = "finance-overview", onN
     handleNavigate("finance-reports");
   }, [handleNavigate]);
 
+  const helpButton = useMemo(() => (
+    <Tooltip title={t("manager.finance.help.tooltip", { defaultValue: "See how quotes, jobs, field reports, reviews, and month-end fit together." })}>
+      <Button variant="outlined" startIcon={<HelpOutlineIcon />} onClick={() => setHelpOpen(true)}>
+        {t("manager.finance.help.button", { defaultValue: "How it works" })}
+      </Button>
+    </Tooltip>
+  ), [t]);
+
   const content = useMemo(() => {
     switch (activeTab) {
       case "finance-quotes":
-        return <QuoteRequestsPage createNonce={quickAction?.type === "quote" ? quickAction.nonce : 0} onNavigate={handleNavigate} />;
+        return <QuoteRequestsPage helpButton={helpButton} createNonce={quickAction?.type === "quote" ? quickAction.nonce : 0} onNavigate={handleNavigate} />;
       case "finance-clients":
         return <FinanceClientsPage />;
       case "finance-estimates":
-        return <EstimatesPage createNonce={quickAction?.type === "estimate" ? quickAction.nonce : 0} onNavigate={handleNavigate} />;
+        return <EstimatesPage helpButton={helpButton} createNonce={quickAction?.type === "estimate" ? quickAction.nonce : 0} onNavigate={handleNavigate} />;
       case "finance-invoices":
         return <FinanceInvoicesPage onNavigate={handleNavigate} />;
       case "finance-work-orders":
@@ -170,18 +178,14 @@ export default function BusinessFinanceShell({ viewKey = "finance-overview", onN
       default:
         return <FinanceOverviewPage onNavigate={handleNavigate} onQuickAction={handleQuickAction} />;
     }
-  }, [activeTab, handleNavigate, handleQuickAction, quickAction]);
+  }, [activeTab, handleNavigate, handleQuickAction, helpButton, quickAction]);
 
   return (
     <ManagementFrame title={null} subtitle={null} fullWidth contentSx={{ p: { xs: 1.5, md: 2.5 } }}>
       <Stack spacing={2.5}>
-        <Stack direction="row" justifyContent="flex-start">
-          <Tooltip title={t("manager.finance.help.tooltip", { defaultValue: "See how quotes, jobs, field reports, reviews, and month-end fit together." })}>
-            <Button variant="outlined" startIcon={<HelpOutlineIcon />} onClick={() => setHelpOpen(true)}>
-              {t("manager.finance.help.button", { defaultValue: "How it works" })}
-            </Button>
-          </Tooltip>
-        </Stack>
+        {activeTab !== "finance-quotes" && activeTab !== "finance-estimates" && (
+          <Stack direction="row" justifyContent="flex-start">{helpButton}</Stack>
+        )}
 
         <Paper
           variant="outlined"

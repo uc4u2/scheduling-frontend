@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { financeToolbar, documentFilters } from "./components/FinanceDocumentLayout";
 import {
   Alert,
   Box,
@@ -422,8 +423,8 @@ export default function ExpensesPage({ createNonce, shortcutState = null, onNavi
 
   return (
     <Stack spacing={2}>
-      <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} justifyContent="space-between">
-        <Stack direction={{ xs: "column", md: "row" }} spacing={1.5}>
+      <Stack spacing={1.5}>
+        <Box sx={documentFilters}>
           <TextField
             size="small"
             label={tExpenses("toolbar.searchExpenses", "Search expenses")}
@@ -436,7 +437,7 @@ export default function ExpensesPage({ createNonce, shortcutState = null, onNavi
               if (e.key === "Enter") load();
             }}
           />
-          <FormControl size="small" sx={{ minWidth: 190 }}>
+          <FormControl size="small">
             <InputLabel>{tExpenses("toolbar.expenseCategory", "Expense Category")}</InputLabel>
             <Select label={tExpenses("toolbar.expenseCategory", "Expense Category")} value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(1); }}>
               <MenuItem value="">{tExpenses("toolbar.allExpenseCategories", "All expense categories")}</MenuItem>
@@ -445,14 +446,14 @@ export default function ExpensesPage({ createNonce, shortcutState = null, onNavi
               ))}
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ minWidth: 180 }}>
+          <FormControl size="small">
             <InputLabel>{tExpenses("toolbar.receiptStatus", "Receipt status")}</InputLabel>
             <Select label={tExpenses("toolbar.receiptStatus", "Receipt status")} value={missingReceipt} onChange={(e) => { setMissingReceipt(e.target.value); setPage(1); }}>
               <MenuItem value="">{tExpenses("toolbar.allExpenses", "All expenses")}</MenuItem>
               <MenuItem value="true">{tExpenses("toolbar.missingReceipts", "Missing receipts")}</MenuItem>
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ minWidth: 190 }}>
+          <FormControl size="small">
             <InputLabel>{tExpenses("toolbar.sourceType", "Source / type")}</InputLabel>
             <Select
               label={tExpenses("toolbar.sourceType", "Source / type")}
@@ -472,7 +473,7 @@ export default function ExpensesPage({ createNonce, shortcutState = null, onNavi
               <MenuItem value="generated_drafts">{tExpenses("toolbar.sourceTypeOptions.generatedDrafts", "Generated recurring drafts")}</MenuItem>
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ minWidth: 210 }}>
+          <FormControl size="small">
             <InputLabel>{tExpenses("toolbar.reviewFilter", "Review state")}</InputLabel>
             <Select
               label={tExpenses("toolbar.reviewFilter", "Review state")}
@@ -485,7 +486,7 @@ export default function ExpensesPage({ createNonce, shortcutState = null, onNavi
               <MenuItem value="excluded">{tExpenses("toolbar.reviewFilterOptions.excluded", "Excluded")}</MenuItem>
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ minWidth: 210 }}>
+          <FormControl size="small">
             <InputLabel>{tExpenses("toolbar.readinessFilter", "Readiness")}</InputLabel>
             <Select
               label={tExpenses("toolbar.readinessFilter", "Readiness")}
@@ -498,14 +499,18 @@ export default function ExpensesPage({ createNonce, shortcutState = null, onNavi
               <MenuItem value="ready_for_accountant">{tExpenses("toolbar.readinessFilterOptions.readyForAccountant", "Ready for accountant")}</MenuItem>
             </Select>
           </FormControl>
-          <ThemedDateField size="small" label={tExpenses("toolbar.from", "From")} value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} />
-          <ThemedDateField size="small" label={tExpenses("toolbar.to", "To")} value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} />
-          <Button variant="outlined" onClick={load}>{tExpenses("toolbar.refresh", "Refresh")}</Button>
-        </Stack>
-        <Stack direction={{ xs: "column", md: "row" }} spacing={1.5}>
-          <Button variant="outlined" onClick={() => setExpenseAuditOpen(true)}>{tExpenses("toolbar.activityLog", "Activity log")}</Button>
-          <Button variant="outlined" onClick={() => setCategoryDialogOpen(true)}>{tExpenses("toolbar.addExpenseCategory", "Add Expense Category")}</Button>
-          <Button variant="contained" onClick={() => { setEditing(null); setDialogOpen(true); }}>{tExpenses("toolbar.addExpense", "Add Expense")}</Button>
+        </Box>
+        <Stack direction="row" flexWrap="wrap" useFlexGap gap={1.5} justifyContent="space-between">
+          <Box sx={financeToolbar}>
+            <ThemedDateField size="small" label={tExpenses("toolbar.from", "From")} value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} />
+            <ThemedDateField size="small" label={tExpenses("toolbar.to", "To")} value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} />
+            <Button variant="outlined" onClick={load}>{tExpenses("toolbar.refresh", "Refresh")}</Button>
+            </Box>
+          <Box sx={financeToolbar}>
+            <Button variant="outlined" onClick={() => setExpenseAuditOpen(true)}>{tExpenses("toolbar.activityLog", "Activity log")}</Button>
+            <Button variant="outlined" onClick={() => setCategoryDialogOpen(true)}>{tExpenses("toolbar.addExpenseCategory", "Add Expense Category")}</Button>
+            <Button variant="contained" onClick={() => { setEditing(null); setDialogOpen(true); }}>{tExpenses("toolbar.addExpense", "Add Expense")}</Button>
+          </Box>
         </Stack>
       </Stack>
 

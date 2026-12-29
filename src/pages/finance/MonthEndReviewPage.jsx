@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { financeToolbar } from "./components/FinanceDocumentLayout";
 import {
   Alert,
   Box,
@@ -160,9 +161,9 @@ export default function MonthEndReviewPage() {
       />
 
       <Paper variant="outlined" sx={{ p: 2, borderRadius: 1 }}>
-        <Stack direction={{ xs: "column", md: "row" }} spacing={1.5}>
-          <ThemedDateField fullWidth label={tMonthEnd("filters.from", "From")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-          <ThemedDateField fullWidth label={tMonthEnd("filters.to", "To")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+        <Box sx={financeToolbar}>
+          <ThemedDateField size="small" label={tMonthEnd("filters.from", "From")} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+          <ThemedDateField size="small" label={tMonthEnd("filters.to", "To")} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
           <Button variant="contained" onClick={load}>{tMonthEnd("filters.refresh", "Refresh")}</Button>
           <Button variant="outlined" onClick={handleExport} disabled={exporting}>{exporting ? tMonthEnd("filters.preparingCsv", "Preparing CSV...") : tMonthEnd("filters.downloadCsv", "Download CSV")}</Button>
           <Button variant="outlined" onClick={handlePrepareAccountantPackage} disabled={preparingPackage}>
@@ -170,7 +171,7 @@ export default function MonthEndReviewPage() {
               ? tMonthEnd("filters.preparingPackage", "Preparing package...")
               : tMonthEnd("filters.prepareAccountantPackage", "Prepare accountant package")}
           </Button>
-        </Stack>
+        </Box>
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
           {tMonthEnd(
             "filters.packageHelper",
