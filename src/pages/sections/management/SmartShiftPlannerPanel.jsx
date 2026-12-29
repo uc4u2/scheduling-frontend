@@ -36,7 +36,10 @@ import ThemedDateField, { ThemedTimeField } from "../../../components/ui/ThemedD
 import ShiftAdminAuditTimeline from "../ShiftAdminAuditTimeline";
 import { teamDates, displayDate } from "./TeamSchedule";
 import TeamAvailabilitySetup from "./TeamAvailabilitySetup";
-import { availabilityIndex, canApplySuggestion, explainWarnings, plannerSelection } from "./smartShiftPlanning";
+import {
+  availabilityIndex, canApplySuggestion, endDateForWeeks, explainWarnings,
+  MAX_AVAILABILITY_WRITES, MAX_SUGGEST_RANGE_WEEKS, plannerSelection, rangeSpanDays,
+} from "./smartShiftPlanning";
 import TutorialHelpCard from "../../../components/tutorials/TutorialHelpCard";
 import { SHIFT_MANAGEMENT_TUTORIAL_GROUP } from "../../../tutorials/appTutorialCatalog";
 
@@ -44,7 +47,6 @@ const ALL_EMPLOYEES_VALUE = "__ALL_EMPLOYEES__";
 const DEFAULT_VISIBLE_SUGGESTIONS = 50;
 const RUNS_PAGE_SIZE = 20;
 const MAX_SUGGEST_RANGE_DAYS = 366;
-const MAX_SUGGEST_RANGE_WEEKS = 52;
 
 const DEFAULT_COVERAGE = {
   coverage_id: "",
@@ -115,13 +117,6 @@ const buildWeekKeysInRange = (startDate, endDate) => {
     cursor = cursor.plus({ days: 1 });
   }
   return Array.from(out).sort();
-};
-
-const rangeSpanDays = (startDate, endDate) => {
-  const start = DateTime.fromISO(startDate || "");
-  const end = DateTime.fromISO(endDate || "");
-  if (!start.isValid || !end.isValid) return null;
-  return Math.floor(end.startOf("day").diff(start.startOf("day"), "days").days) + 1;
 };
 
 const toPlannerWeekday = (dt) => {
@@ -196,7 +191,6 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
 
   const [includeRecruiterIds, setIncludeRecruiterIds] = useState(null);
   const [selectedDepartment, setSelectedDepartment] = useState("");
-  const [weeksSpan, setWeeksSpan] = useState(4);
   const [targetShiftsPerWeek, setTargetShiftsPerWeek] = useState(1);
   const [onlyWithAvailability, setOnlyWithAvailability] = useState(false);
   const [includeManagers, setIncludeManagers] = useState(false);
@@ -459,13 +453,9 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     ]);
   };
 
-  const applyRangeByWeeks = (weeksInput = weeksSpan) => {
-    const weeks = Math.max(1, Math.min(MAX_SUGGEST_RANGE_WEEKS, Number(weeksInput) || 1));
-    const start = DateTime.fromISO(range.start_date);
-    if (!start.isValid) return;
-    const end = start.plus({ weeks }).minus({ days: 1 }).toFormat("yyyy-MM-dd");
-    setWeeksSpan(weeks);
-    setRange((prev) => ({ ...prev, end_date: end }));
+  const applyRangeByWeeks = weeks => {
+    const end = endDateForWeeks(range.start_date, weeks);
+    if (end) setRange(prev => ({ ...prev, end_date: end }));
   };
 
   const fetchRuns = useCallback(
@@ -666,7 +656,7 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
     setError("");
     setSuccess("");
     let created = 0;
-    let skipped = 0;
+    const duplicates = [];
     try {
       for (const rule of plan) {
         try {
@@ -674,12 +664,19 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
           created += 1;
         } catch (e) {
           if (e?.response?.status !== 409 || e?.response?.data?.error !== "duplicate_rule") throw e;
-          skipped += 1;
+          duplicates.push(rule);
         }
       }
-      setSuccess(`Created ${created} availability rules. Skipped ${skipped} duplicates.`);
+      const result = `Created ${created} of ${plan.length} reviewed availability rules.`;
+      if (duplicates.length) {
+        const skipped = duplicates.map(rule => `${recruiterNameById.get(rule.recruiter_id)} (${DOW[rule.day_of_week].label})`);
+        setError(`${result} Already on file: ${skipped.join(", ")}. Existing rules were kept.`);
+      } else {
+        setSuccess(result);
+      }
     } catch {
-      setError(`Stopped after creating ${created} rules. Review availability before trying again.`);
+      const rule = plan[created + duplicates.length];
+      setError(`Saved ${created} of ${plan.length} reviewed rules. ${duplicates.length} already existed. Could not confirm ${recruiterNameById.get(rule.recruiter_id)} on ${DOW[rule.day_of_week].label}. Remaining requests stopped. Review availability before retrying.`);
     } finally {
       setSetupOpen(false);
       await loadAvailabilityPresence();
@@ -1201,15 +1198,6 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 onChange={(e) => setRange((p) => ({ ...p, end_date: e.target.value }))}
                 sx={{ width: { xs: "100%", md: "auto" } }}
               />
-              <FormControl size="small" sx={{ minWidth: { xs: "100%", md: 150 }, width: { xs: "100%", md: "auto" } }}>
-                <InputLabel>Plan weeks</InputLabel>
-                <Select label="Plan weeks" value={weeksSpan} onChange={(e) => setWeeksSpan(Number(e.target.value))}>
-                  <MenuItem value={1}>1 week</MenuItem>
-                  <MenuItem value={4}>4 weeks</MenuItem>
-                  <MenuItem value={12}>12 weeks</MenuItem>
-                  <MenuItem value={52}>52 weeks</MenuItem>
-                </Select>
-              </FormControl>
               {showAdvanced ? (
                 <TextField
                   fullWidth
@@ -1222,12 +1210,16 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
               ) : null}
             </Stack>
 
-            <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>
-              <Button variant="outlined" fullWidth={false} sx={{ width: { xs: "100%", md: "auto" } }} onClick={() => applyRangeByWeeks()}>Set end date from weeks</Button>
-              <Button size="small" onClick={() => applyRangeByWeeks(1)}>1w</Button>
-              <Button size="small" onClick={() => applyRangeByWeeks(4)}>4w</Button>
-              <Button size="small" onClick={() => applyRangeByWeeks(12)}>12w</Button>
-              <Button size="small" onClick={() => applyRangeByWeeks(52)}>52w</Button>
+            <Typography variant="body2" aria-live="polite">
+              {planningRangeDays > 0 ? `Planning period: ${planningRangeDays} ${planningRangeDays === 1 ? "day" : "days"}` : "Choose valid start and end dates."}
+            </Typography>
+            <Stack direction="row" gap={0.5} alignItems="center" flexWrap="wrap" useFlexGap>
+              <Typography variant="body2" color="text.secondary">Set end date from start</Typography>
+              {[1, 4, 12, MAX_SUGGEST_RANGE_WEEKS].map(weeks => (
+                <Button key={weeks} size="small" disabled={!range.start_date} onClick={() => applyRangeByWeeks(weeks)}>
+                  {weeks}w
+                </Button>
+              ))}
             </Stack>
             </Stack>
           </Paper>
@@ -1326,6 +1318,9 @@ const SmartShiftPlannerPanel = ({ recruiters = [], departments = [], shifts = []
                 onClick={() => setSetupOpen(true)} disabled={loading || !availability || !effectiveRecruiterIds.length}>
                 Set Team Availability
               </Button>
+              <Typography variant="body2" color="text.secondary" sx={{ alignSelf: "center" }}>
+                Up to {MAX_AVAILABILITY_WRITES} new rules per confirmation
+              </Typography>
             </Stack>
 
             <Stack direction="row" spacing={0.85} sx={{ mt: 0.15 }} flexWrap="wrap" useFlexGap>

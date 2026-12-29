@@ -1,4 +1,20 @@
+import { DateTime } from "luxon";
+
 export const MAX_AVAILABILITY_WRITES = 25;
+export const MAX_SUGGEST_RANGE_WEEKS = 52;
+
+export function rangeSpanDays(startDate, endDate) {
+  const start = DateTime.fromISO(startDate || "");
+  const end = DateTime.fromISO(endDate || "");
+  if (!start.isValid || !end.isValid) return null;
+  return Math.floor(end.startOf("day").diff(start.startOf("day"), "days").days) + 1;
+}
+
+export function endDateForWeeks(startDate, weeks) {
+  const start = DateTime.fromISO(startDate || "");
+  if (!start.isValid || !Number.isInteger(weeks) || weeks < 1 || weeks > MAX_SUGGEST_RANGE_WEEKS) return null;
+  return start.plus({ weeks }).minus({ days: 1 }).toISODate();
+}
 
 export function availabilityIndex(rules, exceptions, range) {
   const submitted = new Set();

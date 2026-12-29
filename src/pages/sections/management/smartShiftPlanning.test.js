@@ -1,7 +1,10 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import TeamAvailabilitySetup from "./TeamAvailabilitySetup";
-import { availabilityIndex, availabilityPlan, canApplySuggestion, explainWarnings, plannerSelection } from "./smartShiftPlanning";
+import {
+  availabilityIndex, availabilityPlan, canApplySuggestion, endDateForWeeks,
+  explainWarnings, plannerSelection, rangeSpanDays,
+} from "./smartShiftPlanning";
 
 const period = { start_date: "2027-01-11", end_date: "2027-01-17" };
 const team = [{ id: 10, name: "Maya Chen" }, { id: 20, name: "Aisha Evans" }, { id: 30, name: "Daniel Patel" }];
@@ -13,6 +16,34 @@ const availability = availabilityIndex(
     { recruiter_id: 20, exception_type: "unavailable_all_day", date: "2027-01-15" },
   ], period
 );
+
+test.each([
+  ["2027-03-08", 1, "2027-03-14"],
+  ["2027-12-20", 4, "2028-01-16"],
+  ["2027-10-31", 12, "2028-01-22"],
+  ["2027-01-11", 52, "2028-01-09"],
+])("week shortcut starting %s sets the inclusive end of %i weeks", (start, weeks, end) => {
+  expect(endDateForWeeks(start, weeks)).toEqual(end);
+  expect(rangeSpanDays(start, end)).toEqual(weeks * 7);
+  expect(rangeSpanDays(start, start)).toEqual(1);
+});
+
+test("setup shows exclusions and prevents more than 25 writes before review", () => {
+  const onConfirm = jest.fn();
+  const employees = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, name: "Employee " + (i + 1) }));
+  const selected = employees.map(e => e.id);
+  render(<TeamAvailabilitySetup employees={employees} selected={selected} timezone="America/Toronto"
+    availability={availabilityIndex([{ recruiter_id: 1, day_of_week: 0, status: "active" }], [], period)}
+    onConfirm={onConfirm} />);
+  expect(screen.getByText(/Up to 25 new weekly rules/)).toBeTruthy();
+  expect(screen.getByText("5 employees · 25 new weekly rules")).toBeTruthy();
+  expect(screen.getByText(/Employee 1 \(existing availability record\)/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Only employees/ }));
+  expect(screen.getByText("6 employees · 29 new weekly rules")).toBeTruthy();
+  expect(screen.getByText(/Employee 1 \(Mon\)/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Review rules" })).toBeDisabled();
+  expect(onConfirm).not.toHaveBeenCalled();
+});
 
 test("availability filtering never treats an empty selection as everyone", () => {
   expect(plannerSelection(team, null, true, availability)).toEqual({

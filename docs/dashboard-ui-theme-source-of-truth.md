@@ -151,7 +151,7 @@ Known fixed areas include:
 
 ## Shift Management
 
-The manager route `/manager/team` uses `src/NewManagementDashboard.js` and `src/pages/sections/Team.js` for Classic and Signature. Team week runs Monday through Sunday. Team day uses employee-local time, and phones show an employee agenda for the selected day. The Calendar option retains FullCalendar and its existing drag, resize and confirmation workflows.
+The manager route `/manager/team` uses `src/NewManagementDashboard.js` and `src/pages/sections/Team.js` for Classic and Signature. Team Week and the workforce Calendar display Monday through Sunday. FullCalendar uses `firstDay: 1` for this route. Team Day uses employee-local time, and phones show an employee agenda for the selected day. Calendar retains its existing drag, resize and confirmation workflows.
 
 The team views in `src/pages/sections/management/TeamSchedule.jsx` use the existing `/automation/shifts/range` feed. The weekly total counts each assigned, accepted, in-progress or completed work shift once, in its employee-local start week. An overnight shift can appear on two dates. Scheduled instants take priority over clock punches. The elapsed duration includes breaks and accounts for DST. This is a planning total. Worked and payable hours come from the existing attendance and payroll workflows.
 
@@ -163,13 +163,17 @@ The approved candidate is `b4fa8b761ff3fbd94fb6f6c3e74d2bb03df8e4ed`. Its verifi
 
 ### Smart Shift and manual assignment
 
-The local Smart Shift follow-up starts from the deployed workforce revision `285b6b7791699cd39a9eb663643e3bcfe5c6ed91` (Render `dep-dcpjg88ae00c738t4030`). Revert the follow-up commit to restore the deployed presentation. No database changes are involved.
+The Smart Shift follow-up `9b2e399e65efb72a96532329301767cd755ebd75` and final range corrections build on the workforce release `285b6b7791699cd39a9eb663643e3bcfe5c6ed91` (Render `dep-dcpjg88ae00c738t4030`). This is the immediate frontend rollback target. Verify the exact live SHA and deployment ID in the final Render guard record before rollback. The Windows recovery folder `Schedulaa-Recovery/Smart-Shift-9b2e399e65ef` contains the reviewed follow-up patch and restore instructions. No database changes are involved.
+
+Smart Shift starts on the current Monday and ends on Sunday. Start and end dates determine the inclusive duration and the request. The 1, 4, 12 and 52 week shortcuts set the end date relative to the chosen start. A manual date change immediately updates the displayed duration. Weekly payroll and Smart Shift use Monday-based workweeks independently of the calendar presentation.
 
 Assign Shift still submits the existing single, multiple or recurring assignment form. The dialog shows the submission roster. Smart Shift uses `SmartShiftPlannerPanel.jsx` and `smartShiftPlanning.js` for Planning & Employees, Coverage Requirements and Review & Apply. The team selector starts with everyone in scope. An explicit empty selection prevents generation. Fill Gaps further narrows the eligible employees to those below target in the loaded schedule.
 
 The submitted availability switch filters the pool by active rules and available exceptions in the period. The server always checks the requested hours, exceptions, leave, overlap and weekly limits. A failed availability read remains unknown and can be retried. A missing match may reflect hours, dates or location. The service returns a leading rejection reason per uncovered seat, so the planner cannot infer each employee's individual cause from that result.
 
-Set Team Availability reviews new recurring rules before writing. It skips existing weekdays and defaults to employees without any rules or exceptions. The current API saves one rule per request. Each confirmation is capped at 25 sequential writes. A partial failure stops the batch and reloads availability. Existing coverage stays in place.
+Set Team Availability displays the 25-rule limit before review. It identifies excluded staff and occupied weekdays, then requires confirmation for new recurring rules. The default includes employees without rules or exceptions. The existing API saves one rule per request. Duplicate responses are reported separately. A failed request stops the batch, reports confirmed writes and reloads availability. Existing coverage stays in place.
+
+A future bulk endpoint would need tenant and manager checks, server-side validation, duplicate protection, audit history and per-rule outcomes so managers can safely retry larger batches. This release uses the existing single-rule contract.
 
 Review totals refer to the generated period. Week counts use the same Monday-first dates as Team Week. Selections may span filtered or hidden groups. Already applied counts refer to the current run. Missing coverage counts requested seats without generated suggestions. Saved run details omit requested coverage, so historical requested and missing counts display as unavailable.
 

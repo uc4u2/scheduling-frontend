@@ -3865,6 +3865,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
   // shared props for Week/Day calendars
   const baseCalProps = {
     plugins: [timeGridPlugin, dayGridPlugin, interactionPlugin],
+    firstDay: 1,
     events: calendarEvents,
     editable: true,
     selectable: true,
@@ -4400,6 +4401,9 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
           <ToggleButton value="day">Team day</ToggleButton>
           <ToggleButton value="calendar">Calendar</ToggleButton>
         </ToggleButtonGroup>
+        {(scheduleView === "week" || scheduleView === "calendar") && (
+          <Typography variant="body2" color="text.secondary">Weeks run Monday through Sunday</Typography>
+        )}
         <Button size="small" onClick={() => setCompactDensity(value => !value)}
           aria-pressed={compactDensity}>{compactDensity ? "Standard" : "Compact"}</Button>
         {!isSmDown && <Button size="small" onClick={() => setExpanded(value => !value)}

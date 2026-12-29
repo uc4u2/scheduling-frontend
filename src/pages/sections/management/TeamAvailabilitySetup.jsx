@@ -19,8 +19,16 @@ export default function TeamAvailabilitySetup({ employees, selected, availabilit
   const [missingOnly, setMissingOnly] = useState(true);
   const [review, setReview] = useState(false);
   const validZone = Boolean(zone && DateTime.now().setZone(zone).isValid);
+  const validTime = validZone && Boolean(start && end && end > start);
   const plan = availabilityPlan(ids, availability, { days, start, end, timezone: validZone ? zone : "", missingOnly });
   const affected = employees.filter(e => plan.some(rule => rule.recruiter_id === Number(e.id)));
+  const skipped = employees.filter(e => ids.includes(Number(e.id))).map(employee => {
+    const id = Number(employee.id);
+    const name = employee.name || [employee.first_name, employee.last_name].join(" ");
+    if (missingOnly && availability.recorded.has(id)) return `${name} (existing availability record)`;
+    const occupied = days.filter(day => availability.weekdays.has(id + ":" + day));
+    return occupied.length ? `${name} (${occupied.map(day => weekdays[day]).join(", ")})` : null;
+  }).filter(Boolean);
   const tooMany = plan.length > MAX_AVAILABILITY_WRITES;
   const valid = plan.length > 0 && !tooMany;
   const summary = `${affected.length} employees · ${plan.length} new weekly rules`;
@@ -29,6 +37,9 @@ export default function TeamAvailabilitySetup({ employees, selected, availabilit
       <DialogTitle id="availability-setup-title">{review ? "Confirm team availability" : "Set team availability"}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
+          <Typography variant="body2" color="text.secondary">
+            Up to {MAX_AVAILABILITY_WRITES} new weekly rules per confirmation. Each employee and weekday counts as one rule.
+          </Typography>
           {review ? (
             <>
               <Typography fontWeight={700}>{summary}</Typography>
@@ -70,10 +81,16 @@ export default function TeamAvailabilitySetup({ employees, selected, availabilit
               <TimezoneSelect value={zone} onChange={setZone} showQuickAction={false} />
               <Typography variant="body2">Days with an existing rule are skipped. Exceptions continue to apply. No shifts will be created.</Typography>
               <Typography fontWeight={700} aria-live="polite">{summary}</Typography>
-              {tooMany && <Alert severity="warning">Select fewer employees or days. This API saves one rule at a time, up to {MAX_AVAILABILITY_WRITES} per confirmation.</Alert>}
-              {(!validZone || !start || !end || end <= start) && <Alert severity="warning">Choose a valid timezone and an end time after the start time.</Alert>}
-              {!plan.length && <Typography variant="body2">Select employees and days without existing rules.</Typography>}
+              {tooMany && <Alert severity="warning">Select fewer employees or days before reviewing.</Alert>}
+              {!validTime && <Alert severity="warning">Choose a valid timezone and an end time after the start time.</Alert>}
+              {validTime && !plan.length && <Typography variant="body2">Select employees and days without existing rules.</Typography>}
             </>
+          )}
+          {validTime && days.length > 0 && skipped.length > 0 && (
+            <Alert severity="info">
+              Existing records will be kept. Skipped {ids.length * days.length - plan.length} employee-day combinations.
+              <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>{skipped.join(" · ")}</Typography>
+            </Alert>
           )}
         </Stack>
       </DialogContent>
