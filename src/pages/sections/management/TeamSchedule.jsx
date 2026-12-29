@@ -7,6 +7,7 @@ import {
 import { ChevronLeft, ChevronRight, Add } from "@mui/icons-material";
 import { addDays, format, parseISO, startOfWeek } from "date-fns";
 import { DateTime } from "luxon";
+import { DragPreview, useShiftDrag } from "./ShiftDrag";
 
 // Clock punches can replace clock_in/out. Keep the team's planned span
 // independent of attendance, using the original UTC schedule when supplied.
@@ -88,27 +89,43 @@ export function scheduleRows({ employees, dates, events, availability, search })
 export const displayDate = date => format(parseISO(date), "EEE, MMM d");
 const initials = name => name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("");
 
-function ShiftBlock({ segment, compact, onEdit, timeline }) {
+function ShiftBlock({ segment, compact, onEdit, timeline, drag }) {
   const { event, from, to, overnight } = segment;
   const p = event.extendedProps;
   const status = p.timeOff ? p.leave_display_label || "Time off" :
     p.hours == null ? "Schedule unknown" : (p.status || "assigned").replaceAll("_", " ");
   const detail = [p.recruiter_name, displayDate(event.start.slice(0, 10)), p.local_start_time,
     "to", overnight && displayDate(event.end.slice(0, 10)), p.local_end_time, p.timezone, status, p.location].filter(Boolean).join(" ");
+  const movable = drag && event.editable;
   const position = timeline && {
     ml: (minutes(from) - timeline.start) / 60 * timeline.scale + "px",
     width: (minutes(to) - minutes(from)) / 60 * timeline.scale + "px",
   };
   return (
     <Tooltip title={detail} arrow disableTouchListener>
-      <Box component="button" type="button" aria-label={detail} onClick={() => onEdit(event)}
+      <Box component="button" type="button" aria-label={detail}
+        onClick={e => movable ? drag.click(e, onEdit, event) : onEdit(event)}
+        onPointerDown={movable ? e => drag.start(e, event, timeline, e.target.dataset.dragHandle || "move") : undefined}
+        onPointerMove={movable ? drag.move : undefined}
+        onPointerUp={movable ? drag.finish : undefined}
+        onPointerCancel={movable ? drag.cancel : undefined}
+        onLostPointerCapture={movable ? drag.cancel : undefined}
         sx={{
-          textAlign: "left", cursor: "pointer", border: 1, borderLeftWidth: 4, borderColor: p.timeOff ? "warning.main" : event.borderColor,
+          textAlign: "left", cursor: movable ? "grab" : "pointer", position: "relative", border: 1,
+          ...(movable && { userSelect: "none", opacity: drag.preview?.shift.id === event.id ? 0.5 : 1 }), borderLeftWidth: 4, borderColor: p.timeOff ? "warning.main" : event.borderColor,
           borderRadius: 1, px: 0.75, py: compact ? 0.25 : 0.65, minHeight: compact ? 36 : 46,
           bgcolor: p.timeOff ? "action.hover" : event.backgroundColor, color: "text.primary", width: "100%", ...position,
           textDecoration: p.status === "cancelled" ? "line-through" : undefined,
           "&:hover": { boxShadow: 1 }, "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main" },
         }}>
+        {movable && timeline && ["start", "end"].map(edge => (
+          <Box key={edge} component="span" aria-hidden="true" data-drag-handle={edge}
+            sx={{ position: "absolute", [edge === "start" ? "left" : "right"]: 0, top: 0, bottom: 0,
+              width: 10, cursor: "ew-resize", touchAction: "none", bgcolor: "action.hover",
+              "&:hover": { bgcolor: "action.selected" } }} />
+        ))}
+        {movable && <Box component="span" data-drag-handle="move" aria-hidden="true"
+          sx={{ float: "right", px: 0.75, cursor: "grab", touchAction: "none", fontSize: 14 }}>⠿</Box>}
         <Typography fontSize={13} fontWeight={700} noWrap>{from}–{to}{overnight ? " · Overnight" : ""}</Typography>
         <Typography fontSize={12} textTransform="capitalize" noWrap>{status}{p.location && !compact ? " · " + p.location : ""}</Typography>
       </Box>
@@ -133,14 +150,14 @@ function Employee({ row, week, compact }) {
   );
 }
 
-function Cell({ row, date, index, compact, timeline, onEdit, onAssign }) {
+function Cell({ row, date, index, compact, timeline, onEdit, onAssign, drag }) {
   const cell = row.cells[index];
   const { employee } = row;
   const archived = employee.is_active === false || employee.status === "archived";
   return (
-    <Stack spacing={0.5} sx={{ minWidth: timeline ? (timeline.end - timeline.start) / 60 * timeline.scale : 0 }}>
+    <Stack spacing={0.5} useFlexGap sx={{ minWidth: timeline ? (timeline.end - timeline.start) / 60 * timeline.scale : 0 }}>
       {cell.shifts.map(segment => (
-        <ShiftBlock key={segment.event.id} segment={segment} compact={compact} onEdit={onEdit} timeline={timeline} />
+        <ShiftBlock key={segment.event.id} segment={segment} compact={compact} onEdit={onEdit} timeline={timeline} drag={drag} />
       ))}
       {cell.slots.map(slot => (
         <Typography key={slot.id} fontSize={12} color="text.secondary">
@@ -160,7 +177,7 @@ function Cell({ row, date, index, compact, timeline, onEdit, onAssign }) {
 
 const sticky = { position: "sticky", bgcolor: "background.paper" };
 
-function ScheduleGrid({ dates, rows, compact, onEdit, onAssign }) {
+function ScheduleGrid({ dates, rows, compact, onEdit, onAssign, drag }) {
   const week = dates.length > 1;
   const [allHours, setAllHours] = useState(false);
   const segments = !week && rows.flatMap(row => row.cells[0].shifts);
@@ -217,12 +234,19 @@ function ScheduleGrid({ dates, rows, compact, onEdit, onAssign }) {
                   <Employee row={row} compact={compact} week={week} />
                 </TableCell>
                 {dates.map((date, index) => (
-                  <TableCell key={date} sx={{ verticalAlign: "top",
+                  <TableCell key={date} data-employee={row.employee.id} data-shift-date={date}
+                    sx={{ verticalAlign: "top",
+                    ...(drag?.preview?.target?.dataset.employee === String(row.employee.id) &&
+                      drag.preview.target.dataset.shiftDate === date && {
+                        outline: "2px solid", outlineOffset: -2,
+                        outlineColor: drag.preview.proposal ? "primary.main" : "error.main",
+                        bgcolor: "action.hover",
+                      }),
                     ...(timeline && { p: "0 !important", backgroundImage: theme =>
                       `repeating-linear-gradient(to right, transparent 0 ${widths - 1}px, ${theme.palette.divider} ${widths - 1}px ${widths}px)` }),
                   }}>
                     <Cell row={row} date={date} index={index} compact={compact} timeline={timeline}
-                      onEdit={onEdit} onAssign={onAssign} />
+                      onEdit={onEdit} onAssign={onAssign} drag={drag} />
                   </TableCell>
                 ))}
               </TableRow>
@@ -234,10 +258,11 @@ function ScheduleGrid({ dates, rows, compact, onEdit, onAssign }) {
   );
 }
 
-export default function TeamSchedule({ search = "", date, view, compact, employees, events, availability, onEdit, onAssign, onDate, loading, error }) {
+export default function TeamSchedule({ search = "", date, view, compact, employees, events, availability, onEdit, onAssign, onDate, loading, error, onMove }) {
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down("sm"));
   const week = view === "week" && !phone;
+  const drag = useShiftDrag(onMove, employees);
   const dates = useMemo(() => teamDates(date, week), [date, week]);
   const rows = useMemo(() => scheduleRows({ employees, dates, events, availability, search }),
     [employees, dates, events, availability, search]);
@@ -250,15 +275,16 @@ export default function TeamSchedule({ search = "", date, view, compact, employe
   return (
     <Stack spacing={1.5} sx={{ mb: 3, minWidth: 0 }}>
       <Stack direction="row" alignItems="center" gap={1} useFlexGap flexWrap="wrap">
-        <IconButton aria-label={week ? "Previous week" : "Previous day"} onClick={() => move(-1)}><ChevronLeft /></IconButton>
+        <IconButton data-shift-week={week ? -1 : undefined} aria-label={week ? "Previous week" : "Previous day"} onClick={() => move(-1)}><ChevronLeft /></IconButton>
         <Typography fontWeight={700} sx={{ fontSize: { xs: 14, sm: 17 } }} aria-live="polite">
           {displayDate(first)}{week && " – " + displayDate(last)}, {last.slice(0, 4)}
         </Typography>
-        <IconButton aria-label={week ? "Next week" : "Next day"} onClick={() => move(1)}><ChevronRight /></IconButton>
+        <IconButton data-shift-week={week ? 1 : undefined} aria-label={week ? "Next week" : "Next day"} onClick={() => move(1)}><ChevronRight /></IconButton>
         <Button onClick={() => onDate(format(new Date(), "yyyy-MM-dd"))}>Today</Button>
         <TextField type="date" size="small" value={date} inputProps={{ "aria-label": "Schedule date" }}
           onChange={e => { if (e.target.value) onDate(e.target.value); }} />
       </Stack>
+      <DragPreview preview={drag.preview} />
       {phone && view === "week" && (
         <Box sx={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 0.5 }}>
           {teamDates(date, true).map(day => (
@@ -283,6 +309,7 @@ export default function TeamSchedule({ search = "", date, view, compact, employe
           <Typography fontSize={13} color="text.secondary">
             {week && "Scheduled hours include the full shift before breaks. Worked and payable hours may differ. "}
             Empty cells show no matching shift. Check availability and leave before assigning.
+            {!phone && onMove && " Drag a shift to preview a change. Click it to edit."}
           </Typography>
           {phone ? rows.map(row => (
             <Paper key={row.employee.id} variant="outlined" sx={{ p: compact ? 1 : 1.5 }}>
@@ -291,7 +318,7 @@ export default function TeamSchedule({ search = "", date, view, compact, employe
                 <Cell row={row} date={date} index={0} compact={compact} onEdit={onEdit} onAssign={onAssign} />
               </Stack>
             </Paper>
-          )) : <ScheduleGrid dates={dates} rows={rows} compact={compact} onEdit={onEdit} onAssign={onAssign} />}
+          )) : <ScheduleGrid dates={dates} rows={rows} compact={compact} onEdit={onEdit} onAssign={onAssign} drag={onMove ? drag : null} />}
         </>
       )}
     </Stack>

@@ -4643,7 +4643,7 @@ const NewManagementDashboard = ({
               p: { xs: 1.5, md: 2.5 },
             }}
           >
-            <Team token={token} />
+            <Team token={token} canMove={currentUserInfo?.can_manage_shifts ?? currentUserInfo?.effective_permissions?.can_manage_shifts ?? currentUserInfo?.is_manager} />
           </ManagementFrame>
         );
 

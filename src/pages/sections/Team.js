@@ -14,6 +14,7 @@ import {
   MenuItem,
   Button,
   Modal,
+  Dialog, DialogTitle, DialogContent, DialogActions,
   TextField,
   Checkbox,
   ListItemText,
@@ -65,6 +66,7 @@ import { alpha } from "@mui/material/styles";
 import { DateTime } from "luxon";
 import { formatDate, formatTime } from "../../utils/datetime";
 import { getUserTimezone } from "../../utils/timezone";
+import { canMoveShift, proposedShift, shiftUpdatePayload } from "./management/shiftMove";
 import TeamSchedule, { scheduledSpan, teamDates } from "./management/TeamSchedule";
 import SmartShiftPlannerPanel from "./management/SmartShiftPlannerPanel";
 import WorkforceCostAnalytics from "./management/WorkforceCostAnalytics";
@@ -1519,7 +1521,7 @@ const localPartsToUtcMillis = (date, time, zone) => {
    - Export, bulk delete, summary table
    - Pro options (granularity, 12/24h, weekends, work hours, compact, full-screen)
    ========================================================================== */
-const SecondTeam = () => {
+const SecondTeam = ({ canMove = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const theme = useTheme();
@@ -1920,6 +1922,8 @@ const [formData, setFormData] = useState({
   const calendarRef = useRef(null);
   const pendingRevertCallbackRef = useRef(null);
   const [pendingEventUpdate, setPendingEventUpdate] = useState(null);
+  const [savingUpdate, setSavingUpdate] = useState(false);
+  const savingMove = useRef(false);
   const [availabilityOverlay, setAvailabilityOverlay] = useState([]);
   const availabilityRequest = useRef(0);
 
@@ -2322,7 +2326,9 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       });
       const data = res.data;
       if (request !== rangeRequest.current) return;
-      const result = (data.shifts || []).map(enrichShift);
+      const result = (data.shifts || []).map(shift => enrichShift({
+        ...shift, schedule_update_supported: data.schedule_update_supported === true,
+      }));
       setShifts(teamRange ? result.filter(s => {
         const span = scheduledSpan(s);
         const first = span ? span.start.slice(0, 10) : getShiftLocalDate(s);
@@ -2540,7 +2546,8 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
           backgroundColor: isOnLeave ? ui.leave.bg : bgTint,
           borderColor: isOnLeave ? ui.leave.border : color,
           textColor: isOnLeave ? ui.leave.text : theme.palette.text.primary,
-          editable: !isOnLeave,
+          editable: Boolean(canMove && s.schedule_update_supported && s.updated_at && canMoveShift(s) && rec && rec.is_active !== false && rec.status !== "archived" &&
+            !roster && !entry?.has_actual_punch && !entry?.payroll_ready && !clockedIn && !breakInProgress),
           classNames: [isOnLeave ? "shift-leave" : "shift-event"],
           extendedProps: {
             hours: span?.hours,
@@ -2577,6 +2584,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       }),
     [
       filteredShifts,
+      canMove,
       teamView,
       employeeSearch,
       teamRange,
@@ -2614,70 +2622,77 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
 
   /* ------------------------------- handlers --------------------------------- */
 
-  const handleEventDrop = (dropInfo) => {
-    pendingRevertCallbackRef.current = dropInfo.revert;
+  const handleCancelPendingEventUpdate = () => {
+    if (savingMove.current) return;
+    pendingRevertCallbackRef.current?.();
+    pendingRevertCallbackRef.current = null;
+    setPendingEventUpdate(null);
+  };
+
+  const reviewShiftUpdate = (event, proposal, revert) => {
+    const shift = shifts.find(s => String(s.id) === String(event.id));
+    if (!canMove || !event.editable || !canMoveShift(shift) || !proposal || pendingEventUpdate || savingMove.current) {
+      revert?.();
+      if (!pendingEventUpdate) setErrorMsg("Shifts must stay within one local day. Check the employee, times and daylight saving changes.");
+      return;
+    }
+    pendingRevertCallbackRef.current = revert || null;
     setPendingEventUpdate({
-      id: dropInfo.event.id,
-      newStart: dropInfo.event.start,
-      newEnd: dropInfo.event.end,
-      recruiter_id: dropInfo.event.extendedProps.recruiter_id,
-      status: dropInfo.event.extendedProps.status,
-      location: dropInfo.event.extendedProps.location,
-      note: dropInfo.event.extendedProps.note,
-      timezone: dropInfo.event.extendedProps.timezone,
+      id: event.id, original: shift, proposal, fromTeam: !revert,
+      name: event.extendedProps.recruiter_name,
+      range: rangeRequest.current,
     });
   };
 
-  const handleEventResize = (resizeInfo) => {
-    pendingRevertCallbackRef.current = resizeInfo.revert;
-    setPendingEventUpdate({
-      id: resizeInfo.event.id,
-      newStart: resizeInfo.event.start,
-      newEnd: resizeInfo.event.end,
-      recruiter_id: resizeInfo.event.extendedProps.recruiter_id,
-      status: resizeInfo.event.extendedProps.status,
-      location: resizeInfo.event.extendedProps.location,
-      note: resizeInfo.event.extendedProps.note,
-      timezone: resizeInfo.event.extendedProps.timezone,
-    });
+  const handleCalendarChange = info => {
+    // FullCalendar displays employee-local wall times as floating local values.
+    // Its date strings preserve the displayed day even in another browser zone.
+    const { event, oldEvent, revert } = info;
+    const start = event.startStr?.slice(0, 16);
+    const end = event.endStr?.slice(0, 16);
+    const original = calendarEvents.find(item => item.id === oldEvent.id);
+    const proposal = start && end && original && proposedShift(
+      { ...original, start, end }, { delta: 0 }
+    );
+    reviewShiftUpdate(original || event, proposal, revert);
   };
+  const handleEventDrop = handleCalendarChange;
+  const handleEventResize = handleCalendarChange;
 
   const handleSavePendingEventUpdate = async () => {
-    if (!pendingEventUpdate) return;
-    const zone = pendingEventUpdate.timezone || viewerTimezone;
-    const startDt = DateTime.fromJSDate(pendingEventUpdate.newStart).setZone(zone);
-    const endDt = DateTime.fromJSDate(pendingEventUpdate.newEnd).setZone(zone);
-    const newDate = startDt.toFormat("yyyy-MM-dd");
-    const newStartTime = startDt.toFormat("HH:mm");
-    const newEndTime = endDt.toFormat("HH:mm");
-    const payload = {
-      date: newDate,
-      clock_in: `${newDate}T${newStartTime}`,
-      clock_out: `${newDate}T${newEndTime}`,
-      location: pendingEventUpdate.location,
-      note: pendingEventUpdate.note,
-      status: pendingEventUpdate.status,
-    };
+    if (!pendingEventUpdate || savingMove.current || !canMove) return;
+    const { id, original, proposal, range } = pendingEventUpdate;
+    savingMove.current = true;
+    setSavingUpdate(true);
+    setErrorMsg("");
+    const headers = getAuthHeaders();
+    let problem = "";
     try {
-      await api.put(`/automation/shifts/update/${pendingEventUpdate.id}`, payload, {
-        headers: {
-          "Content-Type": "application/json",
-          ...getAuthHeaders(),
-        },
-      });
-      setSuccessMsg("Shift update saved successfully.");
-      setPendingEventUpdate(null);
-      pendingRevertCallbackRef.current = null;
+      if (range !== rangeRequest.current) {
+        problem = "The schedule changed. Review the latest schedule before trying again.";
+      } else {
+        const payload = shiftUpdatePayload(proposal, original);
+        const { data } = await api.put(`/automation/shifts/update/${id}`, payload, { headers });
+        if (String(data?.shift?.id) !== String(id) ||
+            data.shift.recruiter_id !== (proposal.employee?.id ?? original.recruiter_id)) {
+          throw new Error("Unexpected shift response");
+        }
+        setSuccessMsg("Shift update saved successfully.");
+        pendingRevertCallbackRef.current = null;
+        if (teamView && (payload.date < dateRange.start || payload.date > dateRange.end)) {
+          selectPeriod(payload.date);
+        }
+      }
+    } catch (error) {
+      problem = error.response?.data?.error || "Could not verify or save the change. Check the refreshed schedule.";
+    } finally {
+      savingMove.current = false;
+      setSavingUpdate(false);
+      if (problem) setErrorMsg(problem);
+      handleCancelPendingEventUpdate();
       fetchShifts();
-    } catch {
-      setErrorMsg("Error saving shift update.");
+      fetchTimeEntries();
     }
-  };
-
-  const handleCancelPendingEventUpdate = () => {
-    if (pendingRevertCallbackRef.current) pendingRevertCallbackRef.current();
-    setPendingEventUpdate(null);
-    pendingRevertCallbackRef.current = null;
   };
 
   const handleEventClick = (clickInfo, fromTeam = false) => {
@@ -3206,7 +3221,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
   };
 
   const handleUpdateShift = async () => {
-    if (!editingShift) return;
+    if (!editingShift || savingMove.current) return;
 
     if (shiftHandlingMode === "time_off") {
       await handleMarkShiftAsTimeOff();
@@ -3226,6 +3241,8 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
 
     const payload = applyBreakFields({
       recruiter_id: recruiterId,
+      expected_updated_at: editingShift.updated_at,
+      expected_recruiter_id: recruiterId,
       date: dateStr,
       clock_in,
       clock_out,
@@ -3248,6 +3265,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       return;
     }
 
+    savingMove.current = true;
     try {
       await api.put(`/automation/shifts/update/${editingShift.id}`, payload, {
         headers: {
@@ -3258,8 +3276,11 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       setSuccessMsg("Shift updated successfully.");
       setModalOpen(false);
       fetchShifts();
-    } catch {
-      setErrorMsg("Error updating shift.");
+    } catch (error) {
+      setErrorMsg(error.response?.data?.error || "Error updating shift.");
+      fetchShifts();
+    } finally {
+      savingMove.current = false;
     }
   };
 
@@ -3887,7 +3908,8 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
     plugins: [timeGridPlugin, dayGridPlugin, interactionPlugin],
     firstDay: 1,
     events: calendarEvents,
-    editable: true,
+    editable: Boolean(canMove),
+    eventResizableFromStart: true,
     selectable: true,
     weekends: showWeekends,
     nowIndicator: true,
@@ -4371,7 +4393,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       </Stack>
 
       {teamView ? (
-        <TeamSchedule search={employeeSearch} date={selectedDate} view={scheduleView} compact={compactDensity}
+        <TeamSchedule onMove={canMove ? reviewShiftUpdate : undefined} search={employeeSearch} date={selectedDate} view={scheduleView} compact={compactDensity}
           employees={recruiters.filter(r => !selectedRecruiters.length || selectedRecruiters.includes(r.id))}
           events={calendarEvents} availability={availabilityOverlay}
           onDate={selectPeriod}
@@ -4455,41 +4477,30 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
       </>
       )}
       <>
-          {/* Floating panel for pending update */}
           {pendingEventUpdate && (
-            <Box
-              sx={{
-                position: "fixed",
-                bottom: 16,
-                right: 16,
-                zIndex: 1300,
-                background: theme.palette.background.paper,
-                p: 2,
-                borderRadius: 1,
-                boxShadow: theme.shadows[4],
-              }}
-            >
-              <Typography variant="body1" gutterBottom>
-                Unsaved shift update
-              </Typography>
-              <Button
-                onClick={handleSavePendingEventUpdate}
-                variant="contained"
-                sx={{ mr: 1 }}
-              >
-                Save
-              </Button>
-              <Button
-                onClick={handleCancelPendingEventUpdate}
-                color="secondary"
-                sx={{ mr: 1 }}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="outlined"
-                color="primary"
-                sx={{ mr: 1 }}
+            <Dialog open fullWidth maxWidth="sm" onClose={handleCancelPendingEventUpdate}
+              aria-labelledby="shift-update-title">
+              <DialogTitle id="shift-update-title">Review shift change</DialogTitle>
+              <DialogContent dividers>
+                <Stack spacing={1.5}>
+                  <Typography fontWeight={700}>{pendingEventUpdate.name}</Typography>
+                  <Typography color="text.secondary">{pendingEventUpdate.original.timezone}</Typography>
+                  <Typography>Original · {getLocalStartIso(pendingEventUpdate.original).replace("T", " ")} – {getLocalEndIso(pendingEventUpdate.original).replace("T", " ")}</Typography>
+                  {pendingEventUpdate.proposal.employee && (
+                    <Typography fontWeight={700}>
+                      Reassign to {pendingEventUpdate.proposal.employee.name} · {pendingEventUpdate.proposal.employee.timezone}
+                    </Typography>
+                  )}
+                  <Typography fontWeight={700}>Proposed · {pendingEventUpdate.proposal.start.replace("T", " ")} – {pendingEventUpdate.proposal.end.replace("T", " ")}</Typography>
+                </Stack>
+              </DialogContent>
+              <DialogActions sx={{ flexWrap: "wrap", gap: 1 }}>
+                <Button onClick={handleCancelPendingEventUpdate} disabled={savingUpdate}>Cancel</Button>
+                <Button onClick={handleSavePendingEventUpdate} variant="contained" disabled={savingUpdate}>
+                  {savingUpdate ? "Saving…" : "Save"}
+                </Button>
+                {!pendingEventUpdate.fromTeam && <>
+              <Button variant="outlined" disabled={savingUpdate}
                 onClick={() => {
                   const shift = shifts.find(
                     (s) => String(s.id) === String(pendingEventUpdate.id)
@@ -4529,6 +4540,7 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
               <Button
                 variant="outlined"
                 color="error"
+                disabled={savingUpdate}
                 onClick={async () => {
                   try {
                     await api.delete(`/automation/shifts/delete/${pendingEventUpdate.id}`, {
@@ -4545,7 +4557,9 @@ format(asLocalDate(s.date), "yyyy-'W'II") === weekKey
               >
                 Delete
               </Button>
-            </Box>
+                </>}
+              </DialogActions>
+            </Dialog>
           )}
 
           {/* Full Screen dialog removed per enterprise layout */}

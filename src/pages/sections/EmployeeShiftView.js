@@ -25,6 +25,11 @@ import {
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import { format, addDays } from "date-fns";
+import { DateTime } from "luxon";
+import { canMoveShift, proposedShift, shiftUpdatePayload } from "./management/shiftMove";
+
+const localTime = (value, shift) => DateTime.fromISO(value, { zone: "utc" })
+  .setZone(shift.timezone).toFormat("yyyy-MM-dd'T'HH:mm");
 
 
 
@@ -229,7 +234,9 @@ const EmployeeShiftView = () => {
 
   // ----------------------------------------------------------------
   // 5. Regional/Branch Filtering & Live Calendar Overlay - Fetch shifts
+  const shiftRequest = useRef(0);
   const fetchShifts = async () => {
+  const request = ++shiftRequest.current;
   try {
     const ids = selectedRecruiters.map(String).join(",");
     const res = await api.get("/automation/shifts/range", {
@@ -239,10 +246,13 @@ const EmployeeShiftView = () => {
         recruiter_ids: ids,
       },
     });
+    if (request !== shiftRequest.current) return;
     const data = res.data;
-    setShifts(data.shifts ?? (Array.isArray(data) ? data : []));
+    setShifts((data.shifts ?? (Array.isArray(data) ? data : [])).map(shift => ({
+      ...shift, schedule_update_supported: data.schedule_update_supported === true,
+    })));
   } catch {
-    setErrorMsg("Failed to fetch shifts.");
+    if (request === shiftRequest.current) setErrorMsg("Failed to fetch shifts.");
   }
 };
 
@@ -331,12 +341,14 @@ const EmployeeShiftView = () => {
   const filtered = allRecruiters.filter(rec =>
     !selectedDepartment || String(rec.department_id) === String(selectedDepartment)
   );
-  if (filtered.length === 1) {
+  if (filtered.some(rec => String(rec.id) === String(recruiterId))) {
+    setSelectedRecruiters([recruiterId]);
+  } else if (filtered.length === 1) {
     setSelectedRecruiters([String(filtered[0].id)]);
   } else {
     setSelectedRecruiters([]);
   }
-}, [selectedDepartment, allRecruiters]);
+}, [selectedDepartment, allRecruiters, recruiterId]);
 
 
   // Re-run fetchShifts whenever selected recruiters or region filter changes
@@ -378,13 +390,13 @@ const EmployeeShiftView = () => {
   // ----------------------------------------------------------------
   // When an event is clicked, open the modal with its data for editing
   const handleEventClick = (info) => {
-    const shift = shifts.find(s => s.id === info.event.id);
+    const shift = shifts.find(s => String(s.id) === String(info.event.id));
     if (shift) {
       setSelectedShift(shift);
       setFormData({
-        date: shift.date,
-        startTime: shift.clock_in.slice(11, 16),
-        endTime: shift.clock_out.slice(11, 16),
+        date: localTime(shift.clock_in, shift).slice(0, 10),
+        startTime: localTime(shift.clock_in, shift).slice(11),
+        endTime: localTime(shift.clock_out, shift).slice(11),
         location: shift.location || "",
         note: shift.note || "",
         status: shift.status || "pending",
@@ -416,26 +428,35 @@ const EmployeeShiftView = () => {
 
   // ----------------------------------------------------------------
   // Handle drag-and-drop events in the calendar (update shift times)
-  const handleEventDrop = (info) => {
-    const { start, end } = info.event;
-    if (!start || !end) return;
-    setPendingUpdate({
-      id: info.event.id,
-      clock_in: start.toISOString(),
-      clock_out: end.toISOString()
-    });
+  const savingUpdate = useRef(false);
+  const handleEventDrop = ({ event, revert }) => {
+    const shift = shifts.find(s => String(s.id) === event.id);
+    const proposal = shift && proposedShift({
+      start: event.startStr.slice(0, 16), end: event.endStr.slice(0, 16),
+      extendedProps: { timezone: shift.timezone },
+    }, {});
+    revert();
+    if (!proposal || !shift.schedule_update_supported || !canMoveShift(shift)) {
+      setErrorMsg("Choose a valid shift within one local day.");
+      return;
+    }
+    if (!pendingUpdate && !savingUpdate.current) {
+      setPendingUpdate({ id: shift.id, payload: shiftUpdatePayload(proposal, shift) });
+    }
   };
-  
 
-  // Save the pending update from drag/resize
   const savePendingUpdate = async () => {
+    if (savingUpdate.current) return;
+    savingUpdate.current = true;
     try {
-      await api.put(`/automation/shifts/update/${pendingUpdate.id}`, pendingUpdate);
+      await api.put(`/automation/shifts/update/${pendingUpdate.id}`, pendingUpdate.payload);
       setSuccessMsg("Shift updated via drag.");
+    } catch (error) {
+      setErrorMsg(error.response?.data?.error || "Drag update failed.");
+    } finally {
+      savingUpdate.current = false;
       setPendingUpdate(null);
       fetchShifts();
-    } catch {
-      setErrorMsg("Drag update failed.");
     }
   };
 
@@ -509,10 +530,14 @@ const EmployeeShiftView = () => {
   // ----------------------------------------------------------------
   // Update an existing shift (from the modal)
   const handleShiftUpdate = async () => {
-    if (!selectedShift) return;
+    if (!selectedShift || savingUpdate.current) return;
     if (!advancedValidation()) return;
+    savingUpdate.current = true;
     try {
       await api.put(`/automation/shifts/update/${selectedShift.id}`, {
+        date: formData.date,
+        expected_updated_at: selectedShift.updated_at,
+        expected_recruiter_id: selectedShift.recruiter_id,
         clock_in: `${formData.date}T${formData.startTime}`,
         clock_out: `${formData.date}T${formData.endTime}`,
         location: formData.location,
@@ -524,8 +549,11 @@ const EmployeeShiftView = () => {
       setModalOpen(false);
       fetchShifts();
       fetchAuditLog();
-    } catch {
-      setErrorMsg("Shift update failed.");
+    } catch (error) {
+      setErrorMsg(error.response?.data?.error || "Shift update failed.");
+      fetchShifts();
+    } finally {
+      savingUpdate.current = false;
     }
   };
 
@@ -763,13 +791,14 @@ const EmployeeShiftView = () => {
         center: "title",
         right: "timeGridWeek,dayGridMonth"
       }}
-      editable={true}
+      editable={false}
       events={[
         ...filteredShifts.map((s) => ({
           id: s.id,
-          title: `${format(new Date(s.clock_in), "HH:mm")} - ${format(new Date(s.clock_out), "HH:mm")} (${s.status})`,
-          start: s.clock_in,
-          end: s.clock_out,
+          title: `${localTime(s.clock_in, s).slice(11)} - ${localTime(s.clock_out, s).slice(11)} (${s.status})`,
+          start: localTime(s.clock_in, s),
+          end: localTime(s.clock_out, s),
+          editable: Boolean(s.schedule_update_supported && s.updated_at && canMoveShift(s)),
           extendedProps: {
             location: s.location,
             note: s.note,
@@ -779,12 +808,14 @@ const EmployeeShiftView = () => {
         ...leaveBlocks.map((l) => ({
           start: l.from,
           end: l.to,
+          editable: false,
           display: "background",
           color: "#eee"
         }))
       ]}
       eventClick={handleEventClick}
       eventDrop={handleEventDrop}
+      eventResize={handleEventDrop}
     />
   </Paper>
 )}
@@ -862,7 +893,9 @@ const EmployeeShiftView = () => {
       {/* Floating panel for pending drag/resize updates */}
       {pendingUpdate && (
         <Box sx={{ position: "fixed", bottom: 20, right: 20, bgcolor: "background.paper", p: 2, borderRadius: 1, boxShadow: 4 }}>
-          <Typography>Save drag/update to shift?</Typography>
+          <Typography>Save shift change?</Typography>
+          <Typography>{pendingUpdate.payload.clock_in} – {pendingUpdate.payload.clock_out}</Typography>
+          <Typography>{pendingUpdate.payload.target_timezone}</Typography>
           <Grid container spacing={2} mt={1}>
             <Grid item>
               <Button variant="contained" onClick={savePendingUpdate}>Save</Button>
@@ -876,7 +909,10 @@ const EmployeeShiftView = () => {
 
       {/* Modal for Create/Update Shift */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)}>
-        <Box sx={{ p: 4, bgcolor: "background.paper", width: 400, mx: "auto", mt: 10, borderRadius: 1 }}>
+        <Box sx={{
+          p: { xs: 2, sm: 4 }, bgcolor: "background.paper", width: "min(400px, 94vw)",
+          mx: "auto", mt: "5dvh", maxHeight: "90dvh", overflowY: "auto", borderRadius: 1,
+        }}>
           <Typography variant="h6" gutterBottom>
             {selectedShift ? "Edit Shift" : "Create Shift"}
           </Typography>

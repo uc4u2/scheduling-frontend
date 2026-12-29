@@ -36,6 +36,7 @@ import { format, getDay } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { DateTime } from "luxon";
 import { getUserTimezone } from "../../utils/timezone";
+import { canMoveShift, proposedShift, shiftUpdatePayload } from "./management/shiftMove";
 
 const dayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const viewerTimezone = getUserTimezone();
@@ -215,6 +216,8 @@ const SecondTeam = () => {
   
     const payload = {
       recruiter_id: recruiterId,
+      expected_updated_at: editingShift.updated_at,
+      expected_recruiter_id: recruiterId,
       date: dateStr,
       clock_in,
       clock_out,
@@ -283,6 +286,7 @@ const SecondTeam = () => {
         return {
           ...shift,
           timezone: zone,
+          schedule_update_supported: data.schedule_update_supported === true,
           clock_in_display,
           clock_out_display,
           clock_in_local_time: formatLocalTime(clock_in_display),
@@ -450,20 +454,7 @@ const SecondTeam = () => {
   // Floating panel for pending drag/resize updates
   const handleSavePendingEventUpdate = async () => {
     if (!pendingEventUpdate) return;
-    const zone = pendingEventUpdate.timezone || viewerTimezone;
-    const startDt = DateTime.fromJSDate(pendingEventUpdate.newStart).setZone(zone);
-    const endDt = DateTime.fromJSDate(pendingEventUpdate.newEnd).setZone(zone);
-    const newDate = startDt.toFormat("yyyy-MM-dd");
-    const newStartTime = startDt.toFormat("HH:mm");
-    const newEndTime = endDt.toFormat("HH:mm");
-    const payload = {
-      date: newDate,
-      clock_in: `${newDate}T${newStartTime}`,
-      clock_out: `${newDate}T${newEndTime}`,
-      location: pendingEventUpdate.location,
-      note: pendingEventUpdate.note,
-      status: pendingEventUpdate.status
-    };
+    const { payload } = pendingEventUpdate;
     try {
       await api.put(`/automation/shifts/update/${pendingEventUpdate.id}`, payload, {
         headers: {
@@ -476,7 +467,9 @@ const SecondTeam = () => {
       pendingRevertCallbackRef.current = null;
       fetchShifts();
     } catch (err) {
-      setErrorMsg("Error saving shift update.");
+      handleCancelPendingEventUpdate();
+      fetchShifts();
+      setErrorMsg(err.response?.data?.error || "Error saving shift update.");
     }
   };
 
@@ -489,34 +482,24 @@ const SecondTeam = () => {
   };
 
   // Event handler for drag-and-drop updates
-  const handleEventDrop = (dropInfo) => {
-    pendingRevertCallbackRef.current = dropInfo.revert;
+  const handleEventDrop = ({ event, revert }) => {
+    const shift = shifts.find(s => String(s.id) === event.id);
+    const proposal = shift && proposedShift({
+      start: event.startStr.slice(0, 16), end: event.endStr.slice(0, 16),
+      extendedProps: { timezone: shift.timezone },
+    }, {});
+    if (!proposal || !shift.schedule_update_supported || !canMoveShift(shift)) {
+      revert();
+      setErrorMsg("Choose a valid shift within one local day.");
+      return;
+    }
+    pendingRevertCallbackRef.current = revert;
     setPendingEventUpdate({
-      id: dropInfo.event.id,
-      newStart: dropInfo.event.start,
-      newEnd: dropInfo.event.end,
-      recruiter_id: dropInfo.event.extendedProps.recruiter_id,
-      status: dropInfo.event.extendedProps.status,
-      location: dropInfo.event.extendedProps.location,
-      note: dropInfo.event.extendedProps.note,
-      timezone: dropInfo.event.extendedProps.timezone
+      id: event.id, newStart: event.start, newEnd: event.end,
+      ...event.extendedProps, payload: shiftUpdatePayload(proposal, shift),
     });
   };
-
-  // Event handler for event resizing
-  const handleEventResize = (resizeInfo) => {
-    pendingRevertCallbackRef.current = resizeInfo.revert;
-    setPendingEventUpdate({
-      id: resizeInfo.event.id,
-      newStart: resizeInfo.event.start,
-      newEnd: resizeInfo.event.end,
-      recruiter_id: resizeInfo.event.extendedProps.recruiter_id,
-      status: resizeInfo.event.extendedProps.status,
-      location: resizeInfo.event.extendedProps.location,
-      note: resizeInfo.event.extendedProps.note,
-      timezone: resizeInfo.event.extendedProps.timezone
-    });
-  };
+  const handleEventResize = handleEventDrop;
 
   // When an event is clicked, open the modal for editing
   const handleEventClick = (clickInfo) => {
@@ -563,6 +546,7 @@ const calendarEvents = filteredShifts.map(s => ({
   title: `${recruiters.find(r => r.id === s.recruiter_id)?.name || s.recruiter_id} (${s.status})`,
   start: s.clock_in_display || s.clock_in,
   end: s.clock_out_display || s.clock_out,
+  editable: Boolean(s.schedule_update_supported && s.updated_at && canMoveShift(s)),
   extendedProps: {
     location: s.location,
     note: s.note,

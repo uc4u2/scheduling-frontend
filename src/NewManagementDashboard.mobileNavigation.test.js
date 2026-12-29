@@ -9,7 +9,7 @@ const source = fs.readFileSync(
 describe("mobile manager navigation layout", () => {
   it("keeps the shift toolbar in normal flow below the header and wraps actions on tablets", () => {
     const teamView = source.slice(source.indexOf('case "team":'), source.indexOf('case "team-activity":'));
-    expect(teamView).toContain("<Team token={token} />");
+    expect(teamView).toContain("<Team token={token} canMove=");
     expect(teamView).not.toMatch(/\b(?:mt|marginTop)\s*:/);
 
     const team = fs.readFileSync(path.resolve(__dirname, "pages/sections/Team.js"), "utf8");
