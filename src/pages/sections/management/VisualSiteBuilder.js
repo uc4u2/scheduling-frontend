@@ -112,6 +112,7 @@ import { NEW_BLOCKS } from "../../../components/website/BuilderBlockTemplates";
 import {
   emptyPage,
   normalizePage,
+  previewPageFromQuery,
   safeSections,
 } from "../../../components/website/BuilderPageUtils";
 import {
@@ -3855,6 +3856,7 @@ useEffect(() => {
         // URL retains emptyPage()'s `new-page` slug, which is not a WebsitePage
         // and produces a 400/blank Next.js canvas after reload.
         const home =
+          previewPageFromQuery(normalizedPages, companyId, location.search) ||
           normalizedPages.find((page) => page.is_homepage) ||
           normalizedPages.find((page) => String(page.slug || "").trim().toLowerCase() === "home") ||
           normalizedPages.find((page) => Number(page.sort_order) === 0) ||

@@ -224,6 +224,20 @@ const recordHref = (item) => {
 const httpsUrl = (value) => (typeof value === "string" && value.startsWith("https://") ? value : "");
 const managerHref = (value) => (typeof value === "string" && value.startsWith("/manager/") ? value : "");
 
+const builderPreview = value => {
+  if (typeof value !== "string") return "";
+  try {
+    const url = new URL(value, window.location.origin);
+    if (url.origin !== window.location.origin || url.pathname !== "/manager/dashboard" ||
+        url.searchParams.get("view") !== "website-pages" || url.searchParams.get("websiteTab") !== "builder" ||
+        !/^\d+$/.test(url.searchParams.get("previewCompany")) ||
+        !/^\d+$/.test(url.searchParams.get("previewPage"))) return "";
+    return url.pathname + url.search;
+  } catch {
+    return "";
+  }
+};
+
 const handoffs = (preview) => Object.entries(preview?.handoffs || (preview?.handoff ? { manager_setup: preview.handoff } : {}))
   .map(([label, url]) => ({ label: label.replace(/_/g, " "), url: managerHref(url) }))
   .filter((item) => item.url);
@@ -459,6 +473,7 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
         </Box>}
         {!loading && visible.filter(item => !assignments.includes(item)).map((item) => {
           const href = employeeOnly ? null : recordHref(item);
+          const previewUrl = !employeeOnly && item.target?.type === "website_page" && builderPreview(item.result?.preview_url);
           const checkout = !employeeOnly && httpsUrl(item.result?.checkout_url);
           const hosted = !employeeOnly && httpsUrl(item.result?.url);
           const itemHandoffs = employeeOnly ? [] : handoffs(item.preview);
@@ -501,6 +516,15 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
                   )}
                   {item.result?.delivery_status === "queued" && <Alert severity="info">Email queued for delivery</Alert>}
                 </Stack>
+              ) : item.review_hash && ["website_page", "website_article", "website", "customer", "product", "estimate"].includes(item.target?.type) ? (
+                <Stack spacing={1}>
+                  {previewLines(item.preview, locale).map((line, index) => (
+                    <Typography key={index} variant="body2" sx={{ overflowWrap: "anywhere" }}>{line}</Typography>
+                  ))}
+                  {item.state === "pending_approval" && <Button onClick={() => setReviewed(current => ({
+                    ...current, [item.review_hash]: true
+                  }))}>I reviewed these changes</Button>}
+                </Stack>
               ) : item.review_hash || item.target?.type === "shift_run" || item.target?.type === "workforce_availability" ? (
                 <WorkforceReview key={item.review_hash || item.id} item={item}
                   onReviewed={complete => setReviewed(current => ({ ...current, [item.review_hash]: complete }))} />
@@ -513,7 +537,9 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
                   ))}
                 </Stack>
               )}
-              {href && <Button component="a" href={href}>Open {label(item.target.type).toLowerCase()}</Button>}
+              {previewUrl &&
+                <Button component="a" href={previewUrl}>Open in Visual Site Builder</Button>}
+              {href && !previewUrl && <Button component="a" href={href}>Open {label(item.target.type).toLowerCase()}</Button>}
               {checkout && (
                 <Button component="a" href={checkout} target="_blank" rel="noopener noreferrer">
                   {t("settings.aiAssistants.approvals.openHostedPage", "Open the Schedulaa checkout page")}

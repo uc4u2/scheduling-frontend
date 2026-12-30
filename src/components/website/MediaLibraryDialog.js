@@ -1,3 +1,4 @@
+import { prepareWebsiteImage } from "../../utils/websiteImageOptimization";
 // src/components/website/MediaLibraryDialog.js
 import React, { useEffect, useState } from "react";
 import {
@@ -41,15 +42,15 @@ export default function MediaLibraryDialog({ open, onClose, onPick, companyId, a
       setErr("Unsupported video format. Use MP4 or WebM.");
       return;
     }
-    const maxBytes = isVideo ? 12 * 1024 * 1024 : 5 * 1024 * 1024;
+    const maxBytes = isVideo ? 12 * 1024 * 1024 : 20 * 1024 * 1024;
     if (file.size > maxBytes) {
-      setErr(isVideo ? "Video is too large. Maximum size is 12 MB." : "Image is too large. Maximum size is 5 MB.");
+      setErr(isVideo ? "Video is too large. Maximum size is 12 MB." : "Choose an image under 20 MiB.");
       return;
     }
     setLoading(true);
     setErr("");
     try {
-      await wb.mediaUpload(companyId, file);
+      await wb.mediaUpload(companyId, isVideo ? file : await prepareWebsiteImage(file));
       await load();
     } catch (e) {
       if (e?.response?.status === 413) {
@@ -77,6 +78,10 @@ export default function MediaLibraryDialog({ open, onClose, onPick, companyId, a
             Upload…
             <input type="file" accept={allowVideo ? "image/*,.mp4,.webm,video/mp4,video/webm" : "image/*"} hidden onChange={onUpload} />
           </Button>
+          <Typography variant="caption" display="block" sx={{ mt: 1 }}>
+            JPEG, PNG and WebP images above 5 MiB are optimized on this device before upload.
+            Keep your original file. Only the optimized copy is uploaded.
+          </Typography>
         </Box>
 
         {loading && <Box sx={{ textAlign: "center", p: 3 }}><CircularProgress /></Box>}

@@ -351,3 +351,22 @@ test("persistent shift approval requires all rows and submits the whole reviewed
     always_allow: true, acknowledged: true, policy_version: "v1",
   }));
 });
+
+
+test("website approval shows the change and requires the manager to review the exact version", async () => {
+  mockOperations.mockResolvedValue({ items: [pending({
+    tool_name: "website_save_global_draft", target: { type: "website" },
+    preview: { action: "Save private website settings", changes: { colors: { primary: "#112233" } } },
+    review_hash: "website-proof",
+  })] });
+  mockDecide.mockResolvedValue({ id: "op_1", state: "succeeded", result: {} });
+  render(<AiAssistantApprovalsPage />);
+  const approve = await screen.findByRole("button", { name: /Approve/ });
+  expect(approve.disabled).toBe(true);
+  expect(screen.getByText(/#112233/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "I reviewed these changes" }));
+  fireEvent.click(approve);
+  await waitFor(() => expect(mockDecide).toHaveBeenCalledWith("op_1", {
+    decision: "approve", execution_input: { review_hash: "website-proof" },
+  }));
+});

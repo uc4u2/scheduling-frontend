@@ -1,3 +1,4 @@
+import { prepareWebsiteImage } from "../../utils/websiteImageOptimization";
 // src/components/website/BuilderInspectorParts.js
 import React, { useEffect, useState } from "react";
 import {
@@ -254,15 +255,16 @@ export function ImageField({
       alert("Unsupported video format. Use MP4 or WebM.");
       return;
     }
-    const MAX_BYTES = isVideo ? 12 * 1024 * 1024 : 5 * 1024 * 1024;
+    const MAX_BYTES = isVideo ? 12 * 1024 * 1024 : 20 * 1024 * 1024;
     if (files[0].size > MAX_BYTES) {
       alert(isVideo
         ? "Video is too large. Max size 12MB. Please upload a smaller MP4/WebM."
-        : "Image is too large. Max size 5MB. Please upload a smaller JPG/PNG/WebP.");
+        : "Choose a JPEG, PNG or WebP image under 20 MiB.");
       return;
     }
     try {
-      const res = await website.uploadMedia(files[0], { companyId });
+      const prepared = isVideo ? file : await prepareWebsiteImage(file);
+      const res = await website.uploadMedia(prepared, { companyId });
       const item = res?.items?.[0];
 
       // Prefer a CDN/variant URL, then item.url, then build from stored_name
@@ -308,7 +310,7 @@ export function ImageField({
     >
       <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mb: 0.75 }}>
         <Typography variant="caption">{label}</Typography>
-        <Tooltip title={allowVideo ? "Images: JPG/PNG/WebP, max 5MB. Videos: MP4/WebM, max 12MB." : "Images: JPG/PNG/WebP, max 5MB."}>
+        <Tooltip title={allowVideo ? "Images: JPG/PNG/WebP up to 20 MiB. Files above 5 MiB are optimized before upload. Videos: MP4/WebM, max 12MB." : "Images: JPG/PNG/WebP up to 20 MiB. Files above 5 MiB are optimized before upload."}>
           <IconButton size="small" sx={{ p: 0.25 }}>
             <InfoOutlined fontSize="inherit" />
           </IconButton>

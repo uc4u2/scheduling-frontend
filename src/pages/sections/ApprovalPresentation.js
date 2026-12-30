@@ -79,7 +79,7 @@ export function previewLines(preview, locale) {
       Object.entries(value).forEach(([name, child]) => visit(child, name, [prefix, field].filter(Boolean).join(" · ")));
       return;
     }
-    let text = cleanText(value);
+    let text = /^#[0-9a-f]{6}$/i.test(value) ? value : cleanText(value);
     if (!text || /^[a-f0-9]{32,}$/i.test(text) || /^ta_op_/.test(text)) return;
     if (typeof value === "boolean") text = value ? "Yes" : "No";
     else if (/^\d{4}-\d\d-\d\d/.test(text)) text = dateText(text, locale);

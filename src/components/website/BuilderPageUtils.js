@@ -64,3 +64,11 @@ export function safeSections(page) {
       : [];
   return arr;
 }
+
+// Resolve an AI preview only from the authenticated company's loaded page list.
+export function previewPageFromQuery(pages, companyId, search) {
+  const params = new URLSearchParams(search);
+  const id = params.get("previewPage");
+  if (!companyId || params.get("previewCompany") !== String(companyId) || !/^[1-9]\d*$/.test(id)) return null;
+  return pages.find(page => String(page.id) === id && !page.deleted_at) || null;
+}

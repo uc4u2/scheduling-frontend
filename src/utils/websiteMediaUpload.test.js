@@ -1,3 +1,4 @@
+import { prepareWebsiteImage, sourceDimensions } from "./websiteImageOptimization";
 import { uploadWebsiteMediaFile } from "./websiteMediaUpload";
 
 describe("Website Media upload transport", () => {
@@ -56,4 +57,19 @@ describe("Website Media upload transport", () => {
     })).rejects.toThrow("R2 rejected upload");
     expect(uploadMultipart).not.toHaveBeenCalled();
   });
+});
+
+test("preserves small originals and rejects excessive encoded dimensions before decoding", async () => {
+  const file = { size: 20 };
+  expect(await prepareWebsiteImage(file)).toBe(file);
+  const data = new DataView(new ArrayBuffer(32));
+  data.setUint32(0, 0x89504e47);
+  data.setUint32(4, 0x0d0a1a0a);
+  data.setUint32(12, 0x49484452);
+  data.setUint32(16, 6000);
+  data.setUint32(20, 5000);
+  expect(sourceDimensions(data.buffer, "image/png")).toEqual([6000, 5000]);
+  await expect(prepareWebsiteImage({ size: 6000000, type: "image/png", arrayBuffer: async () => data.buffer }))
+    .rejects.toThrow("24 megapixels");
+  expect(() => sourceDimensions(data.buffer, "image/jpeg")).toThrow();
 });

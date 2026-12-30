@@ -9,7 +9,8 @@ export function eligibleGroups(groups, scopes) {
 
 const websiteRisk = group => ["website_publish", "website_global"].includes(group.key);
 const businessGroups = ["scheduling", "smart_shift", "availability", "booking_availability",
-  "customer_email", "customer_notes", "swaps", "website_drafts"];
+  "customer_email", "customer_notes", "swaps", "website_drafts", "customers", "products", "estimates",
+  "services", "marketing_drafts"];
 
 function websiteSelected(groups, selected) {
   return groups.some(group => websiteRisk(group) && group.actions.some(action => selected.includes(action.tool)));
@@ -66,12 +67,31 @@ export default function AutomaticExecution({ groups, value, onChange, disabled, 
             <Typography variant="subtitle2" fontWeight={700}>{group.label}</Typography>
             {websiteRisk(group) && <Typography variant="body2">
               {group.key === "website_publish"
-                ? "Publishing can make all pending website changes visible to visitors."
+                ? "Publishing can make all pending assistant drafts visible to visitors. Unpublishing takes a page offline."
                 : "Site-wide changes can affect every page of your website."}
             </Typography>}
-            {preset && !websiteRisk(group) ? group.actions.map(action => (
-              <Typography key={action.tool} variant="body2">{action.description}</Typography>
-            )) : <FormGroup>
+            {preset && !websiteRisk(group) ? group.actions.length === 1 ? (
+              <Typography variant="body2">{group.actions[0].description}</Typography>
+            ) : (
+              <Box component="details" sx={{ typography: "body2" }}>
+                <summary>Included actions ({group.actions.length})</summary>
+                {group.actions.map(action => (
+                  <Typography key={action.tool} variant="body2">{action.description}</Typography>
+                ))}
+              </Box>
+            ) : <FormGroup>
+              {group.actions.length > 1 && <FormControlLabel
+                control={<Checkbox disabled={disabled}
+                  checked={group.actions.every(action => selected.includes(action.tool))}
+                  indeterminate={group.actions.some(action => selected.includes(action.tool)) &&
+                    !group.actions.every(action => selected.includes(action.tool))}
+                  onChange={event => {
+                    const names = group.actions.map(action => action.tool);
+                    const others = selected.filter(name => !names.includes(name));
+                    onChange({ enabled: true, tools: event.target.checked ? [...others, ...names] : others,
+                      acknowledged: false });
+                  }} />}
+                label={`Allow all in ${group.label}`} />}
               {group.actions.map(action => (
                 <FormControlLabel key={action.tool} control={
                   <Checkbox checked={selected.includes(action.tool)} disabled={disabled}
