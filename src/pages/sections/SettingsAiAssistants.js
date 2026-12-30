@@ -32,7 +32,7 @@ import { tenantAssistant } from "../../utils/api";
 import { PendingApprovalContext } from "../../components/manager/usePendingApprovalCount";
 
 import AccessPresets, { accessPresets } from "./AccessPresets";
-import AutomaticExecution from "./AutomaticExecution";
+import AutomaticExecution, { ActionPermissions } from "./AutomaticExecution";
 import { dateText, titleFor, label } from "./ApprovalPresentation";
 
 const stateColor = (state) => {
@@ -298,16 +298,17 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
     } : null);
   };
 
-  const setPolicy = async (connection, value) => {
+  const setPolicy = async (connection, value, actionChange) => {
     setBusyId(connection.id);
     setMessage(null);
     try {
       const updated = await tenantAssistant.executionPolicy(connection.id,
-        value ? { ...value, version: connection.automatic.version } : { enabled: false });
+        actionChange ? { ...actionChange, version: connection.automatic.version }
+          : value ? { ...value, version: connection.automatic.version } : { enabled: false });
       setStatus(current => ({ ...current, connections: current.connections.map(row => row.id === updated.id ? updated : row) }));
       setPolicyConnection(null);
       setAutomatic(null);
-      setMessage({ severity: "success", text: value ? "Automatic execution enabled" : "Automatic execution disabled. Future changes require review." });
+      setMessage({ severity: "success", text: actionChange ? "Action permissions updated." : value ? "Automatic execution enabled" : "Automatic execution disabled." });
     } catch (error) {
       setPolicyConnection(null);
       setAutomatic(null);
@@ -783,12 +784,15 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
                   })}
                   {!connection.access && connection.owned_by_self === false && <Typography sx={{ ...mutedTextSx, mt: 0.5 }}>{connection.account_display_name}</Typography>}
                 </Box>
+                {connection.owned_by_self && canConnect && connection.automatic?.actions?.length > 0 &&
+                  <ActionPermissions connection={connection} busy={Boolean(busyId)}
+                    onSave={change => setPolicy(connection, null, change)} />}
                 <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" alignItems="center"
                   sx={{ "& .MuiButton-root": { minHeight: 38, maxWidth: "100%", whiteSpace: "normal" } }}>
                   {connection.automatic?.enabled && connection.automatic.can_disable &&
                     <Button variant="outlined" size="small" disabled={Boolean(busyId)}
                       onClick={() => setPolicy(connection, null)}>Disable automatic execution</Button>}
-                  {connection.owned_by_self && canConnect && connection.automatic?.options?.length > 0 &&
+                  {connection.owned_by_self && canConnect && !connection.automatic?.actions?.length && connection.automatic?.options?.length > 0 &&
                     <Button variant="outlined" size="small" disabled={Boolean(busyId)}
                       onClick={() => editPolicy(connection)}>
                       {connection.automatic.enabled ? "Change automatic execution" : "Set up automatic execution"}

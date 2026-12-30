@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { tenantAssistant } from "../../utils/api";
 import { notifyApprovalChange } from "../../components/manager/usePendingApprovalCount";
 
+import { ActionConfirmation } from "./AutomaticExecution";
 import AssignmentReview from "./AssignmentReview";
 import { cleanText, dateText, timeText, hours as duration, label, previewLines, titleFor } from "./ApprovalPresentation";
 
@@ -266,12 +267,14 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
   const [confirmations, setConfirmations] = useState({});
   const [passwords, setPasswords] = useState({});
   const [reviewed, setReviewed] = useState({});
+  const [grant, setGrant] = useState(null);
 
   const load = useCallback(async (notice) => {
     const requestNumber = ++activeRequest.current;
     setLoading(true);
     setMessage(notice || null);
     setReviewed({});
+    setGrant(null);
     setPasswords({});
     setConfirmations({});
     try {
@@ -365,13 +368,15 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
     }
   };
 
-  const decide = async (item, decision) => {
+  const decide = async (item, decision, always = false) => {
     if (saving.current) return;
     saving.current = true;
     const operationId = item.id;
     setBusyId(operationId);
     setMessage(null);
-    const payload = { decision };
+    const payload = always
+      ? { decision, always_allow: true, acknowledged: true, policy_version: item.automatic_option.version }
+      : { decision };
     if (decision === "approve" && item.review_hash) {
       payload.execution_input = { review_hash: item.review_hash };
     }
@@ -388,8 +393,10 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
       if (updated.state !== "pending_approval") setPending(count => Math.max(0, count - 1));
       if (updated.state === "succeeded" && !employeeOnly) {
         const emailQueued = updated.result?.delivery_status === "queued";
-        setMessage({ severity: "success", text: emailQueued ? "Email queued for delivery."
-          : t("settings.aiAssistants.approvals.done", "Schedulaa finished that action.") });
+        const outcome = emailQueued ? "Email queued for delivery."
+          : t("settings.aiAssistants.approvals.done", "Schedulaa finished that action.");
+        setMessage({ severity: "success", text: updated.result?.persistent_authorization
+          ? outcome + " Always allow is now active for this action." : outcome });
       }
     } catch (error) {
       setMessage({
@@ -397,6 +404,7 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
         text: decisionError(error?.response?.data?.error, t),
       });
     } finally {
+      setGrant(null);
       setPasswords((current) => ({ ...current, [operationId]: "" }));
       setConfirmations((current) => ({ ...current, [operationId]: "" }));
       saving.current = false;
@@ -430,6 +438,9 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
           {Object.entries(tabs).map(([key, name]) => <Tab key={key} value={key} disabled={loading || Boolean(busyId)}
             label={key === "pending" ? <Badge color="primary" badgeContent={pendingCount} showZero sx={{ pr: 2 }}>{name}</Badge> : name} />)}
         </Tabs>}
+        {grant && visible.includes(grant) && <ActionConfirmation approve option={grant.automatic_option}
+          assistant={grant.automatic_option.assistant_name || "this assistant"} busy={Boolean(busyId)}
+          onCancel={() => setGrant(null)} onConfirm={() => decide(grant, "approve", true)} />}
         {loading && <Stack direction="row" gap={1} alignItems="center"><CircularProgress size={18} /><Typography variant="body2">{t("common.loading", "Loading...")}</Typography></Stack>}
         {unavailable && (
           <Alert severity="info">
@@ -444,7 +455,7 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
         )}
         {!loading && assignments.length > 0 && <Box sx={{ p: { xs: 1, sm: 2 }, border: 1, borderColor: "divider", borderRadius: 2, bgcolor: "background.paper" }}>
           <AssignmentReview key={assignments.map(item => item.review_hash).join(",")} items={assignments}
-            locale={locale} busy={Boolean(busyId)} decide={decideShifts} heading={heading} diagnostics={diagnostics} />
+            locale={locale} busy={Boolean(busyId)} decide={decideShifts} onGrant={setGrant} heading={heading} diagnostics={diagnostics} />
         </Box>}
         {!loading && visible.filter(item => !assignments.includes(item)).map((item) => {
           const href = employeeOnly ? null : recordHref(item);
@@ -456,6 +467,10 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
           const validPreview = !employeeOnly || (item.preview?.timezone && Array.isArray(item.preview?.changes) && item.preview.changes.length > 0 &&
             item.preview.changes.every(row => Array.isArray(row.after)) && Array.isArray(item.preview.skipped));
           const transferReady = (confirmations[item.id] || "") === "TRANSFER" && Boolean(passwords[item.id]);
+          const option = !employeeOnly && !needsTransfer && item.automatic_option?.tool === item.tool_name &&
+            item.automatic_option;
+          const approvalDisabled = !validPreview || (item.target?.type === "customer_communication" && !item.review_hash) ||
+            Boolean(busyId) || (needsTransfer && !transferReady) || (item.review_hash && !reviewed[item.review_hash]);
           return (
             <Box key={item.id} sx={{ border: 1, borderColor: "divider", borderRadius: 2, bgcolor: "background.paper", p: { xs: 1.5, sm: 2 } }}>
               <Typography variant="h6" fontWeight={650}>{employeeOnly
@@ -531,10 +546,13 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
                 </Stack>
               )}
               {item.state === "pending_approval" && (
-                <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                  <Button variant="contained" disabled={!validPreview || (item.target?.type === "customer_communication" && !item.review_hash) || Boolean(busyId) || (needsTransfer && !transferReady) || (item.review_hash && !reviewed[item.review_hash])} onClick={() => decide(item, "approve")}>
-                    {t("settings.aiAssistants.approvals.approve", "Approve")}
+                <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}>
+                  <Button variant="contained" disabled={approvalDisabled} onClick={() => decide(item, "approve")}>
+                    {option ? "Approve once" : t("settings.aiAssistants.approvals.approve", "Approve")}
                   </Button>
+                  {option && <Button variant="outlined" disabled={approvalDisabled} onClick={() => setGrant(item)}>
+                    Always allow this assistant to perform this action
+                  </Button>}
                   <Button variant="outlined" disabled={Boolean(busyId)} onClick={() => decide(item, "reject")}>
                     {t("settings.aiAssistants.approvals.reject", "Reject")}
                   </Button>

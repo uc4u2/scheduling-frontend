@@ -406,3 +406,43 @@ test("access recovery identifies only an owned connection and never changes its 
   expect(tenantAssistant.disconnect).not.toHaveBeenCalled();
   window.history.replaceState(null, "", "/");
 });
+
+
+test("action permissions can be granted, revoked and reset independently", async () => {
+  const action = { tool: "client_notes_add", label: "Internal notes", category: "Customers",
+    description: "Add short notes.", can_enable: true };
+  const connection = (mode, version) => ({
+    id: "own", owned_by_self: true, state: "authorized", reported_client_name: "Grok",
+    automatic: { version, actions: [{ ...action, mode }], history: [
+      { label: action.label, manager_name: "Morgan", mode, changed_at: "2026-12-01T10:00:00Z" },
+    ] },
+  });
+  mockActivity.mockResolvedValue({ items: [] });
+  mockStatus.mockResolvedValue({ enabled: true, eligible: true, can_manage_connections: true,
+    profile: "manager", permissions: { is_manager: true }, mcp_url: "https://example.test/mcp/tenant",
+    connections: [connection("ask", "v1")] });
+  mockPolicy.mockReset().mockResolvedValueOnce(connection("always", "v2"))
+    .mockResolvedValueOnce(connection("ask", "v3")).mockResolvedValueOnce(connection("disabled", "v4"))
+    .mockResolvedValueOnce(connection("ask", "v5"));
+  render(<SettingsAiAssistants />);
+  fireEvent.click(await screen.findByText("Action permissions"));
+  fireEvent.click(screen.getByRole("radio", { name: "Always allow" }));
+  expect(screen.getByRole("button", { name: "Always allow" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /future changes/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Always allow" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Revoke permission" }));
+  expect(mockPolicy).toHaveBeenLastCalledWith("own", {
+    action: action.tool, mode: "always", acknowledged: true, version: "v1",
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Ask every time" }));
+  await waitFor(() => expect(screen.getByRole("radio", { name: "Ask every time" })).toBeChecked());
+  expect(mockPolicy).toHaveBeenLastCalledWith("own", { action: action.tool, mode: "ask", version: "v2" });
+  fireEvent.click(screen.getByRole("radio", { name: "Disabled" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reset all action permissions" }));
+  expect(mockPolicy).toHaveBeenLastCalledWith("own", { action: action.tool, mode: "disabled", version: "v3" });
+  fireEvent.click(screen.getByRole("button", { name: "Reset all" }));
+  await waitFor(() => expect(screen.getByRole("radio", { name: "Ask every time" })).toBeChecked());
+  expect(mockPolicy).toHaveBeenLastCalledWith("own", { reset: true, version: "v4" });
+  fireEvent.click(screen.getByText("Authorization history"));
+  expect(screen.getByText(/Morgan/)).toBeVisible();
+});

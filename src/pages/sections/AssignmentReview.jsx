@@ -80,7 +80,7 @@ function ShiftRow({ row, locale, checked, disabled, toggle }) {
   );
 }
 
-export default function AssignmentReview({ items, locale, busy, decide, heading, diagnostics }) {
+export default function AssignmentReview({ items, locale, busy, decide, onGrant, heading, diagnostics }) {
   const plans = items.map(planFor).filter(Boolean);
   const pending = Boolean(decide);
   const [selection, setSelection] = useState(() => items.length === 1 && plans.length === 1 && pending
@@ -111,6 +111,7 @@ export default function AssignmentReview({ items, locale, busy, decide, heading,
       {plans.map((plan, i) => {
         const { item, rows, individual } = plan;
         const picked = selection[item.id] || [];
+        const canGrant = pending && onGrant && item.automatic_option?.tool === item.tool_name && Boolean(item.automatic_option);
         return <Box key={item.id} sx={{ border: 1, borderColor: "divider", borderRadius: 2, px: 1, py: 1 }}>
           <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ px: 0.5, mb: 1 }}>
             {pending && (items.length > 1 || !individual) && <FormControlLabel
@@ -124,6 +125,10 @@ export default function AssignmentReview({ items, locale, busy, decide, heading,
             toggle={pending && individual ? () => pick(plan, picked.includes(row.index)
               ? picked.filter(index => index !== row.index) : [...picked, row.index]) : undefined} />)}
           {diagnostics(item)}
+          {canGrant && <Button disabled={disabled || !item.review_hash || rows.length !== item.preview.total ||
+            !rows.every(row => picked.includes(row.index))} onClick={() => onGrant(item)}>
+            Always allow this assistant to perform this action
+          </Button>}
         </Box>;
       })}
       <Summary rows={pending ? selected : plans.flatMap(plan => plan.rows)} locale={locale} />
@@ -131,7 +136,9 @@ export default function AssignmentReview({ items, locale, busy, decide, heading,
         {warnings && <Alert severity="warning">One or more selected shifts overlap pending leave. Review before applying.</Alert>}
         {overLimit && <Alert severity="warning">Select up to 350 shifts per decision.</Alert>}
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-          <Button variant="contained" disabled={disabled} onClick={() => decide("approve", choices)}>Approve selected shifts</Button>
+          <Button variant="contained" disabled={disabled} onClick={() => decide("approve", choices)}>
+            {items.length === 1 && items[0].automatic_option ? "Approve once" : "Approve selected shifts"}
+          </Button>
           <Button variant="outlined" disabled={disabled} onClick={() => decide("reject", choices)}>Reject selected shifts</Button>
         </Stack>
       </>}

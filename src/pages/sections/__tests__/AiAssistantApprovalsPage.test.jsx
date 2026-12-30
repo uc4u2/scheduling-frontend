@@ -303,3 +303,51 @@ test("a customer email requires a reviewed recipient and exact message", async (
     decision: "approve", execution_input: { review_hash: "customer-proof" },
   }));
 });
+
+
+test("ongoing permission requires the exact review and a separate acknowledgment", async () => {
+  const item = pending({ tool_name: "client_notes_add", target: { type: "customer_communication", id: "8" },
+    review_hash: "note-proof", preview: { action: "Add a note", customer: "Avery Chen", note: "Call next week." },
+    automatic_option: { tool: "client_notes_add", assistant_name: "Grok", label: "Internal notes",
+      description: "Add short notes to customer records.", version: "v1" } });
+  mockOperations.mockResolvedValue({ items: [item] });
+  mockDecide.mockResolvedValue({ ...item, state: "succeeded", result: { persistent_authorization: true } });
+  render(<AiAssistantApprovalsPage />);
+  const allow = await screen.findByRole("button", { name: /Always allow this assistant/ });
+  expect(allow).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Approve once" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: /I reviewed the internal note/ }));
+  fireEvent.click(allow);
+  expect(screen.getByRole("dialog")).toHaveTextContent("Grok");
+  const confirm = screen.getByRole("button", { name: "Approve and always allow" });
+  expect(confirm).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /future changes/ }));
+  fireEvent.click(confirm);
+  await waitFor(() => expect(mockDecide).toHaveBeenCalledWith("op_1", {
+    decision: "approve", execution_input: { review_hash: "note-proof" },
+    always_allow: true, acknowledged: true, policy_version: "v1",
+  }));
+  expect(await screen.findByText(/Always allow is now active/)).toBeVisible();
+});
+
+
+test("persistent shift approval requires all rows and submits the whole reviewed operation", async () => {
+  const item = { ...shiftRequest("first", 2), automatic_option: {
+    tool: "shifts_assign", label: "Assign shifts", description: "Assign selected shifts.", assistant_name: "Grok", version: "v1",
+  } };
+  mockOperations.mockResolvedValue({ items: [item] });
+  mockDecide.mockResolvedValue({ ...item, state: "succeeded", result: { persistent_authorization: true } });
+  render(<AiAssistantApprovalsPage />);
+  const allow = await screen.findByRole("button", { name: /Always allow this assistant/ });
+  const row = screen.getByRole("checkbox", { name: /Select Maya Chen.*Jan 11/ });
+  fireEvent.click(row);
+  expect(allow).toBeDisabled();
+  fireEvent.click(row);
+  fireEvent.click(allow);
+  fireEvent.click(screen.getByRole("checkbox", { name: /future changes/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Approve and always allow" }));
+  await waitFor(() => expect(mockDecide).toHaveBeenCalledWith("first", {
+    decision: "approve", execution_input: { review_hash: "digest-first" },
+    always_allow: true, acknowledged: true, policy_version: "v1",
+  }));
+});
