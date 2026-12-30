@@ -1,3 +1,4 @@
+import { act } from "@testing-library/react";
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -235,4 +236,34 @@ test("a sensitive dependency chain is disclosed and only selected by an explicit
   expect(send).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: /Create unsent estimates/ })).not.toBeChecked();
   window.localStorage.removeItem("token");
+});
+
+test("automatic execution is opt-in and must be acknowledged separately", async () => {
+  window.localStorage.setItem("token", "manager-fixture");
+  const scopes = ["assistant.whoami", "schedules.read", "schedules.write", "workforce.read", "workforce.write"];
+  tenantAssistant.authorization.mockResolvedValue({
+    profile: "manager", business: { name: "Maple Studio" }, account: { display_name: "Pat" },
+    recommended_scopes: scopes, requested_scopes: scopes.map(scope => ({ scope, description: scope })),
+    automatic_options: [{ key: "scheduling", label: "Employee scheduling",
+      actions: [{ tool: "shifts_assign", description: "Assign shifts", scopes: ["workforce.write"] }] }],
+  });
+  tenantAssistant.decide.mockResolvedValue({});
+  render(<AiAssistantConsentPage />);
+  const optIn = await screen.findByRole("checkbox", { name: /automatically without additional approval/ });
+  expect(optIn).not.toBeChecked();
+  fireEvent.click(optIn);
+  const consent = screen.getByRole("checkbox", { name: /^I approve/i });
+  const acknowledge = screen.getByRole("checkbox", { name: /accept responsibility/ });
+  expect(acknowledge).not.toBeChecked();
+  fireEvent.click(consent);
+  const connect = screen.getByRole("button", { name: /Connect/ });
+  expect(connect).toBeDisabled();
+  fireEvent.click(acknowledge);
+  expect(consent).not.toBeChecked();
+  fireEvent.click(consent);
+  await act(async () => fireEvent.click(connect));
+  expect(tenantAssistant.decide).toHaveBeenLastCalledWith("demo", {
+    decision: "approve", consent: true, scopes, confirm_write_access: true,
+    automatic: { enabled: true, acknowledged: true, tools: ["shifts_assign"] },
+  });
 });

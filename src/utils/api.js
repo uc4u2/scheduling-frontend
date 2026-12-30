@@ -819,6 +819,9 @@ export const tenantAssistant = {
   operations: (config = {}) => api.get("/api/tenant-assistant/operations", config).then((r) => r.data),
   operation: (operationId, config = {}) =>
     api.get(`/api/tenant-assistant/operations/${encodeURIComponent(operationId)}`, config).then((r) => r.data),
+  decideShifts: (payload) => api.post("/api/tenant-assistant/operations/shift-decisions", payload).then(r => r.data),
+  executionPolicy: (id, payload) =>
+    api.put(`/api/tenant-assistant/connections/${encodeURIComponent(id)}/execution-policy`, payload).then(r => r.data),
   decideOperation: (operationId, payload, config = {}) =>
     api
       .post(`/api/tenant-assistant/operations/${encodeURIComponent(operationId)}/decision`, payload, config)

@@ -15,6 +15,7 @@ jest.mock("react-i18next", () => ({
 jest.mock("../../../utils/api", () => ({
   tenantAssistant: {
     status: (...args) => mockStatus(...args),
+    executionPolicy: (...args) => mockPolicy(...args),
     activity: (...args) => mockActivity(...args),
     disconnect: jest.fn(),
     protocolTest: jest.fn(),
@@ -280,4 +281,27 @@ test("a new write option does not grant it to an existing read-only connection",
   expect(await screen.findByText("settings.aiAssistants.employeeReadOnly")).toBeVisible();
   expect(screen.queryByRole("link", { name: /employeeReview/ })).toBeNull();
   expect(mockActivity).not.toHaveBeenCalled();
+});
+
+
+const mockPolicy = jest.fn();
+test("a manager can enable and immediately disable only their own connection", async () => {
+  const automatic = { enabled: false, can_disable: true, version: null, tools: [],
+    options: [{ key: "scheduling", label: "Employee scheduling", actions: [{ tool: "shifts_assign", description: "Assign shifts", scopes: ["workforce.write"] }] }] };
+  mockActivity.mockResolvedValue({ items: [] });
+  const own = { id: "own", status: "active", state: "authorized", owned_by_self: true, reported_client_name: "Grok", automatic };
+  mockStatus.mockResolvedValue({ enabled: true, eligible: true, can_manage_connections: true,
+    profile: "manager", permissions: { is_manager: true }, mcp_url: "https://example.test/mcp/tenant", connections: [own] });
+  mockPolicy.mockResolvedValueOnce({ ...own, automatic: { ...automatic, enabled: true, tools: ["shifts_assign"] } })
+    .mockResolvedValueOnce(own);
+  render(<SettingsAiAssistants />);
+  fireEvent.click(await screen.findByRole("button", { name: "Set up automatic execution" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /automatically without additional approval/ }));
+  const save = screen.getByRole("button", { name: "Save automatic execution" });
+  expect(save.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /accept responsibility/ }));
+  fireEvent.click(save);
+  fireEvent.click(await screen.findByRole("button", { name: "Disable automatic execution" }));
+  expect(mockPolicy).toHaveBeenLastCalledWith("own", { enabled: false });
+  expect(await screen.findByRole("button", { name: "Set up automatic execution" })).toBeTruthy();
 });

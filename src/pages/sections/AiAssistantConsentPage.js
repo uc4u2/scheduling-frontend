@@ -18,6 +18,8 @@ import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { tenantAssistant } from "../../utils/api";
 
+import AutomaticExecution, { eligibleGroups } from "./AutomaticExecution";
+
 const groups = [
   ["booking", ["services", "availability", "bookings", "packages"]],
   ["clients", ["customers"]],
@@ -83,6 +85,7 @@ function AccessSummary({ record, selected }) {
     const topic = (key, label, ...scopes) => {
       if (scopes.some(has)) topics.push(t(`settings.aiAssistants.summary.${key}`, label));
     };
+    topic("appointments", "appointments", "bookings.read");
     topic("clientNames", "customer names", "customers.read");
     topic("servicesAndPrices", "services and prices", "services.read");
     topic("bookingTimes", "open booking times", "availability.read");
@@ -104,6 +107,7 @@ function AccessSummary({ record, selected }) {
       if (scopes.some(has)) changes.push(t(`settings.aiAssistants.summary.${key}`, label));
     };
     if (has("schedules.read") && !has("schedules.write")) add("planning", "Prepare shift suggestions without assigning anyone.");
+    change("bookingChanges", "appointment changes and cancellations", "bookings.manage");
     change("newBookings", "new bookings and payment requests", "bookings.write");
     change("openTimes", "availability changes", "availability.write", "workforce.write");
     change("staffChanges", "shift changes and swaps", "workforce.write");
@@ -220,6 +224,7 @@ export default function AiAssistantConsentPage() {
   const [record, setRecord] = useState(null);
   const [selected, setSelected] = useState([]);
   const [consent, setConsent] = useState(false);
+  const [automatic, setAutomatic] = useState(null);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const [error, setError] = useState("");
@@ -229,6 +234,7 @@ export default function AiAssistantConsentPage() {
     const token = window.localStorage.getItem("token");
     setRecord(null);
     setSelected([]);
+    setAutomatic(null);
     setConsent(false);
     setError("");
     setUnavailable(false);
@@ -289,6 +295,7 @@ export default function AiAssistantConsentPage() {
   }, [navigate, t, transactionId]);
 
   const toggle = (scope) => {
+    setAutomatic(null);
     setConsent(false);
     setSelected((current) => {
       if (current.includes(scope)) {
@@ -311,6 +318,7 @@ export default function AiAssistantConsentPage() {
       const confirmWrites = scopes.some(scope => writeScopes.includes(scope));
       const result = await tenantAssistant.decide(transactionId, {
         decision, consent: approved, scopes,
+        ...(approved && automatic && { automatic }),
         ...(confirmWrites && { confirm_write_access: true }),
       });
       if (result?.redirect_to) {
@@ -390,6 +398,9 @@ export default function AiAssistantConsentPage() {
                 </Accordion>
               )}
             </Stack>
+            {!employeeAccess && <AutomaticExecution key={selected.join(",")}
+              groups={eligibleGroups(record.automatic_options, selected)} value={automatic}
+              onChange={value => { setAutomatic(value); setConsent(false); }} disabled={submitting} />}
             <FormControlLabel
               sx={{ mt: 0.5, "& .MuiFormControlLabel-label": { fontSize: "0.92rem" } }}
               control={
@@ -406,7 +417,7 @@ export default function AiAssistantConsentPage() {
               )}
             />
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1 }}>
-              <Button variant="contained" disabled={!consent || submitting || selected.length === 0} onClick={() => decide("approve")}>
+              <Button variant="contained" disabled={!consent || submitting || selected.length === 0 || (automatic && !automatic.acknowledged)} onClick={() => decide("approve")}>
                 {t("settings.aiAssistants.connectName", "Connect {{name}}", { name: assistant })}
               </Button>
               <Button variant="text" color="inherit" disabled={submitting} onClick={() => decide("deny")}>

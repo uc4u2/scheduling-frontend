@@ -4,6 +4,7 @@ import AiAssistantApprovalsPage from "../AiAssistantApprovalsPage";
 
 const mockOperations = jest.fn();
 const mockDecide = jest.fn();
+const mockShifts = jest.fn();
 const mockOperation = jest.fn();
 
 jest.mock("react-i18next", () => {
@@ -14,6 +15,7 @@ jest.mock("react-i18next", () => {
 jest.mock("../../../utils/api", () => ({
   tenantAssistant: {
     operations: (...args) => mockOperations(...args),
+    decideShifts: (...args) => mockShifts(...args),
     operation: (...args) => mockOperation(...args),
     decideOperation: (...args) => mockDecide(...args),
   },
@@ -44,8 +46,8 @@ describe("AiAssistantApprovalsPage", () => {
     mockOperations.mockResolvedValue({ items: [pending()] });
     render(<AiAssistantApprovalsPage />);
     expect(await screen.findByText(/Refunds only up to the captured amount/i)).toBeTruthy();
-    expect(screen.getByText(/nested reason: client requested/i)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /booking #15/i }).getAttribute("href")).toBe("/manager/payments");
+    expect(screen.getByText(/Nested · Reason · client requested/i)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Open booking/i }).getAttribute("href")).toBe("/manager/payments");
   });
 
   test("posts ownership confirmation without storing it in the page address", async () => {
@@ -86,7 +88,7 @@ describe("AiAssistantApprovalsPage", () => {
     });
     render(<AiAssistantApprovalsPage />);
     expect(await screen.findByRole("link", { name: /checkout page/i })).toBeTruthy();
-    expect(screen.getByText("stale_invoice")).toBeTruthy();
+    expect(screen.getByText(/The invoice changed/)).toBeTruthy();
     expect(screen.getByText(/You declined this request/i)).toBeTruthy();
     expect(screen.getByText(/could not confirm/i)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "http://evil.example/link" })).toBeNull();
@@ -100,8 +102,8 @@ describe("AiAssistantApprovalsPage", () => {
       ],
     });
     render(<AiAssistantApprovalsPage />);
-    expect((await screen.findByRole("link", { name: /employee_permissions #19/i })).getAttribute("href")).toBe("/manager/employee-profiles?employee_id=19");
-    expect(screen.getByRole("link", { name: /company_profile #4/i }).getAttribute("href")).toBe("/manager/dashboard?view=settings");
+    expect((await screen.findByRole("link", { name: /Open employee permissions/i })).getAttribute("href")).toBe("/manager/employee-profiles?employee_id=19");
+    expect(screen.getByRole("link", { name: /Open business settings/i }).getAttribute("href")).toBe("/manager/dashboard?view=settings");
     expect(screen.getByRole("link", { name: /Open logo upload/i }).getAttribute("href")).toBe("/manager/dashboard?view=settings");
   });
 });
@@ -126,7 +128,7 @@ test("employee approvals show exact remaining times and exclude manager actions"
   expect(screen.getByText(/4:00 PM – 5:00 PM/)).toBeVisible();
   expect(screen.getByText(/5:00 PM – 6:00 PM.*appointment/i)).toBeVisible();
   expect(screen.queryByText(/Refund booking payment/i)).toBeNull();
-  expect(screen.queryByRole("link", { name: /booking #15/i })).toBeNull();
+  expect(screen.queryByRole("link", { name: /Open booking/i })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Approve" }));
   await waitFor(() => expect(mockDecide).toHaveBeenCalledWith("partial", { decision: "approve" }));
   expect(await screen.findByText(/Changed slots.*1/)).toBeVisible();
@@ -212,4 +214,59 @@ test("an incomplete assignment preview cannot be approved", async () => {
   render(<AiAssistantApprovalsPage />);
   expect((await screen.findByRole("button", { name: "Approve" })).disabled).toBe(true);
   expect(screen.getByText(/Incomplete preview/)).toBeTruthy();
+});
+
+
+function shiftRequest(id, count) {
+  return pending({
+    id, connector: "Grok", tool_name: "shifts_assign", target: { type: "shift_assignment", id: null },
+    review_hash: "digest-" + id, expires_at: "2099-01-01T00:00:00Z",
+    preview: {
+      action: "Assign shifts", total: count,
+      entries: Array.from({ length: count }, (_, i) => ({
+        employee: "Maya Chen", employee_id: 192, department: "Sales", date: "2027-01-" + (10 + i),
+        start_time: "09:00", end_time: i === 0 ? "15:00" : "17:00", timezone: "America/Toronto", minutes: i === 0 ? 360 : 480,
+      })),
+    },
+  });
+}
+
+test("separate requests require explicit selection and send only reviewed rows", async () => {
+  mockShifts.mockReset();
+  mockOperations.mockResolvedValueOnce({ items: [shiftRequest("first", 2), shiftRequest("second", 1)], pending_count: 2 })
+    .mockResolvedValue({ items: [], pending_count: 0 });
+  mockShifts.mockResolvedValue({ count: 1 });
+  render(<AiAssistantApprovalsPage />);
+  const approve = await screen.findByRole("button", { name: "Approve selected shifts" });
+  expect(approve.disabled).toBe(true);
+  expect(screen.queryByText(/shift_assignment|#null|digest-/)).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Request 1" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /Select Maya Chen.*Jan 11/ }));
+  expect(screen.getByText(/1 shift · 1 employee · 6 hr scheduled/)).toBeVisible();
+  fireEvent.click(approve);
+  fireEvent.click(approve);
+  expect(await screen.findByText("1 shift assigned.")).toBeVisible();
+  expect(mockShifts).toHaveBeenCalledTimes(1);
+  expect(mockShifts).toHaveBeenCalledWith({ decision: "approve", operations: [{ id: "first", review_hash: "digest-first", indices: [0] }] });
+  fireEvent.click(screen.getByRole("tab", { name: "Completed" }));
+  await waitFor(() => expect(mockOperations).toHaveBeenLastCalledWith({ params: { tab: "completed", offset: 0 } }));
+});
+
+test("a weekly request supports deselecting all, individual selection and rejection", async () => {
+  mockOperations.mockResolvedValueOnce({ items: [shiftRequest("week", 4)] }).mockResolvedValue({ items: [] });
+  mockShifts.mockResolvedValue({ count: 4 });
+  render(<AiAssistantApprovalsPage />);
+  expect(await screen.findByText(/4 shifts · 1 employee · 30 hr scheduled/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Deselect all" }));
+  expect(screen.getByRole("button", { name: "Reject selected shifts" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Select all" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reject selected shifts" }));
+  expect(await screen.findByText("4 shifts rejected.")).toBeVisible();
+});
+
+test("expired requests cannot be submitted", async () => {
+  mockOperations.mockResolvedValue({ items: [{ ...shiftRequest("expired", 1), expires_at: "2020-01-01T00:00:00Z" }] });
+  render(<AiAssistantApprovalsPage />);
+  expect(await screen.findByText(/This request expired/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Approve selected/ })).toBeNull();
 });

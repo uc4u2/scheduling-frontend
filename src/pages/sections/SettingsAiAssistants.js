@@ -27,6 +27,9 @@ import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import { useTranslation } from "react-i18next";
 import { tenantAssistant } from "../../utils/api";
 
+import AutomaticExecution from "./AutomaticExecution";
+import { dateText, titleFor, label } from "./ApprovalPresentation";
+
 const stateColor = (state) => {
   if (state === "verified") return "success";
   if (state === "authorized") return "info";
@@ -133,6 +136,8 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
   const [message, setMessage] = useState(null);
   const [busyId, setBusyId] = useState("");
   const [accessConnection, setAccessConnection] = useState(null);
+  const [policyConnection, setPolicyConnection] = useState(null);
+  const [automatic, setAutomatic] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [showLink, setShowLink] = useState(false);
   const [desiredProfileKey, setDesiredProfileKey] = useState("manager");
@@ -196,6 +201,25 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
     // identity changes would leave the panel spinning.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const setPolicy = async (connection, value) => {
+    setBusyId(connection.id);
+    setMessage(null);
+    try {
+      const updated = await tenantAssistant.executionPolicy(connection.id,
+        value ? { ...value, version: connection.automatic.version } : { enabled: false });
+      setStatus(current => ({ ...current, connections: current.connections.map(row => row.id === updated.id ? updated : row) }));
+      setPolicyConnection(null);
+      setAutomatic(null);
+      setMessage({ severity: "success", text: value ? "Automatic execution enabled" : "Automatic execution disabled. Future changes require review." });
+    } catch (error) {
+      setPolicyConnection(null);
+      setAutomatic(null);
+      setMessage({ severity: "error", text: "Could not confirm the change. Refresh the connection before trying again." });
+    } finally {
+      setBusyId("");
+    }
+  };
 
   const disconnect = async (connectionId) => {
     setBusyId(connectionId);
@@ -606,9 +630,38 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
                         : connection.verified ? t("settings.aiAssistants.verified", "Connection verified")
                         : t("settings.aiAssistants.authorizedOnly", "Authorized, not yet verified")} />
                   </Stack>
+                  {connection.connected_capabilities?.length > 0 && <Box component="details" sx={{ typography: "body2", my: 1 }}>
+                    <summary>Connected business tools</summary>
+                    {connection.connected_capabilities.map(group => <Typography variant="body2" key={group.name}>
+                      {group.name} · {[group.read && "View", group.direct && "Direct changes", group.review && "Request approval"].filter(Boolean).join(" · ")}
+                    </Typography>)}
+                    {!connection.scopes?.includes("bookings.manage") && <Typography variant="body2">
+                      {connection.scopes?.includes("bookings.read") ? "Appointment changes need additional permission."
+                        : "Appointment lookup needs permission. Reconnect with access to view appointments."}
+                    </Typography>}
+                    <Typography variant="body2">Changes to granted access require a new connection.</Typography>
+                  </Box>}
+                  {connection.automatic && <Typography variant="body2" sx={{ mt: 0.75, fontWeight: 600 }}>
+                    {connection.automatic.enabled ? "Automatic execution enabled" : "Review before applying"}
+                  </Typography>}
+                  {connection.automatic?.enabled && connection.automatic.options?.map(group => {
+                    const active = group.actions.filter(action => connection.automatic.tools.includes(action.tool));
+                    return active.length > 0 && <Box key={group.key} sx={{ mt: 1 }}>
+                      <Typography variant="body2" fontWeight={600}>{group.label}</Typography>
+                      {active.map(action => <Typography key={action.tool} variant="body2">{action.description}</Typography>)}
+                    </Box>;
+                  })}
                   {connection.owned_by_self === false && <Typography sx={{ ...mutedTextSx, mt: 0.5 }}>{connection.account_display_name}</Typography>}
                 </Box>
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={.75}>
+                  {connection.automatic?.enabled && connection.automatic.can_disable &&
+                    <Button variant="outlined" size="small" disabled={Boolean(busyId)}
+                      onClick={() => setPolicy(connection, null)}>Disable automatic execution</Button>}
+                  {connection.owned_by_self && canConnect && connection.automatic?.options?.length > 0 &&
+                    <Button variant="outlined" size="small" disabled={Boolean(busyId)}
+                      onClick={() => { setPolicyConnection(connection); setAutomatic(null); }}>
+                      {connection.automatic.enabled ? "Change automatic execution" : "Set up automatic execution"}
+                    </Button>}
                   {connection.owned_by_self && connection.state !== "disconnected" && canConnect && (
                     <Button variant="outlined" size="small" onClick={() => openAccess(connection)} disabled={busyId === connection.id}>
                       {t("settings.aiAssistants.manageAccess", "Manage access")}
@@ -693,15 +746,31 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
           <Stack component="ul" spacing={0.5} sx={{ pl: 2 }}>
             {activity.map((item) => (
               <Typography component="li" variant="body2" key={item.id}>
-                {item.created_at} · {item.actor_display_name || t("settings.aiAssistants.accountActor", "Account")} ·{" "}
-                {item.action} · {item.outcome}
-                {item.tool_name ? ` · ${item.tool_name}` : ""}
+                {dateText(item.created_at)} · {item.actor_display_name || t("settings.aiAssistants.accountActor", "Account")}
+                {item.connector && " · " + item.connector}
+                {" · "}{item.action === "automatic_execution" ? (item.outcome === "success" ? "Automatically executed" : "Automatic execution failed")
+                  : label(item.action) + " · " + label(item.outcome)}
+                {item.tool_name && " · " + titleFor(item)}
+                {item.operation_id && <Button component="a" href={"/manager/ai-assistant-approvals?operation=" + encodeURIComponent(item.operation_id)}>
+                  View changes
+                </Button>}
               </Typography>
             ))}
           </Stack>
           </AccordionDetails>
         </Accordion>
       )}
+      {policyConnection && <Dialog open fullWidth maxWidth="sm" onClose={() => !busyId && setPolicyConnection(null)}>
+        <DialogTitle>{policyConnection.reported_client_name || "Connected assistant"} · Execution settings</DialogTitle>
+        <DialogContent>
+          <AutomaticExecution groups={policyConnection.automatic.options} value={automatic} onChange={setAutomatic} disabled={Boolean(busyId)} />
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={Boolean(busyId)} onClick={() => setPolicyConnection(null)}>Cancel</Button>
+          <Button variant="contained" disabled={Boolean(busyId) || !automatic?.acknowledged}
+            onClick={() => setPolicy(policyConnection, automatic)}>Save automatic execution</Button>
+        </DialogActions>
+      </Dialog>}
     </Stack>
   );
 }
