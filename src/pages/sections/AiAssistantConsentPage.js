@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { tenantAssistant } from "../../utils/api";
 
+import AccessPresets from "./AccessPresets";
 import AutomaticExecution, { eligibleGroups } from "./AutomaticExecution";
 
 const groups = [
@@ -166,6 +167,7 @@ function ConsentChoices({ record, selected, toggle, disabled }) {
   const requested = record.requested_scopes || [];
   const renderOption = item => {
     const parents = prerequisites(item, requested);
+    const restricted = record.manager_presets?.restricted.includes(item.scope);
     const missing = (parents || []).filter(scope => !selected.includes(scope));
     const description = accessLabel(item, t);
     return (
@@ -173,7 +175,7 @@ function ConsentChoices({ record, selected, toggle, disabled }) {
         <FormControlLabel
           control={<Checkbox
             checked={selected.includes(item.scope)}
-            disabled={disabled || !parents}
+            disabled={disabled || !parents || restricted}
             onChange={() => toggle(item.scope)}
             inputProps={{ "aria-label": description }}
           />}
@@ -182,6 +184,9 @@ function ConsentChoices({ record, selected, toggle, disabled }) {
             {missing.length > 0 && <Typography variant="caption" display="block" color="text.secondary">
               {t("settings.aiAssistants.alsoIncludes", "Also selects")} {missing.map(scope =>
                 accessLabel(requested.find(choice => choice.scope === scope), t)).join(" · ")}
+            </Typography>}
+            {restricted && <Typography variant="caption" display="block" color="text.secondary">
+              This access requires additional permissions, a feature or a different subscription.
             </Typography>}
             {!parents && <Typography variant="caption" display="block" color="text.secondary">
               {t("settings.aiAssistants.missingAccess", "The assistant must request the required access first.")}
@@ -223,6 +228,8 @@ export default function AiAssistantConsentPage() {
   const transactionId = useMemo(() => new URLSearchParams(location.search).get("transaction") || "", [location.search]);
   const [record, setRecord] = useState(null);
   const [selected, setSelected] = useState([]);
+  const [preset, setPreset] = useState("daily");
+  const [expanded, setExpanded] = useState(false);
   const [consent, setConsent] = useState(false);
   const [automatic, setAutomatic] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -232,6 +239,8 @@ export default function AiAssistantConsentPage() {
 
   useEffect(() => {
     const token = window.localStorage.getItem("token");
+    setPreset("daily");
+    setExpanded(false);
     setRecord(null);
     setSelected([]);
     setAutomatic(null);
@@ -254,8 +263,11 @@ export default function AiAssistantConsentPage() {
       .authorization(transactionId)
       .then((payload) => {
         if (!active) return;
-        setRecord(payload);
-        const choices = recommended(payload);
+        const requestedScopes = payload.requested_scopes?.map(item => ({
+          ...item, requires: payload.access_dependencies?.[item.scope] || item.requires,
+        }));
+        setRecord({ ...payload, requested_scopes: requestedScopes });
+        const choices = payload.manager_presets?.daily || recommended(payload);
         const requested = payload.requested_scopes || [];
         setSelected(choices.filter(scope => {
           const item = requested.find(entry => entry.scope === scope);
@@ -294,7 +306,26 @@ export default function AiAssistantConsentPage() {
     };
   }, [navigate, t, transactionId]);
 
+  const choosePreset = key => {
+    setPreset(key);
+    setExpanded(key === "custom");
+    setConsent(false);
+    setAutomatic(null);
+    if (key !== "custom") setSelected(record.manager_presets[key]);
+  };
+
+  const keepPreviousAccess = () => {
+    choosePreset("custom");
+    const old = record.previous_access.scopes;
+    const allowed = record.requested_scopes.filter(item =>
+      old.includes(item.scope) && !record.manager_presets.restricted.includes(item.scope)
+      && prerequisites(item, record.requested_scopes)?.every(parent => old.includes(parent))
+    );
+    setSelected(allowed.map(item => item.scope));
+  };
+
   const toggle = (scope) => {
+    if (record.manager_presets) setPreset("custom");
     setAutomatic(null);
     setConsent(false);
     setSelected((current) => {
@@ -318,6 +349,7 @@ export default function AiAssistantConsentPage() {
       const confirmWrites = scopes.some(scope => writeScopes.includes(scope));
       const result = await tenantAssistant.decide(transactionId, {
         decision, consent: approved, scopes,
+        ...(approved && record.manager_presets && { manager_consent: true }),
         ...(approved && automatic && { automatic }),
         ...(confirmWrites && { confirm_write_access: true }),
       });
@@ -374,6 +406,21 @@ export default function AiAssistantConsentPage() {
                   {record.redirect_host && <> · {record.redirect_host}</>}
                 </Typography>
               </Box>
+              {record.manager_presets && <>
+                <AccessPresets choices={record.manager_presets} value={preset} onChange={choosePreset} disabled={submitting} />
+                {record.previous_access && <Box>
+                  <Button size="small" disabled={submitting} onClick={keepPreviousAccess}>
+                    Start with my current access
+                  </Button>
+                  {record.previous_access.missing.length > 0 && <Alert severity="warning">
+                    This assistant requested less access than your previous connection. Check the permissions before continuing.
+                  </Alert>}
+                </Box>}
+                <Typography variant="body2" color="text.secondary">
+                  This assistant requested {record.requested_scopes.length} of {record.manager_presets.total} manager permissions.{" "}
+                  Choose only what you want to share. Some changes, including customer updates and private drafts, can happen directly.
+                </Typography>
+              </>}
               <AccessSummary record={record} selected={selected} />
               {!employeeAccess && <Typography variant="body2" color="text.secondary">
                 {t("settings.aiAssistants.protectedAccess", "Payment details, payroll, private profiles and permissions are optional.")}
@@ -383,6 +430,7 @@ export default function AiAssistantConsentPage() {
               </Typography>
               {record.requested_scopes?.length > 0 && (
                 <Accordion disableGutters elevation={0} TransitionProps={{ unmountOnExit: true }}
+                  expanded={expanded} onChange={(_, open) => setExpanded(open)}
                   sx={{ border: 1, borderColor: "divider" }}>
                   <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                     {t("settings.aiAssistants.customizeOptional", "Customize access (optional)")}
@@ -393,6 +441,9 @@ export default function AiAssistantConsentPage() {
                     )}
                   </AccordionSummary>
                   <AccordionDetails>
+                    {record.manager_presets && <Typography variant="body2" sx={{ mb: 1 }}>
+                      Choose sensitive permissions here. Changing access clears automatic execution and requires you to confirm again.
+                    </Typography>}
                     <ConsentChoices record={record} selected={selected} toggle={toggle} disabled={submitting} />
                   </AccordionDetails>
                 </Accordion>

@@ -27,6 +27,7 @@ import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import { useTranslation } from "react-i18next";
 import { tenantAssistant } from "../../utils/api";
 
+import AccessPresets, { accessPresets } from "./AccessPresets";
 import AutomaticExecution from "./AutomaticExecution";
 import { dateText, titleFor, label } from "./ApprovalPresentation";
 
@@ -127,6 +128,75 @@ function AssistantHelpDrawer({ open, onClose }) {
   );
 }
 
+function ConnectionAccess({ connection, onUpdate }) {
+  const { access } = connection;
+  const connected = access.areas.filter(area => area.connected);
+  const missing = access.areas.filter(area => !area.connected);
+  const last = connection.last_successful_assistant_request_at;
+  return (
+    <Stack spacing={0.5} sx={{ mt: 1 }}>
+      <Typography variant="body2">{connection.account_display_name} · {access.matching_preset}</Typography>
+      <Typography variant="body2">Access to {connected.length} of {access.areas.length} business areas</Typography>
+      <Typography variant="body2">{connected.map(area => area.name).join(" · ")}</Typography>
+      {missing.length > 0 && <Typography variant="body2" color="text.secondary">
+        Restricted areas · {missing.map(area => area.name).join(" · ")}
+      </Typography>}
+      <Typography variant="body2" color="text.secondary">
+        Last activity · {last ? new Date(last).toLocaleString() : "No successful requests yet"}
+      </Typography>
+      <Box component="details" sx={{ typography: "body2" }}>
+        <summary>Manage Permissions</summary>
+        {access.areas.map(area => <Box key={area.name} sx={{ mt: 1 }}>
+          <Typography variant="body2" fontWeight={600}>{area.name}</Typography>
+          {access.capabilities.filter(item => item.area === area.name).map(item => (
+            <Stack key={item.key} direction="row" flexWrap="wrap" alignItems="center" spacing={0.5} useFlexGap>
+              <Typography variant="body2">{item.name}</Typography>
+              {item.additional_access && onUpdate
+                ? <Button size="small" onClick={() => onUpdate(item)}>Update Access</Button>
+                : <Typography variant="body2" color="text.secondary">{{
+                  automatic: "Automatic within limits", approval_required: "Approval required",
+                  available: "Available", disabled: "Disabled", role_restricted: "Role restricted",
+                  subscription_restricted: "Subscription required", consent_required: "Permission required",
+                  renewal_required: "Reconnect to request access",
+                }[item.status]}</Typography>}
+            </Stack>
+          ))}
+        </Box>)}
+      </Box>
+    </Stack>
+  );
+}
+
+function UpdateAccess({ connection, focus, choices, onChange, value, scopeDetails }) {
+  const profile = accessPresets(choices).find(item => item.key === value);
+  const missing = profile?.scopes.filter(scope => !connection.scopes?.includes(scope)) || [];
+  return (
+    <Stack spacing={1.5}>
+      {connection.id && <Typography variant="body2" fontWeight={600}>
+        {connection.reported_client_name} · {connection.account_display_name}
+      </Typography>}
+      {focus && <Alert severity="info">
+        {focus.name} requires additional access. Select these permissions on the new consent screen.
+        {focus.additional_access.map(item => <Typography key={item} variant="body2">• {item}</Typography>)}
+      </Alert>}
+      <AccessPresets choices={choices} value={value} onChange={onChange} />
+      {missing.length > 0 && <Box component="details" sx={{ typography: "body2" }}>
+        <summary>Additional access in this preset</summary>
+        {missing.map(scope => <Typography key={scope} variant="body2">{scopeDetails.get(scope)}</Typography>)}
+      </Box>}
+      <Typography variant="body2">
+        Reconnect Schedulaa in your assistant. On the new consent screen, choose {profile?.name || "Custom Access"}.
+        {connection.id && " To keep your current permissions, start with your current access if offered, then add only what you need."}
+        {" "}Check the list before approving. The assistant must request each permission first.
+      </Typography>
+      <Alert severity="info">
+        This page cannot change a connection. After approval, refresh tools in your assistant if supported.
+        If the list stays the same, check which connection it uses and reconnect.
+      </Alert>
+    </Stack>
+  );
+}
+
 export default function SettingsAiAssistants({ employeeOnly = false }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState(null);
@@ -136,6 +206,8 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
   const [message, setMessage] = useState(null);
   const [busyId, setBusyId] = useState("");
   const [accessConnection, setAccessConnection] = useState(null);
+  const [focus, setFocus] = useState(null);
+  const [linkOpened, setLinkOpened] = useState(false);
   const [policyConnection, setPolicyConnection] = useState(null);
   const [automatic, setAutomatic] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -244,10 +316,28 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
     }
   };
 
-  const openAccess = (connection = {}) => {
-    setDesiredProfileKey("manager");
+  const openAccess = (connection = {}, item = null) => {
+    setFocus(item);
+    setDesiredProfileKey(status?.manager_presets ? item ? "custom" : "daily" : "manager");
     setAccessConnection(connection);
   };
+
+  useEffect(() => {
+    if (linkOpened || !status?.eligible || !status.manager_presets || employeeOnly) return;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("connection");
+    if (!id) return;
+    setLinkOpened(true);
+    const connection = status.connections.find(row => row.id === id && row.owned_by_self && row.access);
+    if (!connection) {
+      setMessage({ severity: "info", text: "Select your current connection to update access." });
+      return;
+    }
+    const item = connection.access.capabilities.find(row => row.key === params.get("access") && row.additional_access);
+    setFocus(item || null);
+    setDesiredProfileKey("custom");
+    setAccessConnection(connection);
+  }, [linkOpened, status, employeeOnly]);
 
   const protocolTest = async (connectionId) => {
     setBusyId(connectionId);
@@ -462,7 +552,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
   const subscriptionRequired = status.eligibility_reason === "subscription_required";
   const canManageConnections = eligible || status.can_manage_connections === true;
   const configurationError = status.configuration_error;
-  const profiles = status.access_profiles || [];
+  const profiles = status.manager_presets ? accessPresets(status.manager_presets) : status.access_profiles || [];
   const desiredProfile = profiles.find((profile) => profile.key === desiredProfileKey) || profiles[0];
   const scopeDetails = new Map((status.scopes_offered || []).map((item) => [item.scope, item.description]));
   const grantedScopes = new Set(accessConnection?.scopes || []);
@@ -481,9 +571,13 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
         onClose={() => setHelpOpen(false)}
       />
       <Dialog open={Boolean(accessConnection)} onClose={() => setAccessConnection(null)} maxWidth="md" fullWidth>
-        <DialogTitle>{accessConnection?.id ? t("settings.aiAssistants.manageAccess", "Manage access") : "Connect an assistant"}</DialogTitle>
+        <DialogTitle>{status.manager_presets && accessConnection?.id ? "Update Access" : accessConnection?.id ? t("settings.aiAssistants.manageAccess", "Manage access") : "Connect an assistant"}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
+            {status.manager_presets && accessConnection ? <UpdateAccess
+              connection={accessConnection} focus={focus} choices={status.manager_presets}
+              onChange={setDesiredProfileKey} value={desiredProfileKey} scopeDetails={scopeDetails} />
+              : <>
             <Typography variant="body2" color="text.secondary">
               {t(
                 "settings.aiAssistants.manageAccessExplanation",
@@ -562,6 +656,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
                 </Stack>
               </AccordionDetails>
             </Accordion>
+              </>}
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -630,7 +725,9 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
                         : connection.verified ? t("settings.aiAssistants.verified", "Connection verified")
                         : t("settings.aiAssistants.authorizedOnly", "Authorized, not yet verified")} />
                   </Stack>
-                  {connection.connected_capabilities?.length > 0 && <Box component="details" sx={{ typography: "body2", my: 1 }}>
+                  {connection.access && <ConnectionAccess connection={connection}
+                    onUpdate={canConnect ? item => openAccess(connection, item) : null} />}
+                  {!connection.access && connection.connected_capabilities?.length > 0 && <Box component="details" sx={{ typography: "body2", my: 1 }}>
                     <summary>Connected business tools</summary>
                     {connection.connected_capabilities.map(group => <Typography variant="body2" key={group.name}>
                       {group.name} · {[group.read && "View", group.direct && "Direct changes", group.review && "Request approval"].filter(Boolean).join(" · ")}
@@ -651,7 +748,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
                       {active.map(action => <Typography key={action.tool} variant="body2">{action.description}</Typography>)}
                     </Box>;
                   })}
-                  {connection.owned_by_self === false && <Typography sx={{ ...mutedTextSx, mt: 0.5 }}>{connection.account_display_name}</Typography>}
+                  {!connection.access && connection.owned_by_self === false && <Typography sx={{ ...mutedTextSx, mt: 0.5 }}>{connection.account_display_name}</Typography>}
                 </Box>
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={.75}>
                   {connection.automatic?.enabled && connection.automatic.can_disable &&
@@ -664,7 +761,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
                     </Button>}
                   {connection.owned_by_self && connection.state !== "disconnected" && canConnect && (
                     <Button variant="outlined" size="small" onClick={() => openAccess(connection)} disabled={busyId === connection.id}>
-                      {t("settings.aiAssistants.manageAccess", "Manage access")}
+                      {status.manager_presets ? "Update Access" : t("settings.aiAssistants.manageAccess", "Manage access")}
                     </Button>
                   )}
                   {connection.state !== "disconnected" && (connection.owned_by_self || status.permissions?.is_owner) && (

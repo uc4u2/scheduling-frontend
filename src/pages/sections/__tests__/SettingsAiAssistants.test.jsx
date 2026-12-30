@@ -305,3 +305,26 @@ test("a manager can enable and immediately disable only their own connection", a
   expect(mockPolicy).toHaveBeenLastCalledWith("own", { enabled: false });
   expect(await screen.findByRole("button", { name: "Set up automatic execution" })).toBeTruthy();
 });
+
+test("access recovery identifies only an owned connection and never changes its grant", async () => {
+  window.history.replaceState(null, "", "/manager/settings?tab=ai-assistants&connection=owned&access=bookings.read");
+  mockStatus.mockResolvedValue({
+    profile: "manager", enabled: true, eligible: true, permissions: { is_owner: true },
+    mcp_url: "https://example.test/mcp/tenant",
+    manager_presets: { daily: ["bookings.read"], full: ["bookings.read"], owner: true },
+    connections: [{
+      id: "owned", owned_by_self: true, reported_client_name: "Grok", account_display_name: "Alex",
+      scopes: [], state: "verified", access: {
+        matching_preset: "Custom access", areas: [{ name: "Appointments", connected: false }],
+        capabilities: [{ area: "Appointments", key: "bookings.read", name: "Appointment lookup",
+          status: "renewal_required", additional_access: ["Appointment lookup", "Customer names"] }],
+      },
+    }],
+  });
+  mockActivity.mockResolvedValue([]);
+  render(<SettingsAiAssistants />);
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Appointment lookup requires additional access");
+  expect(screen.getByRole("radio", { name: /Custom Access/ })).toBeChecked();
+  expect(tenantAssistant.disconnect).not.toHaveBeenCalled();
+  window.history.replaceState(null, "", "/");
+});
