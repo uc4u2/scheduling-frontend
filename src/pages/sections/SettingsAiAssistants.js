@@ -32,8 +32,16 @@ import { tenantAssistant } from "../../utils/api";
 import { PendingApprovalContext } from "../../components/manager/usePendingApprovalCount";
 
 import AccessPresets, { accessPresets } from "./AccessPresets";
-import AutomaticExecution, { ActionPermissions } from "./AutomaticExecution";
+import AutomaticExecution, { ActionPermissions, automaticReady } from "./AutomaticExecution";
 import { dateText, titleFor, label } from "./ApprovalPresentation";
+
+function availableGroups(automatic) {
+  const blocked = new Set((automatic?.actions || [])
+    .filter(action => action.mode === "disabled" || !action.can_enable).map(action => action.tool));
+  return (automatic?.options || []).map(group => ({
+    ...group, actions: group.actions.filter(action => !blocked.has(action.tool)),
+  })).filter(group => group.actions.length);
+}
 
 const stateColor = (state) => {
   if (state === "verified") return "success";
@@ -288,9 +296,10 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
   }, []);
 
   const editPolicy = (connection) => {
-    const { enabled, options, tools } = connection.automatic;
-    const eligible = new Set(options.flatMap(group => group.actions.map(action => action.tool)));
-    setPolicyConnection(connection);
+    const { enabled, tools } = connection.automatic;
+    const groups = availableGroups(connection.automatic);
+    const eligible = new Set(groups.flatMap(group => group.actions.map(action => action.tool)));
+    setPolicyConnection({ ...connection, automatic: { ...connection.automatic, options: groups } });
     setAutomatic(enabled ? {
       enabled: true,
       tools: tools.filter(tool => eligible.has(tool)),
@@ -792,7 +801,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
                   {connection.automatic?.enabled && connection.automatic.can_disable &&
                     <Button variant="outlined" size="small" disabled={Boolean(busyId)}
                       onClick={() => setPolicy(connection, null)}>Disable automatic execution</Button>}
-                  {connection.owned_by_self && canConnect && !connection.automatic?.actions?.length && connection.automatic?.options?.length > 0 &&
+                  {connection.owned_by_self && canConnect && availableGroups(connection.automatic).length > 0 &&
                     <Button variant="outlined" size="small" disabled={Boolean(busyId)}
                       onClick={() => editPolicy(connection)}>
                       {connection.automatic.enabled ? "Change automatic execution" : "Set up automatic execution"}
@@ -924,7 +933,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
         <DialogActions>
           <Button disabled={Boolean(busyId)} onClick={() => setPolicyConnection(null)}>Cancel</Button>
           <Button variant="contained" disabled={Boolean(busyId) ||
-            (automatic ? !automatic.acknowledged : !policyConnection.automatic.enabled)}
+            (automatic ? !automaticReady(automatic, policyConnection.automatic.options) : !policyConnection.automatic.enabled)}
             onClick={() => setPolicy(policyConnection, automatic)}>
             {automatic ? "Save automatic execution" : "Save review mode"}
           </Button>

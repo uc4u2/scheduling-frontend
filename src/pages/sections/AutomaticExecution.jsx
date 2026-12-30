@@ -7,81 +7,92 @@ export function eligibleGroups(groups, scopes) {
   })).filter(group => group.actions.length);
 }
 
+const websiteRisk = group => ["website_publish", "website_global"].includes(group.key);
+const businessGroups = ["scheduling", "smart_shift", "availability", "booking_availability",
+  "customer_email", "customer_notes", "swaps", "website_drafts"];
+
+function websiteSelected(groups, selected) {
+  return groups.some(group => websiteRisk(group) && group.actions.some(action => selected.includes(action.tool)));
+}
+
+export function automaticReady(value, groups) {
+  return !value || (value.acknowledged && value.tools.length > 0 &&
+    (value.website_acknowledged || !websiteSelected(groups, value.tools)));
+}
+
 export default function AutomaticExecution({ groups, value, onChange, disabled, compact = false, editing = false }) {
-  const checked = Boolean(value?.enabled);
+  const [preset, setPreset] = React.useState(false);
   const selected = value?.tools || [];
-  const update = (enabled, tools, acknowledged = false) => {
-    onChange(enabled ? { enabled: true, tools, acknowledged } : null);
+  const routine = groups.filter(group => businessGroups.includes(group.key));
+  const hasWebsiteRisk = websiteSelected(groups, selected);
+  const mode = !value ? "review" : preset ? "automatic" : "custom";
+  const changeMode = next => {
+    setPreset(next === "automatic");
+    const tools = next === "automatic" ? routine.flatMap(group => group.actions.map(action => action.tool))
+      : value ? selected : [];
+    onChange(next === "review" ? null : { enabled: true, tools, acknowledged: false });
+  };
+  const toggle = (tool, checked) => {
+    const tools = checked ? [...selected, tool] : selected.filter(name => name !== tool);
+    onChange({ enabled: true, tools, acknowledged: false });
   };
   if (!compact && !groups.length) return null;
-  const hasEmail = groups.some(group => group.key === "customer_email");
   return (
     <Stack spacing={compact ? 0.5 : 1} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: compact ? 1 : 1.5 }}>
-      {compact ? (
-        <>
-          <Typography variant="subtitle2" fontWeight={700}>How should your assistant work?</Typography>
-          <RadioGroup aria-label="How should your assistant work?" value={checked ? "automatic" : "review"}
-            onChange={event => update(event.target.value === "automatic", [])}>
-            <FormControlLabel value="review" disabled={disabled} control={<Radio size="small" />}
-              label={<Typography variant="body2">Ask me before making changes</Typography>} />
-            <FormControlLabel value="automatic" disabled={disabled || !groups.length} control={<Radio size="small" />}
-              label={<Typography variant="body2">Automatically complete eligible tasks</Typography>} />
-          </RadioGroup>
-          {!groups.length && <Typography variant="caption" color="text.secondary">
-            No automatic tasks are available with this access.
-          </Typography>}
-        </>
-      ) : (
-        <>
-          <Typography variant="subtitle2" fontWeight={700}>
-            {editing ? "Proposed setting" : "Review before applying"}
-          </Typography>
-          <Typography variant="body2">
-            {editing ? (checked ? "Automatic execution for the selected tasks" : "Review before applying")
-              : "By default, you review these changes in Schedulaa."}
-          </Typography>
-          <FormControlLabel control={<Checkbox checked={checked} disabled={disabled}
-            onChange={event => update(event.target.checked, [])} />}
-            label="Allow my AI assistant to apply authorized changes automatically without additional approval in my Schedulaa dashboard." />
-        </>
-      )}
-      {checked && <>
-        <Typography variant="body2" fontWeight={600}>
-          Changes may take effect immediately and affect your employees, customers and business operations. You can change this setting or disconnect your assistant at any time.
-        </Typography>
+      <Typography variant="subtitle2" fontWeight={700}>{editing ? "Proposed setting" : "How should your assistant work?"}</Typography>
+      <RadioGroup aria-label="How should your assistant work?" value={mode}
+        onChange={event => changeMode(event.target.value)}>
+        <FormControlLabel value="review" disabled={disabled} control={<Radio size="small" />}
+          label="Ask before making changes" />
+        <FormControlLabel value="automatic" disabled={disabled || !routine.length} control={<Radio size="small" />}
+          label="Automatically execute authorized actions" />
+        <FormControlLabel value="custom" disabled={disabled || !groups.length} control={<Radio size="small" />}
+          label="Customize automatic permissions" />
+      </RadioGroup>
+      {!groups.length && <Typography variant="caption" color="text.secondary">
+        No automatic tasks are available with this access.
+      </Typography>}
+      {value && <>
         <Typography variant="body2">
-          Choose which actions this connection can perform on your direct instruction, up to 12 requests per hour.
-          Unselected actions and pending requests still require review.
+          On your direct instruction, your assistant can make these changes immediately, up to 12 requests per hour.
+          Other requests and pending changes still require review.
         </Typography>
-        {hasEmail && <Typography variant="body2">
-          Eligible individual customer emails require a separate choice. The system queues each email for delivery.
-          Delivery is not guaranteed. Internal notes and routine operations have their own permissions.
+        {preset && <Typography variant="body2" fontWeight={650}>Business preset</Typography>}
+        {groups.some(group => group.key === "customer_email") && <Typography variant="body2">
+          The system queues each email for delivery. Delivery is not guaranteed.
         </Typography>}
-        {groups.map(group => (
+        {groups.filter(group => !preset || routine.includes(group) || websiteRisk(group)).map(group => (
           <Box key={group.key}>
             <Typography variant="subtitle2" fontWeight={700}>{group.label}</Typography>
-            <FormGroup>
+            {websiteRisk(group) && <Typography variant="body2">
+              {group.key === "website_publish"
+                ? "Publishing can make all pending website changes visible to visitors."
+                : "Site-wide changes can affect every page of your website."}
+            </Typography>}
+            {preset && !websiteRisk(group) ? group.actions.map(action => (
+              <Typography key={action.tool} variant="body2">{action.description}</Typography>
+            )) : <FormGroup>
               {group.actions.map(action => (
                 <FormControlLabel key={action.tool} control={
                   <Checkbox checked={selected.includes(action.tool)} disabled={disabled}
-                    onChange={event => update(true, event.target.checked
-                      ? [...selected, action.tool] : selected.filter(name => name !== action.tool))} />
+                    onChange={event => toggle(action.tool, event.target.checked)} />
                 } label={<Typography variant="body2">{action.description}</Typography>} />
               ))}
-            </FormGroup>
+            </FormGroup>}
           </Box>
         ))}
-        {editing && <Typography variant="body2" color="text.secondary">
-          Confirm your choices again before saving. This acknowledgment starts unchecked.
-        </Typography>}
-        <FormControlLabel control={<Checkbox checked={Boolean(value?.acknowledged)} disabled={disabled || !selected.length}
-          onChange={event => update(true, selected, event.target.checked)} />}
-          label={"I understand and accept responsibility for actions performed through this connection."} />
+        {hasWebsiteRisk && <FormControlLabel control={<Checkbox checked={Boolean(value.website_acknowledged)}
+          disabled={disabled} onChange={event => onChange({ enabled: true, tools: selected, acknowledged: false,
+            ...(event.target.checked && { website_acknowledged: true }) })} />}
+          label="I understand that the selected website changes can affect the entire site or go live without another approval." />}
+        <FormControlLabel control={<Checkbox checked={Boolean(value.acknowledged)}
+          disabled={disabled || !selected.length || (hasWebsiteRisk && !value.website_acknowledged)}
+          onChange={event => onChange({ ...value, acknowledged: event.target.checked })} />}
+          label="I understand and accept responsibility for actions performed through this connection." />
       </>}
     </Stack>
   );
 }
-
 
 const modes = { ask: "Ask every time", always: "Always allow", disabled: "Disabled" };
 

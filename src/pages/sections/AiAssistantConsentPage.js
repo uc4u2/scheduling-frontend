@@ -19,7 +19,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { tenantAssistant } from "../../utils/api";
 
 import AccessPresets, { accessPresets } from "./AccessPresets";
-import AutomaticExecution, { eligibleGroups } from "./AutomaticExecution";
+import AutomaticExecution, { automaticReady, eligibleGroups } from "./AutomaticExecution";
 
 const groups = [
   ["booking", ["services", "availability", "bookings", "packages"]],
@@ -422,6 +422,7 @@ export default function AiAssistantConsentPage() {
   const assistant = name || t("settings.aiAssistants.assistantName", "assistant");
   const employeeWrite = employeeAccess && record?.employee_actions?.length > 0;
   const manager = record?.manager_presets;
+  const automaticGroups = eligibleGroups(record?.automatic_options, selected);
   const activePreset = manager && accessPresets(manager).find(item => item.key === preset);
   const directChanges = [
     selected.includes("customers.write") && "Basic customer updates",
@@ -527,7 +528,7 @@ export default function AiAssistantConsentPage() {
               )}
             </Stack>
             {!employeeAccess && <AutomaticExecution compact={Boolean(manager)}
-              groups={eligibleGroups(record.automatic_options, selected)} value={automatic}
+              groups={automaticGroups} value={automatic}
               onChange={value => { setAutomatic(value); setConsent(false); }} disabled={submitting} />}
             <FormControlLabel
               sx={{ mt: 0.5, "& .MuiFormControlLabel-label": { fontSize: "0.92rem" } }}
@@ -545,7 +546,7 @@ export default function AiAssistantConsentPage() {
               )}
             />
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1 }}>
-              <Button variant="contained" disabled={!consent || submitting || selected.length === 0 || (automatic && !automatic.acknowledged)} onClick={() => decide("approve")}>
+              <Button variant="contained" disabled={!consent || submitting || selected.length === 0 || !automaticReady(automatic, automaticGroups)} onClick={() => decide("approve")}>
                 {t("settings.aiAssistants.connectName", "Connect {{name}}", { name: assistant })}
               </Button>
               <Button variant="text" color="inherit" disabled={submitting} onClick={() => decide("deny")}>

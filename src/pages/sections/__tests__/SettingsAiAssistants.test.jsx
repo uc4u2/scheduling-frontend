@@ -308,7 +308,7 @@ test("a manager can enable and immediately disable only their own connection", a
     .mockResolvedValueOnce(own);
   render(<SettingsAiAssistants />);
   fireEvent.click(await screen.findByRole("button", { name: "Set up automatic execution" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: /automatically without additional approval/ }));
+  fireEvent.click(screen.getByRole("radio", { name: "Customize automatic permissions" }));
   const assign = screen.getByRole("checkbox", { name: "Assign shifts" });
   expect(assign).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: /accept responsibility/ })).toBeDisabled();
@@ -340,7 +340,7 @@ test("existing automatic permissions are preserved without adding newly eligible
   fireEvent.click(await screen.findByRole("button", { name: "Change automatic execution" }));
   expect(screen.getByRole("dialog")).toHaveTextContent("Current setting · Automatic execution enabled");
   expect(screen.getByRole("dialog")).toHaveTextContent("Proposed setting");
-  expect(screen.getByRole("checkbox", { name: /automatically without additional approval/ })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "Customize automatic permissions" })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: /accept responsibility/ })).not.toBeChecked();
   expect(screen.getByRole("button", { name: "Save automatic execution" })).toBeDisabled();
   expect(screen.getByRole("checkbox", { name: "Assign shifts" })).toBeChecked();
@@ -371,9 +371,9 @@ test("editing review mode is reversible until saved and the overflow disconnect 
     mcp_url: "https://example.test/mcp/tenant", connections: [connection, { ...connection, id: "other", reported_client_name: "ChatGPT" }] });
   render(<SettingsAiAssistants />);
   fireEvent.click((await screen.findAllByRole("button", { name: "Change automatic execution" }))[0]);
-  fireEvent.click(screen.getByRole("checkbox", { name: /automatically without additional approval/ }));
+  fireEvent.click(screen.getByRole("radio", { name: "Ask before making changes" }));
   expect(screen.getByRole("dialog")).toHaveTextContent("Current setting · Automatic execution enabled");
-  expect(screen.getByRole("dialog")).toHaveTextContent("Review before applying");
+  expect(screen.getByRole("radio", { name: "Ask before making changes" })).toBeChecked();
   expect(screen.getByRole("button", { name: "Save review mode" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -445,4 +445,46 @@ test("action permissions can be granted, revoked and reset independently", async
   expect(mockPolicy).toHaveBeenLastCalledWith("own", { reset: true, version: "v4" });
   fireEvent.click(screen.getByText("Authorization history"));
   expect(screen.getByText(/Morgan/)).toBeVisible();
+});
+
+
+test("business preset omits disabled actions and requires separate website authorization", async () => {
+  const options = [
+    ["scheduling", "shifts_assign", "Assign shifts"],
+    ["customer_email", "client_email_send", "Send a customer email"],
+    ["customer_notes", "client_notes_add", "Add a note"],
+    ["website_drafts", "website_edit", "Edit drafts"],
+    ["website_publish", "website_publish", "Publish website"],
+    ["website_global", "website_global", "Change site-wide settings"],
+  ].map(([key, tool, description]) => ({ key, label: key, actions: [{ tool, description }] }));
+  const actions = options.map(({ key, actions: [action] }) => ({
+    ...action, category: key, label: action.description, can_enable: true,
+    mode: key === "customer_notes" ? "disabled" : "ask",
+  }));
+  const own = { id: "own", owned_by_self: true, state: "authorized", reported_client_name: "Grok",
+    automatic: { enabled: false, options, actions, tools: [], version: "v3" } };
+  mockActivity.mockResolvedValue({ items: [] });
+  mockStatus.mockResolvedValue({ enabled: true, eligible: true, profile: "manager", permissions: { is_manager: true },
+    mcp_url: "https://example.test/mcp/tenant", connections: [own] });
+  mockPolicy.mockReset().mockResolvedValue(own);
+  render(<SettingsAiAssistants />);
+  fireEvent.click(await screen.findByRole("button", { name: "Set up automatic execution" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Automatically execute authorized actions" }));
+  expect(screen.getByRole("dialog")).not.toHaveTextContent("Add a note");
+  const publish = screen.getByRole("checkbox", { name: "Publish website" });
+  const global = screen.getByRole("checkbox", { name: "Change site-wide settings" });
+  expect(publish).not.toBeChecked();
+  expect(global).not.toBeChecked();
+  const acknowledge = screen.getByRole("checkbox", { name: /accept responsibility/ });
+  fireEvent.click(acknowledge);
+  fireEvent.click(publish);
+  expect(acknowledge).toBeDisabled();
+  expect(acknowledge).not.toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: /selected website changes/ }));
+  fireEvent.click(acknowledge);
+  fireEvent.click(screen.getByRole("button", { name: "Save automatic execution" }));
+  await waitFor(() => expect(mockPolicy).toHaveBeenCalledWith("own", {
+    enabled: true, acknowledged: true, website_acknowledged: true, version: "v3",
+    tools: ["shifts_assign", "client_email_send", "website_edit", "website_publish"],
+  }));
 });

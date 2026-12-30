@@ -248,7 +248,7 @@ test("automatic execution is opt-in and must be acknowledged separately", async 
   });
   tenantAssistant.decide.mockResolvedValue({});
   render(<AiAssistantConsentPage />);
-  const optIn = await screen.findByRole("checkbox", { name: /automatically without additional approval/ });
+  const optIn = await screen.findByRole("radio", { name: "Customize automatic permissions" });
   expect(optIn).not.toBeChecked();
   fireEvent.click(optIn);
   const assign = screen.getByRole("checkbox", { name: "Assign shifts" });
@@ -324,14 +324,14 @@ test("manager decisions separate requested access from automatic execution and k
   });
   tenantAssistant.decide.mockResolvedValue({});
   render(<AiAssistantConsentPage />);
-  const review = await screen.findByRole("radio", { name: /Ask me before/ });
-  const automatic = screen.getByRole("radio", { name: /Automatically complete/ });
+  const review = await screen.findByRole("radio", { name: /Ask before/ });
+  const automatic = screen.getByRole("radio", { name: /Automatically execute/ });
   expect(review).toBeChecked();
   expect(automatic).toBeDisabled();
   expect(screen.getByText(/Basic customer updates/)).toBeVisible();
   fireEvent.click(screen.getByRole("radio", { name: /Manage my entire business/ }));
   fireEvent.click(automatic);
-  expect(screen.getByRole("checkbox", { name: "Reschedule an appointment" })).not.toBeChecked();
+  expect(screen.getByText("Reschedule an appointment")).toBeVisible();
   fireEvent.click(screen.getByRole("radio", { name: /View and report only/ }));
   expect(review).toBeChecked();
   expect(automatic).toBeDisabled();
