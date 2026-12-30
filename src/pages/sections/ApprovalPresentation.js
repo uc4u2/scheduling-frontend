@@ -83,6 +83,10 @@ export function previewLines(preview, locale) {
     if (!text || /^[a-f0-9]{32,}$/i.test(text) || /^ta_op_/.test(text)) return;
     if (typeof value === "boolean") text = value ? "Yes" : "No";
     else if (/^\d{4}-\d\d-\d\d/.test(text)) text = dateText(text, locale);
+    else if (key === "" && prefix.startsWith("Shifts")) {
+      text = text.replace(/\d{4}-\d{2}-\d{2}/g, day => dateText(day, locale))
+        .replace(/\d{2}:\d{2}(?::\d{2})?/g, time => timeText(time.slice(0, 5), locale));
+    }
     else if (/^\d\d:\d\d$/.test(text)) text = timeText(text, locale);
     else if (key.endsWith("_cents") && Number.isFinite(Number(value))) {
       text = (Number(value) / 100).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });

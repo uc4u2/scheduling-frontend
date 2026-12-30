@@ -270,3 +270,17 @@ test("expired requests cannot be submitted", async () => {
   expect(await screen.findByText(/This request expired/)).toBeVisible();
   expect(screen.queryByRole("button", { name: /Approve selected/ })).toBeNull();
 });
+
+
+test("a swap shows both participants and preserves the individual approval workflow", async () => {
+  mockOperations.mockResolvedValue({ items: [pending({
+    tool_name: "shift_swap_review", target: { type: "shift_swap", id: "77" },
+    preview: { action: "Review swap", decision: "approved",
+      shifts: ["Maya (#9) → Daniel (#12) · 2027-01-12 09:00:00 – 2027-01-12 16:00:00 · America/Toronto"] },
+  })] });
+  render(<AiAssistantApprovalsPage />);
+  expect(await screen.findByText(/Maya → Daniel/)).toBeVisible();
+  expect(screen.queryByText(/Incomplete preview/)).toBeNull();
+  expect(screen.queryByText(/#9|#12/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
+});

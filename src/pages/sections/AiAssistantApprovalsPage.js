@@ -458,7 +458,7 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
                 )
               ) : item.target?.type === "shift_assignment" ? (
                 <AssignmentReview items={[item]} locale={locale} heading={heading} diagnostics={diagnostics} />
-              ) : item.review_hash || item.preview?.shifts || item.target?.type === "workforce_availability" ? (
+              ) : item.review_hash || item.target?.type === "shift_run" || item.target?.type === "workforce_availability" ? (
                 <WorkforceReview key={item.review_hash || item.id} item={item}
                   onReviewed={complete => setReviewed(current => ({ ...current, [item.review_hash]: complete }))} />
               ) : permissionChange ? <PermissionPreview preview={item.preview} /> : (

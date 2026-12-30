@@ -4,8 +4,8 @@ import { dateText, hours, timeText, titleFor } from "./ApprovalPresentation";
 
 function planFor(item) {
   const { entries, employees, dates, local_time, total, pending_leave_warnings } = item.preview || {};
-  let rows = entries;
-  if (!entries && employees?.length && dates?.length && local_time) {
+  let rows = entries || item.display_entries;
+  if (!rows && employees?.length && dates?.length && local_time) {
     const [start_time, end_time] = local_time.split(" – ");
     rows = employees.flatMap(employee => {
       const [name, department, timezone, key] = employee.split(" · ");
