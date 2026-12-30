@@ -1,3 +1,4 @@
+import { EmailHistoryButton } from "../../components/communications/SentEmails";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -546,9 +547,12 @@ export default function EstimateEditorDialog({
             {estimate ? tEstimate("title.edit", "Edit estimate") : tEstimate("title.new", "New estimate")}
           </Typography>
           {estimate?.id ? (
-            <Button size="small" variant="contained" onClick={() => setAuditOpen(true)}>
-              {tEstimate("audit.open", "Activity log")}
-            </Button>
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              <EmailHistoryButton entityType="estimate" entityId={estimate.id} />
+              <Button size="small" variant="contained" onClick={() => setAuditOpen(true)}>
+                {tEstimate("audit.open", "Activity log")}
+              </Button>
+            </Stack>
           ) : null}
         </Stack>
       </DialogTitle>

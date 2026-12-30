@@ -1,6 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import SettingsAiAssistants from "../SettingsAiAssistants";
+import { PendingApprovalContext } from "../../../components/manager/usePendingApprovalCount";
 import { tenantAssistant } from "../../../utils/api";
 
 const mockStatus = jest.fn();
@@ -237,6 +238,16 @@ describe("SettingsAiAssistants", () => {
     expect(mockActivity).not.toHaveBeenCalled();
   });
 
+  test("a live count overrides the initial status and clears the notice at zero", async () => {
+    mockStatus.mockResolvedValue({ enabled: true, eligible: true, profile: "manager",
+      connections: [], pending_approval_count: 2, permissions: { is_manager: true } });
+    mockActivity.mockResolvedValue({ items: [] });
+    const view = render(<PendingApprovalContext.Provider value={4}><SettingsAiAssistants /></PendingApprovalContext.Provider>);
+    expect(await screen.findByText("4 requests need your approval")).toBeVisible();
+    view.rerender(<PendingApprovalContext.Provider value={0}><SettingsAiAssistants /></PendingApprovalContext.Provider>);
+    expect(screen.queryByRole("link", { name: "Review requests" })).not.toBeInTheDocument();
+  });
+
   test("links to human approval when an assistant action is waiting", async () => {
     mockStatus.mockResolvedValue({
       enabled: true,
@@ -252,8 +263,9 @@ describe("SettingsAiAssistants", () => {
     });
     mockActivity.mockResolvedValue({ items: [] });
     render(<SettingsAiAssistants />);
-    const link = await screen.findByRole("link", { name: /waiting for you/i });
+    const link = await screen.findByRole("link", { name: /Review requests/i });
     expect(link.getAttribute("href")).toBe("/manager/ai-assistant-approvals");
+    expect(screen.getByText("1 request needs your approval")).toBeVisible();
   });
 });
 
@@ -297,6 +309,10 @@ test("a manager can enable and immediately disable only their own connection", a
   render(<SettingsAiAssistants />);
   fireEvent.click(await screen.findByRole("button", { name: "Set up automatic execution" }));
   fireEvent.click(screen.getByRole("checkbox", { name: /automatically without additional approval/ }));
+  const assign = screen.getByRole("checkbox", { name: "Assign shifts" });
+  expect(assign).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /accept responsibility/ })).toBeDisabled();
+  fireEvent.click(assign);
   const save = screen.getByRole("button", { name: "Save automatic execution" });
   expect(save.disabled).toBe(true);
   fireEvent.click(screen.getByRole("checkbox", { name: /accept responsibility/ }));
@@ -304,6 +320,68 @@ test("a manager can enable and immediately disable only their own connection", a
   fireEvent.click(await screen.findByRole("button", { name: "Disable automatic execution" }));
   expect(mockPolicy).toHaveBeenLastCalledWith("own", { enabled: false });
   expect(await screen.findByRole("button", { name: "Set up automatic execution" })).toBeTruthy();
+});
+
+test("existing automatic permissions are preserved without adding newly eligible email or note actions", async () => {
+  const automatic = {
+    enabled: true, version: "v1", tools: ["shifts_assign"], can_disable: true,
+    options: [
+      { key: "customer_email", label: "Customer email", actions: [{ tool: "client_email_send", description: "Send individual emails" }] },
+      { key: "customer_notes", label: "Customer notes", actions: [{ tool: "client_notes_add", description: "Add internal notes" }] },
+      { key: "scheduling", label: "Scheduling", actions: [{ tool: "shifts_assign", description: "Assign shifts" }] },
+    ],
+  };
+  const own = { id: "own", status: "active", state: "authorized", owned_by_self: true, automatic };
+  mockActivity.mockResolvedValue({ items: [] });
+  mockStatus.mockResolvedValue({ enabled: true, eligible: true, can_manage_connections: true,
+    profile: "manager", permissions: { is_manager: true }, mcp_url: "https://example.test/mcp/tenant", connections: [own] });
+  mockPolicy.mockResolvedValue(own);
+  render(<SettingsAiAssistants />);
+  fireEvent.click(await screen.findByRole("button", { name: "Change automatic execution" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("Current setting · Automatic execution enabled");
+  expect(screen.getByRole("dialog")).toHaveTextContent("Proposed setting");
+  expect(screen.getByRole("checkbox", { name: /automatically without additional approval/ })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /accept responsibility/ })).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Save automatic execution" })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: "Assign shifts" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Send individual emails" })).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Add internal notes" })).not.toBeChecked();
+  expect(screen.getByText(/queues each email/)).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Send individual emails" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /accept responsibility/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Save automatic execution" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(mockPolicy).toHaveBeenLastCalledWith("own", {
+    enabled: true, tools: ["shifts_assign", "client_email_send"], acknowledged: true, version: "v1",
+  });
+});
+
+test("editing review mode is reversible until saved and the overflow disconnect targets the correct connector", async () => {
+  mockPolicy.mockReset();
+  tenantAssistant.disconnect.mockReset().mockResolvedValue({});
+  mockActivity.mockResolvedValue({ items: [] });
+  const connection = {
+    id: "grok", status: "active", state: "verified", owned_by_self: true, reported_client_name: "Grok",
+    automatic: {
+      enabled: true, version: "v2", can_disable: true, tools: ["shifts_assign"],
+      options: [{ key: "scheduling", label: "Scheduling", actions: [{ tool: "shifts_assign", description: "Assign shifts" }] }],
+    },
+  };
+  mockStatus.mockResolvedValue({ enabled: true, eligible: true, profile: "manager", permissions: { is_manager: true },
+    mcp_url: "https://example.test/mcp/tenant", connections: [connection, { ...connection, id: "other", reported_client_name: "ChatGPT" }] });
+  render(<SettingsAiAssistants />);
+  fireEvent.click((await screen.findAllByRole("button", { name: "Change automatic execution" }))[0]);
+  fireEvent.click(screen.getByRole("checkbox", { name: /automatically without additional approval/ }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("Current setting · Automatic execution enabled");
+  expect(screen.getByRole("dialog")).toHaveTextContent("Review before applying");
+  expect(screen.getByRole("button", { name: "Save review mode" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(mockPolicy).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "More actions for ChatGPT" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
+  await waitFor(() => expect(tenantAssistant.disconnect).toHaveBeenCalledWith("other"));
+  expect(await screen.findByText(/Disconnected. This connection stays off/)).toBeVisible();
 });
 
 test("access recovery identifies only an owned connection and never changes its grant", async () => {
@@ -324,7 +402,7 @@ test("access recovery identifies only an owned connection and never changes its 
   mockActivity.mockResolvedValue([]);
   render(<SettingsAiAssistants />);
   expect(await screen.findByRole("dialog")).toHaveTextContent("Appointment lookup requires additional access");
-  expect(screen.getByRole("radio", { name: /Custom Access/ })).toBeChecked();
+  expect(screen.getByRole("radio", { name: /Customize permissions/ })).toBeChecked();
   expect(tenantAssistant.disconnect).not.toHaveBeenCalled();
   window.history.replaceState(null, "", "/");
 });

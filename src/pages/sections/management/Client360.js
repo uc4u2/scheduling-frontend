@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import api from "../../../utils/api";
+import { EmailHistoryButton } from "../../../components/communications/SentEmails";
 import {
   Alert, Box, Button, Card, CardContent, CardHeader, Chip, Divider,
   Grid, LinearProgress, Stack, TextField, Typography
@@ -161,6 +162,9 @@ export default function Client360({
             </Typography>
           </Typography>
 
+          <Stack alignItems="flex-start" sx={{ mb: 2 }}>
+            <EmailHistoryButton key={intel.client?.id} clientId={intel.client?.id} />
+          </Stack>
           <Grid container spacing={2}>
             <Grid item xs={12} md={3}><KPI label="Visits" value={k.visits ?? 0} help={`Kept ${k.kept ?? 0}`} /></Grid>
             <Grid item xs={12} md={3}><KPI label="No-Show Rate" value={pct(k.no_show_rate)} help={`${k.no_show ?? 0} no-shows`} /></Grid>

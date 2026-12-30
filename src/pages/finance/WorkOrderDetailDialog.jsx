@@ -1,3 +1,5 @@
+import { EmailHistoryButton } from "../../components/communications/SentEmails";
+import { emailFeedback } from "../../components/communications/emailStatus";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -186,7 +188,8 @@ export default function WorkOrderDetailDialog({ open, workOrderId, onClose, onCh
       const res = await sendWorkOrderPhotoShareLinkEmail(workOrder.id);
       const next = res?.share_link || null;
       setPhotoShareLink(next);
-      enqueueSnackbar(`Photo gallery link emailed to ${res?.sent_to || "the client"}.`, { variant: "success" });
+      const feedback = emailFeedback(res, "Photo gallery email");
+      enqueueSnackbar(feedback.message, { variant: feedback.variant });
     } catch (err) {
       enqueueSnackbar(err?.response?.data?.error || err?.message || "Unable to send the photo gallery email.", { variant: "error" });
     } finally {
@@ -281,7 +284,12 @@ export default function WorkOrderDetailDialog({ open, workOrderId, onClose, onCh
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
-      <DialogTitle>{workOrder?.work_order_number || tWorkOrders("title.fallback", "Work Order")}</DialogTitle>
+      <DialogTitle>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} flexWrap="wrap" useFlexGap>
+          {workOrder?.work_order_number || tWorkOrders("title.fallback", "Work Order")}
+          <EmailHistoryButton entityType="work_order" entityId={workOrder?.id} />
+        </Stack>
+      </DialogTitle>
       <DialogContent dividers>
         {loading ? (
           <Stack alignItems="center" sx={{ py: 8 }}><CircularProgress /></Stack>

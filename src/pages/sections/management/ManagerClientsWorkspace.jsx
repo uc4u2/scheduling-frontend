@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Accordion,
   AccordionDetails,
@@ -84,6 +84,9 @@ import SectionCard from "../../../components/ui/SectionCard";
 import OfflineBookingPaymentDialog from "../../../components/booking/OfflineBookingPaymentDialog";
 import OfflinePaymentHistory from "../../../components/booking/OfflinePaymentHistory";
 import api from "../../../utils/api";
+import SentEmails, { SentEmailAccess } from "../../../components/communications/SentEmails";
+import { emailPath } from "../../../components/communications/SentEmailDetail";
+import { emailFeedback } from "../../../components/communications/emailStatus";
 import { withManagerBookingPaymentBreakdown } from "../../../utils/bookingPaymentBreakdown";
 import { beginKioskCustomerHandoff } from "../../../utils/kioskHandoff";
 import { formatDateTimeInTz } from "../../../utils/datetime";
@@ -135,6 +138,7 @@ const DEFAULT_DETAIL_SECTIONS = {
   bookings: true,
   finance: false,
   notes: false,
+  communication: false,
   photos: false,
   documents: false,
   timeline: false,
@@ -434,7 +438,7 @@ const inferFinanceRecordType = (row = {}) => {
   return "finance";
 };
 
-const isClientEmailAuditNote = (value) => normalizeTextValue(value).toLowerCase().startsWith("client email sent:");
+const isClientEmailAuditNote = (value) => /^(client email (sent|queued|attempt):|card update request sent\.\s*To:)/i.test(normalizeTextValue(value));
 
 const formatShortDate = (value, timezone) => {
   const formatted = formatDateTime(value, timezone);
@@ -2083,27 +2087,18 @@ function NoteSectionCard({ title, description, accent, children }) {
   );
 }
 
-function EmailAuditCard({ row, timezone }) {
-  const text = normalizeTextValue(row?.note);
-  const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
-  const subjectLine = lines.find((line) => line.toLowerCase().startsWith("subject:"));
-  const toLine = lines.find((line) => line.toLowerCase().startsWith("to:"));
-  const previewLine = lines.find((line) => line.toLowerCase().startsWith("preview:"));
+function HistoricalEmail({ row, timezone }) {
+  const lines = normalizeTextValue(row.note).split("\n");
+  const subject = lines.find((line) => /^Subject:/i.test(line));
+  const recipient = lines.find((line) => /^To:/i.test(line));
+  const status = lines.find((line) => /^Delivery status:/i.test(line));
   return (
-    <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1 }}>
-      <Stack spacing={0.75}>
-        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-          <Typography fontWeight={700}>{subjectLine?.slice(8).trim() || "Client email sent"}</Typography>
-          <Chip size="small" color="primary" variant="outlined" label="Email" />
-        </Stack>
-        <Typography variant="body2" color="text.secondary">
-          {toLine || `To: ${row?.client_email || "Client"}`}
-        </Typography>
-        {previewLine ? <ExpandableText text={previewLine.slice(8).trim()} limit={160} /> : <ExpandableText text={text} limit={160} />}
-        <Typography variant="caption" color="text.secondary">
-          {row.staff_name || "Staff"} • {formatDateTime(row.created_at, timezone)}
-        </Typography>
-      </Stack>
+    <Paper variant="outlined" sx={{ p: 1.5, overflowWrap: "anywhere" }}>
+      <Typography fontWeight={700}>{subject?.slice(8).trim() || "Historical email"}</Typography>
+      <Typography variant="body2">{recipient}</Typography>
+      <Typography variant="caption" color="text.secondary">
+        {[row.staff_name, formatDateTime(row.created_at, timezone), status || "Delivery unknown"].filter(Boolean).join(" · ")}
+      </Typography>
     </Paper>
   );
 }
@@ -2121,9 +2116,6 @@ function ClientTimeline({ items, timezone }) {
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                 <Typography fontWeight={700}>{item.title || item.event_type}</Typography>
                 <QuickStatusChip label={item.status || item.event_type} status={item.status || item.event_type} />
-                {isClientEmailAuditNote(item.note) || String(item.title || "").toLowerCase().includes("email") ? (
-                  <Chip size="small" color="secondary" variant="outlined" label="Email" sx={readableChipSx("primary")} />
-                ) : null}
               </Stack>
               {item.subtitle ? <Typography variant="body2" color="text.secondary">{item.subtitle}</Typography> : null}
               {item.note ? <ExpandableText text={item.note} limit={240} /> : null}
@@ -2418,6 +2410,8 @@ function Client360ListTable({ rows, sort, onOpen, onQuickNote }) {
 export default function ManagerClientsWorkspace() {
   const navigate = useNavigate();
   const { clientId } = useParams();
+  const location = useLocation();
+  const followUpId = new URLSearchParams(location.search).get("follow_up");
   const { enqueueSnackbar } = useSnackbar();
   const timezone = useMemo(() => getUserTimezone(), []);
   const [query, setQuery] = useState("");
@@ -2429,6 +2423,7 @@ export default function ManagerClientsWorkspace() {
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState("");
   const [detail, setDetail] = useState(null);
+  const canViewEmails = useContext(SentEmailAccess) && detail?.correspondence_enabled === true;
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [noteText, setNoteText] = useState("");
@@ -2665,6 +2660,8 @@ export default function ManagerClientsWorkspace() {
 
   useEffect(() => {
     setDetailSections(DEFAULT_DETAIL_SECTIONS);
+    setDetailQuickEmailOpen(false);
+    setDetailEmailDraft(null);
     setMoreActionsAnchor(null);
     setBillingReadinessExpanded(false);
     setUpcomingBookingsExpanded(true);
@@ -2715,14 +2712,14 @@ export default function ManagerClientsWorkspace() {
     [detail]
   );
   const emailHistoryNotes = useMemo(
-    () => sortedNotes.filter((row) => isClientEmailAuditNote(row?.note)),
+    () => sortedNotes.filter((row) => !row.correspondence_id && isClientEmailAuditNote(row?.note)),
     [sortedNotes]
   );
   const managerNotes = useMemo(
     () =>
       sortedNotes.filter((row) => {
         const text = normalizeTextValue(row?.note).toLowerCase();
-        return !text.startsWith("client booking note:") && !isClientEmailAuditNote(row?.note);
+        return !text.startsWith("client booking note:") && !row.correspondence_id && !isClientEmailAuditNote(row?.note);
       }),
     [sortedNotes]
   );
@@ -2818,10 +2815,16 @@ export default function ManagerClientsWorkspace() {
     [sortedDocumentRequests]
   );
   const filteredTimeline = useMemo(() => {
-    const rows = detail?.timeline || [];
+    const emailNotes = new Set(sortedNotes
+      .filter((note) => note.correspondence_id || isClientEmailAuditNote(note.note))
+      .map((note) => String(note.id)));
+    const rows = !canViewEmails ? detail?.timeline || [] : (detail?.timeline || []).filter((item) =>
+      !item.correspondence_id && !isClientEmailAuditNote(item.note) &&
+      !(item.event_type === "note_added" && emailNotes.has(String(item.ref_id)))
+    );
     if (timelineFilter === "all") return rows;
     return rows.filter((item) => timelineCategory(item) === timelineFilter);
-  }, [detail, timelineFilter]);
+  }, [canViewEmails, detail, sortedNotes, timelineFilter]);
   const actionReadiness = detail?.action_readiness || {};
   const bookingById = useMemo(
     () => new Map(allBookings.map((row) => [String(row.id), row])),
@@ -3007,10 +3010,11 @@ export default function ManagerClientsWorkspace() {
     }
     setSendingEmail(true);
     try {
-      await sendManagerClient360Email(clientId, payload);
+      const result = await sendManagerClient360Email(clientId, payload);
       setDetailQuickEmailOpen(false);
       setDetailEmailDraft(null);
-      enqueueSnackbar("Client email sent.", { variant: "success" });
+      const feedback = emailFeedback(result?.email, "Client email");
+      enqueueSnackbar(feedback.message, { variant: feedback.variant });
       await Promise.all([loadDetail(), loadList()]);
     } catch (err) {
       enqueueSnackbar(err?.response?.data?.error || err?.message || "Unable to send client email.", { variant: "error" });
@@ -3322,7 +3326,8 @@ export default function ManagerClientsWorkspace() {
       const payload = await sendManagerClient360PhotoShareLinkEmail(clientId);
       const row = payload?.share_link || null;
       setPhotoShareLink(row);
-      enqueueSnackbar(`Photo gallery link emailed to ${payload?.sent_to || "the client"}.`, { variant: "success" });
+      const feedback = emailFeedback(payload, "Photo gallery email");
+      enqueueSnackbar(feedback.message, { variant: feedback.variant });
     } catch (err) {
       const message = err?.response?.data?.error || err?.message || "Unable to send the photo gallery email.";
       setPhotosError(message);
@@ -3580,6 +3585,29 @@ export default function ManagerClientsWorkspace() {
       setListQuickNoteSaving(false);
     }
   };
+
+  const prepareFollowUp = useCallback((row) => {
+    if (!row.can_follow_up || String(row.client_id) !== String(clientId) ||
+      !profile.email || row.recipient?.trim().toLowerCase() !== profile.email.trim().toLowerCase()) {
+      enqueueSnackbar("Follow-up unavailable for this client.", { variant: "warning" });
+      return;
+    }
+    setDetailEmailDraft({ subject: row.subject ? "Re: " + row.subject : "", body: "" });
+    setDetailQuickEmailOpen(true);
+  }, [clientId, enqueueSnackbar, profile.email]);
+
+  useEffect(() => {
+    if (!canViewEmails || !followUpId || !profile.id || String(profile.id) !== String(clientId)) return;
+    const controller = new AbortController();
+    api.get(emailPath(followUpId), { signal: controller.signal }).then(({ data }) => {
+      if (!controller.signal.aborted) prepareFollowUp(data);
+    }).catch(() => {
+      if (!controller.signal.aborted) enqueueSnackbar("Follow-up unavailable.", { variant: "warning" });
+    }).finally(() => {
+      if (!controller.signal.aborted) navigate(location.pathname, { replace: true });
+    });
+    return () => controller.abort();
+  }, [canViewEmails, followUpId, profile.id, clientId, prepareFollowUp, enqueueSnackbar, navigate, location.pathname]);
 
   const openNotesComposer = (mode = "note", draft = null) => {
     if (mode === "email") {
@@ -3964,14 +3992,8 @@ export default function ManagerClientsWorkspace() {
     if (!profile?.id) return;
     try {
       const payload = await sendManagerClient360CardUpdateRequest(profile.id);
-      enqueueSnackbar(
-        payload?.email?.resent
-          ? "A new secure card update email was sent."
-          : payload?.email?.sent_new
-            ? "Secure card update request sent."
-            : "A recent send was already in progress. No duplicate email was sent.",
-        { variant: "success" }
-      );
+      const feedback = emailFeedback(payload?.email, "Secure card update email");
+      enqueueSnackbar(feedback.message, { variant: feedback.variant });
       await loadDetail();
     } catch (err) {
       enqueueSnackbar(
@@ -4521,6 +4543,28 @@ export default function ManagerClientsWorkspace() {
                 </Stack>
               </SectionAccordion>
 
+              {canViewEmails && (
+              <SectionAccordion
+                title="Communication History"
+                description="Review this client’s emails, delivery events and attachments."
+                icon={<TimelineOutlinedIcon color="primary" />}
+                expanded={detailSections.communication}
+                onChange={toggleSection("communication")}
+              >
+                {detailSections.communication && (
+                  <Stack spacing={2}>
+                    <SentEmails key={clientId} clientId={clientId} onFollowUp={prepareFollowUp} />
+                    {emailHistoryNotes.length > 0 && (
+                      <SectionCard title="Historical email notes" description="Limited records from earlier client activity.">
+                        <PagedStackList items={emailHistoryNotes} initialVisible={3}
+                          renderItem={(row) => <HistoricalEmail row={row} timezone={timezone} />} />
+                      </SectionCard>
+                    )}
+                  </Stack>
+                )}
+              </SectionAccordion>
+              )}
+
               <SectionAccordion
                 title="Notes & Session Notes"
                 description="Internal notes, mirrored client booking notes, and session history."
@@ -4530,7 +4574,7 @@ export default function ManagerClientsWorkspace() {
               >
                 <Stack spacing={2.5}>
                   <Grid container spacing={2}>
-                    <Grid item xs={12} md={6} xl={3}>
+                    <Grid item xs={12} md={6} xl={canViewEmails ? 4 : 3}>
                       <NoteSectionCard title="Manager notes" description="Staff-created internal notes." accent="rgba(37,99,235,0.28)">
                         <PagedStackList
                           items={managerNotes}
@@ -4561,17 +4605,16 @@ export default function ManagerClientsWorkspace() {
                         />
                       </NoteSectionCard>
                     </Grid>
-                    <Grid item xs={12} md={6} xl={3}>
-                      <NoteSectionCard title="Email history" description="Sent client emails logged with sender and timestamp." accent="rgba(124,58,237,0.28)">
-                        <PagedStackList
-                          items={emailHistoryNotes}
-                          initialVisible={3}
-                          renderItem={(row) => <EmailAuditCard row={row} timezone={timezone} />}
-                          empty={<Typography color="text.secondary">No client emails sent yet.</Typography>}
-                        />
-                      </NoteSectionCard>
-                    </Grid>
-                    <Grid item xs={12} md={6} xl={3}>
+                    {!canViewEmails && (
+                      <Grid item xs={12} md={6} xl={3}>
+                        <NoteSectionCard title="Email history" description="Historical email activity." accent="rgba(124,58,237,0.28)">
+                          <PagedStackList items={emailHistoryNotes} initialVisible={3}
+                            renderItem={(row) => <HistoricalEmail row={row} timezone={timezone} />}
+                            empty={<Typography color="text.secondary">No client emails recorded.</Typography>} />
+                        </NoteSectionCard>
+                      </Grid>
+                    )}
+                    <Grid item xs={12} md={6} xl={canViewEmails ? 4 : 3}>
                       <NoteSectionCard title="Client booking notes" description="Mirrored notes submitted by the client during booking flows." accent="rgba(217,119,6,0.28)">
                         <PagedStackList
                           items={clientBookingNotes}
@@ -4588,7 +4631,7 @@ export default function ManagerClientsWorkspace() {
                         />
                       </NoteSectionCard>
                     </Grid>
-                    <Grid item xs={12} md={6} xl={3}>
+                    <Grid item xs={12} md={6} xl={canViewEmails ? 4 : 3}>
                       <NoteSectionCard title="Session notes" description="Operational session history and follow-up notes." accent="rgba(22,163,74,0.28)">
                         <PagedStackList
                           items={sessionHistory}
@@ -5449,7 +5492,7 @@ export default function ManagerClientsWorkspace() {
                       ["bookings", "Bookings"],
                       ["finance", "Finance"],
                       ["work_orders", "Work orders"],
-                      ["emails", "Emails"],
+                      ...(!canViewEmails ? [["emails", "Emails"]] : []),
                       ["notes", "Notes"],
                     ].map(([key, label]) => (
                       <Chip

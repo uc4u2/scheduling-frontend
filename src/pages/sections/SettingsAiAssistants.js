@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useState } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -16,6 +16,8 @@ import {
   Drawer,
   FormControlLabel,
   IconButton,
+  Menu,
+  MenuItem,
   Radio,
   Stack,
   Switch,
@@ -23,9 +25,11 @@ import {
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import CloseIcon from "@mui/icons-material/Close";
+import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import { useTranslation } from "react-i18next";
 import { tenantAssistant } from "../../utils/api";
+import { PendingApprovalContext } from "../../components/manager/usePendingApprovalCount";
 
 import AccessPresets, { accessPresets } from "./AccessPresets";
 import AutomaticExecution from "./AutomaticExecution";
@@ -130,12 +134,17 @@ function AssistantHelpDrawer({ open, onClose }) {
 
 function ConnectionAccess({ connection, onUpdate }) {
   const { access } = connection;
+  const matchingPreset = {
+    "Daily Operations": "Help with daily operations",
+    "Full Manager Access": "Manage my entire business",
+    "Custom access": "Customize permissions (Advanced)",
+  }[access.matching_preset] || access.matching_preset;
   const connected = access.areas.filter(area => area.connected);
   const missing = access.areas.filter(area => !area.connected);
   const last = connection.last_successful_assistant_request_at;
   return (
     <Stack spacing={0.5} sx={{ mt: 1 }}>
-      <Typography variant="body2">{connection.account_display_name} · {access.matching_preset}</Typography>
+      <Typography variant="body2">{connection.account_display_name} · {matchingPreset}</Typography>
       <Typography variant="body2">Access to {connected.length} of {access.areas.length} business areas</Typography>
       <Typography variant="body2">{connected.map(area => area.name).join(" · ")}</Typography>
       {missing.length > 0 && <Typography variant="body2" color="text.secondary">
@@ -179,15 +188,17 @@ function UpdateAccess({ connection, focus, choices, onChange, value, scopeDetail
         {focus.name} requires additional access. Select these permissions on the new consent screen.
         {focus.additional_access.map(item => <Typography key={item} variant="body2">• {item}</Typography>)}
       </Alert>}
+      <Typography variant="subtitle2">What should your assistant manage?</Typography>
       <AccessPresets choices={choices} value={value} onChange={onChange} />
+      <Typography variant="body2" color="text.secondary">{profile?.summary}</Typography>
       {missing.length > 0 && <Box component="details" sx={{ typography: "body2" }}>
         <summary>Additional access in this preset</summary>
         {missing.map(scope => <Typography key={scope} variant="body2">{scopeDetails.get(scope)}</Typography>)}
       </Box>}
       <Typography variant="body2">
-        Reconnect Schedulaa in your assistant. On the new consent screen, choose {profile?.name || "Custom Access"}.
+        Reconnect Schedulaa in your assistant. On the new consent screen, choose {profile?.name || "Customize permissions (Advanced)"}.
         {connection.id && " To keep your current permissions, start with your current access if offered, then add only what you need."}
-        {" "}Check the list before approving. The assistant must request each permission first.
+        {" "}Check the list before approving. The assistant must request each permission first. Choose automatic tasks separately for this connection.
       </Typography>
       <Alert severity="info">
         This page cannot change a connection. After approval, refresh tools in your assistant if supported.
@@ -200,6 +211,7 @@ function UpdateAccess({ connection, focus, choices, onChange, value, scopeDetail
 export default function SettingsAiAssistants({ employeeOnly = false }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState(null);
+  const approvalCount = useContext(PendingApprovalContext) ?? status?.pending_approval_count;
   const [activity, setActivity] = useState([]);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
@@ -209,6 +221,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
   const [focus, setFocus] = useState(null);
   const [linkOpened, setLinkOpened] = useState(false);
   const [policyConnection, setPolicyConnection] = useState(null);
+  const [disconnectMenu, setDisconnectMenu] = useState(null);
   const [automatic, setAutomatic] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [showLink, setShowLink] = useState(false);
@@ -273,6 +286,17 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
     // identity changes would leave the panel spinning.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const editPolicy = (connection) => {
+    const { enabled, options, tools } = connection.automatic;
+    const eligible = new Set(options.flatMap(group => group.actions.map(action => action.tool)));
+    setPolicyConnection(connection);
+    setAutomatic(enabled ? {
+      enabled: true,
+      tools: tools.filter(tool => eligible.has(tool)),
+      acknowledged: false,
+    } : null);
+  };
 
   const setPolicy = async (connection, value) => {
     setBusyId(connection.id);
@@ -696,9 +720,17 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
           )}
         </Alert>
       )}
+      {Number.isSafeInteger(approvalCount) && approvalCount > 0 && (
+        <Alert severity="warning" role="status" action={
+          <Button component="a" href="/manager/ai-assistant-approvals" color="inherit" size="small">
+            Review requests
+          </Button>
+        } sx={{ flexWrap: "wrap", "& .MuiAlert-action": { alignItems: "center" } }}>
+          {approvalCount === 1 ? "1 request needs your approval" : approvalCount + " requests need your approval"}
+        </Alert>
+      )}
       {setup}
       {approvalEmail}
-      {canConnect && Number(status.pending_approval_count) > 0 && <Button component="a" href="/manager/ai-assistant-approvals" variant="contained" size="small" sx={{ alignSelf: "flex-start" }}>{`Review ${status.pending_approval_count} action${Number(status.pending_approval_count) === 1 ? "" : "s"} waiting for you`}</Button>}
       {canManageConnections && (
         <Stack spacing={1.25} sx={sectionSx}>
           <Typography component="h2" sx={sectionTitleSx}>
@@ -712,7 +744,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
           <Stack spacing={1.25}>
           {activeConnections.map((connection) => (
             <Box key={connection.id} sx={{ borderTop: 1, borderColor: "divider", pt: 1.5 }}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} justifyContent="space-between">
+              <Stack spacing={1.5}>
                 <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
                   <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                     <Typography sx={{ fontWeight: 650 }}>
@@ -724,6 +756,11 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
                         : connection.state === "expired" ? t("settings.aiAssistants.expired", "Expired")
                         : connection.verified ? t("settings.aiAssistants.verified", "Connection verified")
                         : t("settings.aiAssistants.authorizedOnly", "Authorized, not yet verified")} />
+                    {connection.automatic && (
+                      <Chip size="small" variant="outlined" color={connection.automatic.enabled ? "primary" : "default"}
+                        label={connection.automatic.enabled ? "Automatic execution enabled" : "Review before applying"}
+                        sx={{ maxWidth: "100%", height: "auto", "& .MuiChip-label": { whiteSpace: "normal", py: 0.25 } }} />
+                    )}
                   </Stack>
                   {connection.access && <ConnectionAccess connection={connection}
                     onUpdate={canConnect ? item => openAccess(connection, item) : null} />}
@@ -738,25 +775,22 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
                     </Typography>}
                     <Typography variant="body2">Changes to granted access require a new connection.</Typography>
                   </Box>}
-                  {connection.automatic && <Typography variant="body2" sx={{ mt: 0.75, fontWeight: 600 }}>
-                    {connection.automatic.enabled ? "Automatic execution enabled" : "Review before applying"}
-                  </Typography>}
                   {connection.automatic?.enabled && connection.automatic.options?.map(group => {
                     const active = group.actions.filter(action => connection.automatic.tools.includes(action.tool));
-                    return active.length > 0 && <Box key={group.key} sx={{ mt: 1 }}>
-                      <Typography variant="body2" fontWeight={600}>{group.label}</Typography>
-                      {active.map(action => <Typography key={action.tool} variant="body2">{action.description}</Typography>)}
-                    </Box>;
+                    return active.length > 0 && <Typography key={group.key} variant="body2" sx={{ mt: 0.75 }}>
+                      <strong>{group.label}</strong> · {active.map(action => action.description).join(" ")}
+                    </Typography>;
                   })}
                   {!connection.access && connection.owned_by_self === false && <Typography sx={{ ...mutedTextSx, mt: 0.5 }}>{connection.account_display_name}</Typography>}
                 </Box>
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={.75}>
+                <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" alignItems="center"
+                  sx={{ "& .MuiButton-root": { minHeight: 38, maxWidth: "100%", whiteSpace: "normal" } }}>
                   {connection.automatic?.enabled && connection.automatic.can_disable &&
                     <Button variant="outlined" size="small" disabled={Boolean(busyId)}
                       onClick={() => setPolicy(connection, null)}>Disable automatic execution</Button>}
                   {connection.owned_by_self && canConnect && connection.automatic?.options?.length > 0 &&
                     <Button variant="outlined" size="small" disabled={Boolean(busyId)}
-                      onClick={() => { setPolicyConnection(connection); setAutomatic(null); }}>
+                      onClick={() => editPolicy(connection)}>
                       {connection.automatic.enabled ? "Change automatic execution" : "Set up automatic execution"}
                     </Button>}
                   {connection.owned_by_self && connection.state !== "disconnected" && canConnect && (
@@ -765,15 +799,21 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
                     </Button>
                   )}
                   {connection.state !== "disconnected" && (connection.owned_by_self || status.permissions?.is_owner) && (
-                    <Button
-                      color="warning"
-                      variant="outlined"
-                      size="small"
-                      onClick={() => disconnect(connection.id)}
-                      disabled={busyId === connection.id}
-                    >
-                      {t("settings.aiAssistants.disconnect", "Disconnect")}
-                    </Button>
+                    connection.automatic?.enabled && connection.owned_by_self && canConnect ? (
+                      <IconButton
+                        aria-label={`More actions for ${connection.reported_client_name || "this assistant"}`}
+                        aria-haspopup="menu" aria-expanded={disconnectMenu?.id === connection.id}
+                        disabled={Boolean(busyId)}
+                        onClick={event => setDisconnectMenu({ id: connection.id, anchor: event.currentTarget })}
+                      >
+                        <MoreHorizIcon />
+                      </IconButton>
+                    ) : (
+                      <Button color="warning" variant="outlined" size="small" disabled={Boolean(busyId)}
+                        onClick={() => disconnect(connection.id)}>
+                        {t("settings.aiAssistants.disconnect", "Disconnect")}
+                      </Button>
+                    )
                   )}
                 </Stack>
               </Stack>
@@ -857,15 +897,33 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
           </AccordionDetails>
         </Accordion>
       )}
+      <Menu anchorEl={disconnectMenu?.anchor} open={Boolean(disconnectMenu)}
+        onClose={() => setDisconnectMenu(null)}>
+        <MenuItem disabled={Boolean(busyId)} sx={{ color: "warning.main" }} onClick={() => {
+          const id = disconnectMenu.id;
+          setDisconnectMenu(null);
+          disconnect(id);
+        }}>
+          {t("settings.aiAssistants.disconnect", "Disconnect")}
+        </MenuItem>
+      </Menu>
       {policyConnection && <Dialog open fullWidth maxWidth="sm" onClose={() => !busyId && setPolicyConnection(null)}>
         <DialogTitle>{policyConnection.reported_client_name || "Connected assistant"} · Execution settings</DialogTitle>
         <DialogContent>
-          <AutomaticExecution groups={policyConnection.automatic.options} value={automatic} onChange={setAutomatic} disabled={Boolean(busyId)} />
+          <Alert severity="info" sx={{ mb: 1.5 }}>
+            Current setting · {policyConnection.automatic.enabled ? "Automatic execution enabled" : "Review before applying"}
+            <Typography variant="body2">Your current setting stays active until you save.</Typography>
+          </Alert>
+          <AutomaticExecution editing groups={policyConnection.automatic.options} value={automatic}
+            onChange={setAutomatic} disabled={Boolean(busyId)} />
         </DialogContent>
         <DialogActions>
           <Button disabled={Boolean(busyId)} onClick={() => setPolicyConnection(null)}>Cancel</Button>
-          <Button variant="contained" disabled={Boolean(busyId) || !automatic?.acknowledged}
-            onClick={() => setPolicy(policyConnection, automatic)}>Save automatic execution</Button>
+          <Button variant="contained" disabled={Boolean(busyId) ||
+            (automatic ? !automatic.acknowledged : !policyConnection.automatic.enabled)}
+            onClick={() => setPolicy(policyConnection, automatic)}>
+            {automatic ? "Save automatic execution" : "Save review mode"}
+          </Button>
         </DialogActions>
       </Dialog>}
     </Stack>

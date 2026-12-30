@@ -284,3 +284,22 @@ test("a swap shows both participants and preserves the individual approval workf
   expect(screen.queryByText(/#9|#12/)).toBeNull();
   expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
 });
+
+
+test("a customer email requires a reviewed recipient and exact message", async () => {
+  const item = pending({ tool_name: "client_email_send", target: { type: "customer_communication", id: "8" },
+    review_hash: "customer-proof", preview: { action: "Send a customer email", customer: "Avery Chen",
+      recipient_email: "avery@example.test", subject: "Your visit", body: "Thank you for visiting." } });
+  mockOperations.mockResolvedValue({ items: [item] });
+  mockDecide.mockResolvedValue({ ...item, state: "succeeded", result: { delivery_status: "queued" } });
+  render(<AiAssistantApprovalsPage />);
+  const approve = await screen.findByRole("button", { name: "Approve" });
+  expect(approve).toBeDisabled();
+  expect(screen.getByText("To avery@example.test")).toBeVisible();
+  expect(screen.getByText("Thank you for visiting.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /I reviewed the recipient/ }));
+  fireEvent.click(approve);
+  await waitFor(() => expect(mockDecide).toHaveBeenCalledWith("op_1", {
+    decision: "approve", execution_input: { review_hash: "customer-proof" },
+  }));
+});

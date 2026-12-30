@@ -28,6 +28,7 @@ import { useSignature } from "../signature/Signature";
 import { WorkspaceDock } from "../signature/Workspace";
 import { Today } from "../signature/Today";
 import ManagerDashboardActionIcon from "./ManagerDashboardActionIcon";
+import ManagerNotificationBadge from "./ManagerNotificationBadge";
 import ManagerDashboardPreferencesEditor from "./ManagerDashboardPreferencesEditor";
 import {
   MANAGER_DASHBOARD_PRESETS,
@@ -102,11 +103,13 @@ const ShortcutCard = ({ action, count, onClick }) => {
             flexShrink: 0,
           }}
         >
-          <ManagerDashboardActionIcon icon={action.icon} fontSize="small" />
+          <ManagerNotificationBadge icon count={action.id === "ai-assistant" ? count : 0}>
+            <ManagerDashboardActionIcon icon={action.icon} fontSize="small" />
+          </ManagerNotificationBadge>
         </Box>
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography sx={{ fontSize: { xs: 13, sm: 13.5 }, fontWeight: 800, lineHeight: 1.25, overflowWrap: "anywhere" }}>{action.label}</Typography>
-          {count > 0 && <Typography variant="caption" color="primary" fontWeight={700}>{count} pending</Typography>}
+          {count > 0 && action.id !== "ai-assistant" && <Typography variant="caption" color="primary" fontWeight={700}>{count} pending</Typography>}
           <Typography
             sx={{
               mt: 0.45,
@@ -188,6 +191,7 @@ const MobileManagerHome = ({
   currentUserInfo,
   swapRequests,
   offerCount,
+  approvalCount,
   dashboardPreferences,
   preferencesLoading = false,
   preferencesSaving = false,
@@ -204,6 +208,9 @@ const MobileManagerHome = ({
   const greeting = resolveGreeting();
   const managerName = getManagerName(currentUserInfo);
   const swapCount = Array.isArray(swapRequests) ? swapRequests.length : null;
+  const pendingCount = approvalCount ?? dashboardPreferences?.pending_approval_count;
+  const countFor = id => id === "ai-assistant" || id === "ai-approvals" ? pendingCount
+    : id === "offers" ? offerCount : id === "swap-approvals" ? swapCount : null;
   const availableIds = useMemo(
     () => dashboardPreferences?.available_action_ids || [],
     [dashboardPreferences?.available_action_ids]
@@ -239,10 +246,11 @@ const MobileManagerHome = ({
     if (!action || !allowedViewKeys?.includes(action.viewKey)) return null;
     return {
       ...action,
-      icon: <ManagerDashboardActionIcon icon={action.icon} />,
+      icon: <ManagerNotificationBadge icon count={id === "ai-assistant" ? pendingCount : 0}>
+        <ManagerDashboardActionIcon icon={action.icon} />
+      </ManagerNotificationBadge>,
       onClick: () => onOpenAction(action),
-      count: id === "ai-approvals" ? dashboardPreferences.pending_approval_count
-        : id === "offers" ? offerCount : id === "swap-approvals" ? swapCount : null,
+      count: id === "ai-assistant" ? null : countFor(id),
     };
   };
   const primaryId = {
@@ -414,8 +422,7 @@ const MobileManagerHome = ({
                 {actions.map((action) => (
                   <Grid item xs={6} sm={4} md={3} key={action.id}>
                     <ShortcutCard action={action} onClick={() => onOpenAction(action)}
-                      count={action.id === "ai-approvals" ? dashboardPreferences.pending_approval_count
-                        : action.id === "offers" ? offerCount : action.id === "swap-approvals" ? swapCount : null} />
+                      count={countFor(action.id)} />
                   </Grid>
                 ))}
               </Grid>

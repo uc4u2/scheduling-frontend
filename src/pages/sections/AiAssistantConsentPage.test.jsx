@@ -1,4 +1,3 @@
-import { act } from "@testing-library/react";
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -252,6 +251,10 @@ test("automatic execution is opt-in and must be acknowledged separately", async 
   const optIn = await screen.findByRole("checkbox", { name: /automatically without additional approval/ });
   expect(optIn).not.toBeChecked();
   fireEvent.click(optIn);
+  const assign = screen.getByRole("checkbox", { name: "Assign shifts" });
+  expect(assign).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /accept responsibility/ })).toBeDisabled();
+  fireEvent.click(assign);
   const consent = screen.getByRole("checkbox", { name: /^I approve/i });
   const acknowledge = screen.getByRole("checkbox", { name: /accept responsibility/ });
   expect(acknowledge).not.toBeChecked();
@@ -261,18 +264,18 @@ test("automatic execution is opt-in and must be acknowledged separately", async 
   fireEvent.click(acknowledge);
   expect(consent).not.toBeChecked();
   fireEvent.click(consent);
-  await act(async () => fireEvent.click(connect));
-  expect(tenantAssistant.decide).toHaveBeenLastCalledWith("demo", {
+  fireEvent.click(connect);
+  await waitFor(() => expect(tenantAssistant.decide).toHaveBeenLastCalledWith("demo", {
     decision: "approve", consent: true, scopes, confirm_write_access: true,
     automatic: { enabled: true, acknowledged: true, tools: ["shifts_assign"] },
-  });
+  }));
 });
 
 test("presets leave sensitive access unselected and reset consent on changes", async () => {
   window.localStorage.setItem("token", "manager-fixture");
   tenantAssistant.authorization.mockResolvedValue({
     profile: "manager", reported_client_name: "Grok", manager_presets: {
-      daily: ["customers.read"], full: ["customers.read", "services.read"], owner: true,
+      daily: ["customers.read"], full: ["customers.read", "services.read"], read_only: ["customers.read"], owner: true,
       sensitive: ["bookings.manage"], restricted: [], total: 57,
     },
     requested_scopes: [
@@ -283,14 +286,15 @@ test("presets leave sensitive access unselected and reset consent on changes", a
   });
   tenantAssistant.decide.mockResolvedValue({});
   render(<AiAssistantConsentPage />);
-  const daily = await screen.findByRole("radio", { name: /Daily Operations/ });
+  const daily = await screen.findByRole("radio", { name: /Help with daily operations/ });
   expect(daily).toBeChecked();
   const consent = screen.getByRole("checkbox", { name: /I approve/i });
   fireEvent.click(consent);
-  fireEvent.click(screen.getByRole("radio", { name: /Full Manager Access/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /Manage my entire business/ }));
   expect(consent).not.toBeChecked();
-  fireEvent.click(screen.getByRole("radio", { name: /Custom Access/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /Customize permissions/ }));
 
+  fireEvent.click(screen.getByRole("button", { name: /Sensitive permissions/ }));
   const sensitive = await screen.findByRole("checkbox", { name: /Manage appointments/i });
   expect(sensitive).not.toBeChecked();
   fireEvent.click(sensitive);
@@ -299,6 +303,52 @@ test("presets leave sensitive access unselected and reset consent on changes", a
   await waitFor(() => expect(tenantAssistant.decide).toHaveBeenLastCalledWith("demo", {
     decision: "approve", consent: true, manager_consent: true,
     scopes: ["customers.read", "services.read", "bookings.manage"],
+  }));
+  window.localStorage.removeItem("token");
+});
+
+
+test("manager decisions separate requested access from automatic execution and keep advanced changes optional", async () => {
+  window.localStorage.setItem("token", "manager-fixture");
+  const scopes = ["customers.read", "customers.write", "bookings.operations"];
+  tenantAssistant.authorization.mockResolvedValue({
+    profile: "manager", reported_client_name: "Grok",
+    manager_presets: {
+      full: scopes, daily: scopes.slice(0, 2), read_only: ["customers.read"],
+      sensitive: ["bookings.manage"], restricted: ["marketing.write"], total: 60,
+    },
+    requested_scopes: [...scopes, "bookings.manage", "marketing.write"].map(scope => ({ scope, description: scope })),
+    automatic_options: [{ key: "booking_availability", label: "Booking changes",
+      actions: [{ tool: "bookings_reschedule", description: "Reschedule an appointment", scopes: ["bookings.operations"] }] }],
+    previous_access: { scopes: ["customers.read", "bookings.manage"], missing: [] },
+  });
+  tenantAssistant.decide.mockResolvedValue({});
+  render(<AiAssistantConsentPage />);
+  const review = await screen.findByRole("radio", { name: /Ask me before/ });
+  const automatic = screen.getByRole("radio", { name: /Automatically complete/ });
+  expect(review).toBeChecked();
+  expect(automatic).toBeDisabled();
+  expect(screen.getByText(/Basic customer updates/)).toBeVisible();
+  fireEvent.click(screen.getByRole("radio", { name: /Manage my entire business/ }));
+  fireEvent.click(automatic);
+  expect(screen.getByRole("checkbox", { name: "Reschedule an appointment" })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("radio", { name: /View and report only/ }));
+  expect(review).toBeChecked();
+  expect(automatic).toBeDisabled();
+  expect(screen.queryByText(/Sensitive permissions/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: /Customize permissions/ }));
+  const customerGroup = screen.getByRole("checkbox", { name: /Select standard permissions for Customers/ });
+  fireEvent.click(customerGroup);
+  expect(customerGroup).toBeChecked();
+  expect(screen.getByRole("button", { name: /Sensitive permissions/ })).toHaveTextContent("0 selected");
+  expect(screen.getByRole("checkbox", { name: /Select standard permissions for Website/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: /Start with my current access/ }));
+  expect(screen.getByRole("radio", { name: /Customize permissions/ })).toBeChecked();
+  expect(screen.getByRole("button", { name: /Sensitive permissions/ })).toHaveTextContent("1 selected");
+  fireEvent.click(screen.getByRole("checkbox", { name: /^I approve/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Connect Grok" }));
+  await waitFor(() => expect(tenantAssistant.decide).toHaveBeenLastCalledWith("demo", {
+    decision: "approve", consent: true, manager_consent: true, scopes: ["customers.read", "bookings.manage"],
   }));
   window.localStorage.removeItem("token");
 });

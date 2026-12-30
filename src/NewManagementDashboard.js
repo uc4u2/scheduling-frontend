@@ -51,7 +51,6 @@ import {
   Collapse,
   Snackbar,
   Alert,
-  Badge,
   GlobalStyles,
 } from "@mui/material";
 import ShiftSwapPanel from "./components/ShiftSwapPanel";
@@ -135,6 +134,7 @@ import LeaveRequests from "./pages/sections/LeaveRequests";
 import Meetings from "./pages/sections/Meetings";
 import Training from "./pages/sections/Training";
 import Communications from "./pages/sections/Communications";
+import { SentEmailAccess } from "./components/communications/SentEmails";
 import FieldPhotos from "./pages/sections/FieldPhotos";
 import DispatchTrackingPanel from "./pages/sections/management/DispatchTrackingPanel";
 import ROE from "./pages/sections/ROE";
@@ -179,6 +179,8 @@ import ManagerJobOpeningsPage from "./pages/manager/ManagerJobOpeningsPage";
 import EmployeeManagementHelpDrawer from "./pages/sections/management/components/EmployeeManagementHelpDrawer";
 import EmployeeProfileAuditTimeline from "./pages/Payroll/EmployeeProfileAuditTimeline";
 import MobileManagerHome, { ManagerDock } from "./components/manager/MobileManagerHome";
+import ManagerNotificationBadge, { ApprovalNotice } from "./components/manager/ManagerNotificationBadge";
+import usePendingApprovalCount, { PendingApprovalContext } from "./components/manager/usePendingApprovalCount";
 import { navigationSurface, useSignature } from "./components/signature/Signature";
 import useManagerDashboardPreferences from "./components/manager/useManagerDashboardPreferences";
 import BusinessFinanceShell from "./pages/finance/BusinessFinanceShell";
@@ -3124,6 +3126,10 @@ const NewManagementDashboard = ({
     enabled: Boolean(currentUserInfo && hasManagerWorkspaceAccess && !supportMode),
   });
 
+  const approvalEnabled = Boolean(token && !supportMode && !sectionOnly && (currentUserInfo?.is_manager || currentUserInfo?.is_primary));
+  const pendingApprovals = usePendingApprovalCount({ user: currentUserInfo, enabled: approvalEnabled });
+  const approvalCount = approvalEnabled ? pendingApprovals ?? dashboardPreferences.preferences.pending_approval_count : 0;
+  const approvalDescription = React.useId();
   const checkoutScope = currentUserInfo?.effective_permissions?.checkout_scope;
   const filteredMenuConfig = useMemo(() => {
     if (isManager) {
@@ -3753,6 +3759,7 @@ const NewManagementDashboard = ({
               currentUserInfo={currentUserInfo}
               swapRequests={swapRequests}
               offerCount={websiteDesignOfferBadgeCount}
+              approvalCount={approvalCount}
               dashboardPreferences={dashboardPreferences.preferences}
               preferencesLoading={dashboardPreferences.loading}
               preferencesSaving={dashboardPreferences.saving}
@@ -5035,6 +5042,8 @@ const NewManagementDashboard = ({
           {visibleMenuItems.map((item) => {
             const hasChildren = Array.isArray(item.children) && item.children.length > 0;
             const itemActive = selectedView === item.key;
+            const badgeCount = item.key === "ai-assistant" ? approvalCount
+              : item.key === "offers" ? websiteDesignOfferBadgeCount : 0;
             if (!hasChildren) {
               return (
                 <Tooltip
@@ -5045,16 +5054,24 @@ const NewManagementDashboard = ({
                 >
                   <ListItemButton
                     aria-label={item.navLabel || item.label}
+                    aria-describedby={item.key === "ai-assistant" && badgeCount > 0 ? approvalDescription : undefined}
                     selected={itemActive}
                     onClick={() => handleNavSelect(item.key)}
                     sx={navItemSx(itemActive)}
                   >
                     <ListItemIcon sx={navIconSx(itemActive)}>
-                      {item.icon}
+                      <ManagerNotificationBadge count={drawerExpanded ? 0 : badgeCount} icon>
+                        {item.icon}
+                      </ManagerNotificationBadge>
                     </ListItemIcon>
+                    {item.key === "ai-assistant" && badgeCount > 0 && (
+                      <Box id={approvalDescription} component="span" hidden>
+                        {badgeCount} pending approval{badgeCount === 1 ? "" : "s"}
+                      </Box>
+                    )}
                     {drawerExpanded && (
                       <ListItemText
-                        primary={item.key === "offers" ? <Badge badgeContent={websiteDesignOfferBadgeCount} invisible={!websiteDesignOfferBadgeCount} sx={{ "& .MuiBadge-badge": { right: -8, top: 8, color: "#9a3412", bgcolor: "#ffedd5", border: "1px solid #fdba74", fontWeight: 800 } }}>{item.navLabel || item.label}</Badge> : item.navLabel || item.label}
+                        primary={<ManagerNotificationBadge count={badgeCount}>{item.navLabel || item.label}</ManagerNotificationBadge>}
                         primaryTypographyProps={{ sx: { whiteSpace: "nowrap", overflow: "visible" } }}
                         sx={{ pr: 1 }}
                       />
@@ -5149,8 +5166,18 @@ const NewManagementDashboard = ({
     </>
   );
 
+  const workspace = !navigationOnly && (
+    <SentEmailAccess.Provider value={isManager && !supportMode}>
+      <PendingApprovalContext.Provider value={approvalCount}>
+        {renderView()}
+        {approvalEnabled && selectedView !== "ai-assistant" && selectedView !== "settings" && (
+          <ApprovalNotice key={dashboardPreferences.scope} count={pendingApprovals} />
+        )}
+      </PendingApprovalContext.Provider>
+    </SentEmailAccess.Provider>
+  );
   if (sectionOnly) {
-    return <Box sx={{ width: "100%" }}>{renderView()}</Box>;
+    return <Box sx={{ width: "100%" }}>{workspace}</Box>;
   }
 
   return (
@@ -5229,7 +5256,7 @@ const NewManagementDashboard = ({
           </Alert>
         )}
         {selectedView !== "team" && <GlobalBillingBanner />}
-        {renderView()}
+        {workspace}
         {signature && hasManagerWorkspaceAccess && ["overview", "employee-profiles", "training", "communications",
           "dispatch-tracking", "finance-overview", "finance-work-orders", "clients"].includes(selectedView) &&
           <ManagerDock preferences={dashboardPreferences.preferences} currentUserInfo={currentUserInfo}

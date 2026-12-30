@@ -1,3 +1,5 @@
+import { EmailHistoryButton } from "../../components/communications/SentEmails";
+import { emailFeedback } from "../../components/communications/emailStatus";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Accordion,
@@ -1264,9 +1266,8 @@ export default function FinanceInvoiceDetailDialog({
       if (nextInvoice) {
         setInvoice(nextInvoice);
       }
-      enqueueSnackbar(tDetail("snackbar.invoiceEmailQueued", "Invoice email queued."), {
-        variant: "success",
-      });
+      const feedback = emailFeedback(payload?.email_delivery || payload, "Invoice email");
+      enqueueSnackbar(feedback.message, { variant: feedback.variant });
       closeSendEmailDialog();
       setEmailDocumentIds([]);
       onSaved?.(nextInvoice || invoice);
@@ -1481,9 +1482,12 @@ export default function FinanceInvoiceDetailDialog({
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1} justifyContent="space-between" alignItems={{ sm: "center" }}>
             <Typography variant="inherit">{tDetail("title", "Finance Invoice Detail")}</Typography>
             {invoice?.id ? (
-              <Button size="small" variant="contained" onClick={() => setAuditOpen(true)}>
-                {tDetail("audit.open", "Activity log")}
-              </Button>
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                <EmailHistoryButton entityType="invoice" entityId={invoice.id} />
+                <Button size="small" variant="contained" onClick={() => setAuditOpen(true)}>
+                  {tDetail("audit.open", "Activity log")}
+                </Button>
+              </Stack>
             ) : null}
           </Stack>
         </DialogTitle>

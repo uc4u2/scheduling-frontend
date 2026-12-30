@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { emailFeedback } from "../../components/communications/emailStatus";
+import { EmailHistoryDialog, SentEmailAccess } from "../../components/communications/SentEmails";
+import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { DocumentHeader, DocumentList, documentFilters, documentFlag } from "./components/FinanceDocumentLayout";
 import { useLocation } from "react-router-dom";
 import {
@@ -101,6 +103,7 @@ import {
 } from "./financeEmailTemplatePolicy";
 import TutorialHelpCard from "../../components/tutorials/TutorialHelpCard";
 import { BUSINESS_FINANCE_TUTORIAL_GROUP } from "./financeTutorials";
+import api from "../../utils/api";
 import { extractApiErrorMessage, isLikelyDownloadHandoffError } from "../../utils/apiError";
 import ThemedDateField from "../../components/ui/ThemedDateField";
 
@@ -375,6 +378,8 @@ export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
   const [emailSubject, setEmailSubject] = useState("");
   const [emailMessage, setEmailMessage] = useState("");
   const [emailDocumentIds, setEmailDocumentIds] = useState([]);
+  const [pdfAvailable, setPdfAvailable] = useState(false);
+  const [attachEstimatePdf, setAttachEstimatePdf] = useState(false);
   const [emailTemplateKey, setEmailTemplateKey] = useState("");
   const [invoiceEmailDialogOpen, setInvoiceEmailDialogOpen] = useState(false);
   const [invoiceEmailSending, setInvoiceEmailSending] = useState(false);
@@ -413,6 +418,34 @@ export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
   const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const requestedClientId = searchParams.get("clientId") || "";
   const requestedAction = searchParams.get("action") || "";
+  const requestedEstimateId = searchParams.get("estimateId") || "";
+  const [historyId, setHistoryId] = useState(null);
+  const canViewEmails = useContext(SentEmailAccess);
+  useEffect(() => {
+    setPdfAvailable(false);
+    setAttachEstimatePdf(false);
+    if (!emailDialogOpen || !canViewEmails) return;
+    const controller = new AbortController();
+    api.get("/api/manager/communications/sent/settings", { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setPdfAvailable(Array.isArray(data?.retention_options));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [emailDialogOpen, canViewEmails]);
+
+  useEffect(() => {
+    if (requestedAction !== "detail" || !/^\d+$/.test(requestedEstimateId)) return;
+    let active = true;
+    getEstimate(requestedEstimateId).then((payload) => {
+      if (!active) return;
+      setEditing(payload.estimate || payload);
+      setDialogOpen(true);
+    }).catch(() => {
+      if (active) enqueueSnackbar("Estimate unavailable.", { variant: "error" });
+    });
+    return () => { active = false; };
+  }, [requestedAction, requestedEstimateId, enqueueSnackbar]);
   const activeTemplates = useMemo(
     () => templates.filter((row) => row?.is_active !== false),
     [templates]
@@ -815,13 +848,15 @@ export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
     }
     try {
       setEmailSending(true);
-      await sendEstimateEmail(emailTarget.id, {
+      const payload = await sendEstimateEmail(emailTarget.id, {
         email: emailTo.trim(),
         subject: emailSubject.trim() || undefined,
         message: emailMessage.trim() || undefined,
         client_document_ids: emailDocumentIds,
+        ...(attachEstimatePdf && pdfAvailable ? { attach_estimate_pdf: true } : {}),
       });
-      enqueueSnackbar(tEstimate("snackbar.emailSent", "Estimate email sent."), { variant: "success" });
+      const feedback = emailFeedback(payload?.email_delivery || payload, "Estimate email");
+      enqueueSnackbar(feedback.message, { variant: feedback.variant });
       setEmailDialogOpen(false);
       setEmailTarget(null);
       setEmailDocumentIds([]);
@@ -936,7 +971,7 @@ export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
     }
     try {
       setInvoiceEmailSending(true);
-      await sendFinanceInvoiceEmail(invoiceId, {
+      const payload = await sendFinanceInvoiceEmail(invoiceId, {
         email: String(invoiceEmailTo || "").trim(),
         subject: String(invoiceEmailSubject || "").trim() || undefined,
         message: String(invoiceEmailMessage || "").trim() || undefined,
@@ -944,7 +979,8 @@ export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
         email_delivery_version: invoiceEmailDeliveryVersion,
         template_id: selectedActiveEmailTemplate?.is_custom ? selectedActiveEmailTemplate.template_id : undefined,
       });
-      enqueueSnackbar(tEstimate("snackbar.paymentLinkEmailSent", "Payment link email sent."), { variant: "success" });
+      const feedback = emailFeedback(payload?.email_delivery || payload, "Payment link email");
+      enqueueSnackbar(feedback.message, { variant: feedback.variant });
       setInvoiceEmailDialogOpen(false);
       setInvoiceEmailTarget(null);
       setInvoiceEmailDocumentIds([]);
@@ -1272,6 +1308,13 @@ export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
         onClick: () => handleOpenLink(item),
         disabled: rowBusy,
       },
+      ...(canViewEmails ? [{
+        key: "communication-history",
+        label: "Communication History",
+        help: "View emails associated with this estimate.",
+        icon: <EmailOutlinedIcon fontSize="small" />,
+        onClick: () => setHistoryId(item.id),
+      }] : []),
       {
         key: "send-estimate",
         label: tEstimate("actions.sendEstimate", "Send Estimate"),
@@ -1742,6 +1785,7 @@ export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
         </Stack>
       </Drawer>
 
+      {canViewEmails && historyId && <EmailHistoryDialog entityType="estimate" entityId={historyId} onClose={() => setHistoryId(null)} />}
       <EstimateEditorDialog
         open={dialogOpen}
         onClose={() => {
@@ -2060,6 +2104,13 @@ export default function EstimatesPage({ createNonce, onNavigate, helpButton }) {
               onChange={(event) => setEmailMessage(event.target.value)}
               helperText={tEstimate("emailDialog.helperText", "The estimate link and totals will be added automatically.")}
             />
+            {pdfAvailable && (
+              <FormControlLabel
+                control={<Checkbox checked={attachEstimatePdf} disabled={emailSending}
+                  onChange={(event) => setAttachEstimatePdf(event.target.checked)} />}
+                label="Attach the estimate PDF without a private acceptance link"
+              />
+            )}
             {emailDocumentsError ? <Alert severity="warning">{emailDocumentsError}</Alert> : null}
             {emailDocumentsLoading ? (
               <Stack direction="row" spacing={1} alignItems="center">

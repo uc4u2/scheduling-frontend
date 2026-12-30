@@ -1,3 +1,4 @@
+import { EmailHistoryButton } from "../../components/communications/SentEmails";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -293,6 +294,7 @@ function ClientDetailDialog({ open, clientId, onClose, onEdit, onArchive, onRest
                 </Stack>
               </Stack>
               <Stack direction={{ xs: "column", md: "row" }} spacing={1}>
+                <EmailHistoryButton clientId={client.id} />
                 <Button variant="outlined" onClick={() => onEdit(client)}>{tClients("actions.editClient", "Edit client")}</Button>
                 {client.status !== "archived" ? (
                   <Button color="warning" variant="contained" onClick={() => onArchive(client)}>{tClients("actions.archiveClient", "Archive client")}</Button>

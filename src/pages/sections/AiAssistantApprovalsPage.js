@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { tenantAssistant } from "../../utils/api";
+import { notifyApprovalChange } from "../../components/manager/usePendingApprovalCount";
 
 import AssignmentReview from "./AssignmentReview";
 import { cleanText, dateText, timeText, hours as duration, label, previewLines, titleFor } from "./ApprovalPresentation";
@@ -199,7 +200,7 @@ const recordHref = (item) => {
   const type = item?.target?.type;
   const id = item?.target?.id;
   if (!type) return null;
-  if (type === "customer" && id) return `/manager/clients/${id}`;
+  if (["customer", "customer_communication"].includes(type) && id) return `/manager/clients/${id}`;
   if (type === "booking" || type === "booking_payment") return "/manager/payments";
   if (type === "invoice" || type === "estimate" || type === "tax_profile") return "/manager/finance-invoices";
   if (type === "service" || type === "package") return "/manager/service-management";
@@ -310,9 +311,14 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
     const deadlines = items.filter(item => item.state === "pending_approval")
       .map(item => Date.parse(item.expires_at)).filter(value => value > now);
     if (!deadlines.length) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(2147483647, Math.max(0, Math.min(...deadlines) - Date.now())));
+    const deadline = Math.min(...deadlines);
+    const timer = setTimeout(() => {
+      const current = Date.now();
+      setNow(current);
+      if (!employeeOnly && current >= deadline) notifyApprovalChange();
+    }, Math.min(2147483647, Math.max(0, deadline - Date.now())));
     return () => clearTimeout(timer);
-  }, [items, now]);
+  }, [employeeOnly, items, now]);
 
   const visible = items.map(item => item.state === "pending_approval" && Date.parse(item.expires_at) <= now
     ? { ...item, state: "expired" } : item);
@@ -341,6 +347,7 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
     setMessage(null);
     try {
       const result = await tenantAssistant.decideShifts({ decision, operations });
+      if (!employeeOnly) notifyApprovalChange();
       const text = `${result.count} ${result.count === 1 ? "shift" : "shifts"} ${decision === "approve" ? "assigned" : "rejected"}.`;
       const notice = { severity: "success", text };
       if (operationId) {
@@ -376,10 +383,13 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
     }
     try {
       const updated = await tenantAssistant.decideOperation(operationId, payload);
+      if (!employeeOnly) notifyApprovalChange();
       setItems(current => current.map(row => row.id === operationId ? { ...row, ...updated } : row));
       if (updated.state !== "pending_approval") setPending(count => Math.max(0, count - 1));
       if (updated.state === "succeeded" && !employeeOnly) {
-        setMessage({ severity: "success", text: t("settings.aiAssistants.approvals.done", "Schedulaa finished that action.") });
+        const emailQueued = updated.result?.delivery_status === "queued";
+        setMessage({ severity: "success", text: emailQueued ? "Email queued for delivery."
+          : t("settings.aiAssistants.approvals.done", "Schedulaa finished that action.") });
       }
     } catch (error) {
       setMessage({
@@ -458,6 +468,24 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
                 )
               ) : item.target?.type === "shift_assignment" ? (
                 <AssignmentReview items={[item]} locale={locale} heading={heading} diagnostics={diagnostics} />
+              ) : item.target?.type === "customer_communication" ? (
+                <Stack spacing={1} sx={{ overflowWrap: "anywhere" }}>
+                  <Typography variant="subtitle2">{item.preview?.customer}</Typography>
+                  {item.preview?.recipient_email && <Typography variant="body2">To {item.preview.recipient_email}</Typography>}
+                  {item.preview?.subject && <Typography fontWeight={600}>{item.preview.subject}</Typography>}
+                  <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
+                    {item.preview?.body || item.preview?.note}
+                  </Typography>
+                  {item.state === "pending_approval" && item.review_hash && item.preview?.customer &&
+                    ((item.tool_name === "client_email_send" && item.preview?.recipient_email &&
+                      item.preview?.subject && item.preview?.body) ||
+                     (item.tool_name === "client_notes_add" && item.preview?.note)) && (
+                    <Button onClick={() => setReviewed(current => ({ ...current, [item.review_hash]: true }))}>
+                      {item.tool_name === "client_email_send" ? "I reviewed the recipient and message" : "I reviewed the internal note"}
+                    </Button>
+                  )}
+                  {item.result?.delivery_status === "queued" && <Alert severity="info">Email queued for delivery</Alert>}
+                </Stack>
               ) : item.review_hash || item.target?.type === "shift_run" || item.target?.type === "workforce_availability" ? (
                 <WorkforceReview key={item.review_hash || item.id} item={item}
                   onReviewed={complete => setReviewed(current => ({ ...current, [item.review_hash]: complete }))} />
@@ -504,7 +532,7 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
               )}
               {item.state === "pending_approval" && (
                 <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                  <Button variant="contained" disabled={!validPreview || Boolean(busyId) || (needsTransfer && !transferReady) || (item.review_hash && !reviewed[item.review_hash])} onClick={() => decide(item, "approve")}>
+                  <Button variant="contained" disabled={!validPreview || (item.target?.type === "customer_communication" && !item.review_hash) || Boolean(busyId) || (needsTransfer && !transferReady) || (item.review_hash && !reviewed[item.review_hash])} onClick={() => decide(item, "approve")}>
                     {t("settings.aiAssistants.approvals.approve", "Approve")}
                   </Button>
                   <Button variant="outlined" disabled={Boolean(busyId)} onClick={() => decide(item, "reject")}>

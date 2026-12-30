@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
@@ -112,6 +113,11 @@ export default function WorkOrdersPage({ createNonce, createSeed, onNavigate }) 
     setPrefillEstimate({ client_id: requestedClientId });
     setEditorOpen(true);
   }, [requestedAction, requestedClientId]);
+
+  const requestedWorkOrderId = searchParams.get("workOrderId") || "";
+  useEffect(() => {
+    if (requestedAction === "detail" && /^\d+$/.test(requestedWorkOrderId)) setDetailId(requestedWorkOrderId);
+  }, [requestedAction, requestedWorkOrderId]);
 
   const countByStatus = summary?.count_by_status || {};
 

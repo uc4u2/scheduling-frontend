@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import {
   Alert,
   Box,
@@ -41,6 +41,7 @@ import SendIcon from "@mui/icons-material/Send";
 import { useLocation, useNavigate } from "react-router-dom";
 import ManagementFrame from "../../components/ui/ManagementFrame";
 import api from "../../utils/api";
+import SentEmails, { SentEmailAccess } from "../../components/communications/SentEmails";
 
 const emptyAnnouncementForm = {
   id: null,
@@ -486,8 +487,10 @@ const Communications = () => {
   const theme = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
+  const canViewEmails = useContext(SentEmailAccess);
   const initialParams = new URLSearchParams(location.search);
-  const [activeTab, setActiveTab] = useState("announcements");
+  const [selectedTab, setActiveTab] = useState(initialParams.get("tab") === "sent" ? "sent" : "announcements");
+  const activeTab = !canViewEmails && selectedTab === "sent" ? "announcements" : selectedTab;
   const [announcements, setAnnouncements] = useState({ items: [], context: {} });
   const [files, setFiles] = useState({ items: [], context: {} });
   const [fieldPhotos, setFieldPhotos] = useState({ items: [], context: {}, summary: {} });
@@ -528,6 +531,7 @@ const Communications = () => {
   const categories = Array.from(new Set(context.categories || [])).sort((a, b) => a.localeCompare(b));
 
   const loadData = async (silent = false) => {
+    if (activeTab === "sent") return;
     if (!silent) setLoading(true);
     if (!silent) setError("");
     const baseParams = {
@@ -574,7 +578,7 @@ const Communications = () => {
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { loadData(); }, [statusFilter, priorityFilter, audienceFilter, categoryFilter, scanFilter, announcementPage, filePage, fieldPhotoPage, announcementPageSize, filePageSize, fieldPhotoPageSize, fieldPhotoShiftFilter]);
+  useEffect(() => { loadData(); }, [activeTab, statusFilter, priorityFilter, audienceFilter, categoryFilter, scanFilter, announcementPage, filePage, fieldPhotoPage, announcementPageSize, filePageSize, fieldPhotoPageSize, fieldPhotoShiftFilter]);
 
   useEffect(() => {
     const annPagination = announcements.pagination;
@@ -859,10 +863,14 @@ const Communications = () => {
   const tabs = [
     { key: "announcements", label: "Announcements" },
     { key: "files", label: "Shared Files" },
+    ...(canViewEmails ? [{ key: "sent", label: "Sent Emails" }] : []),
   ];
 
   const switchTab = (tabKey) => {
     setActiveTab(tabKey);
+    if (activeTab === "sent" || tabKey === "sent") {
+      navigate(tabKey === "sent" ? "/manager/communications?tab=sent" : "/manager/communications", { replace: true });
+    }
     if (tabKey !== "field_photos" && fieldPhotoShiftFilter) {
       setFieldPhotoShiftFilter("");
       navigate("/manager/communications", { replace: true });
@@ -930,8 +938,9 @@ const Communications = () => {
         <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} alignItems={{ xs: "stretch", md: "center" }} justifyContent="space-between">
           <Box>
             <Typography variant="h5" sx={{ fontWeight: 950, letterSpacing: "-0.02em" }}>Communications</Typography>
-            <Typography variant="body2" color="text.secondary">Publish internal updates and share company files.</Typography>
+            <Typography variant="body2" color="text.secondary">{canViewEmails ? "Publish updates, share company files and review customer emails." : "Publish internal updates and share company files."}</Typography>
           </Box>
+          {activeTab !== "sent" && (
           <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap justifyContent={{ xs: "flex-start", md: "flex-end" }}>
             {(activeTab === "field_photos" ? [
               ["Storage used", `${storagePercent(summary)}%`, "primary"],
@@ -952,6 +961,7 @@ const Communications = () => {
               />
             ))}
           </Stack>
+          )}
         </Stack>
 
         <Card variant="outlined" sx={{ borderRadius: 1, borderColor: alpha(theme.palette.primary.main, 0.14), background: alpha(theme.palette.background.paper, 0.8) }}>
@@ -970,6 +980,7 @@ const Communications = () => {
                   </Button>
                 ))}
               </Stack>
+              {activeTab !== "sent" && (
               <Stack direction={{ xs: "column", sm: "row" }} spacing={0.75} alignItems={{ xs: "stretch", sm: "center" }} flexWrap="wrap" useFlexGap justifyContent="flex-end">
                 <TextField size="small" label="Search" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") refreshSearch(); }} sx={{ minWidth: 190 }} />
                 <FormControl size="small" sx={{ minWidth: 150 }}>
@@ -1064,10 +1075,13 @@ const Communications = () => {
                   </Button>
                 )}
               </Stack>
+              )}
             </Stack>
           </CardContent>
         </Card>
 
+        {activeTab === "sent" ? <SentEmails /> : (
+          <>
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 
@@ -1187,6 +1201,8 @@ const Communications = () => {
               </Typography>
             </CardContent>
           </Card>
+        )}
+          </>
         )}
       </Stack>
 

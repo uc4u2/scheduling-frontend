@@ -21,6 +21,7 @@ jest.mock("react-router-dom", () => {
     __esModule: true,
     Link: mockReact.forwardRef(({ children, to, ...props }, ref) => <a ref={ref} href={to} {...props}>{children}</a>),
     useNavigate: () => mockNavigate,
+    useLocation: () => ({ search: "", pathname: "/manager/clients/42" }),
     useParams: () => ({ clientId: "42" }),
   };
 }, { virtual: true });
@@ -281,12 +282,12 @@ const detailPayload = {
   timeline: [],
 };
 
-function renderWorkspace() {
+function renderWorkspace(payload = detailPayload) {
   mockFinanceApi.listManagerClient360.mockResolvedValue({
     items: [],
     pagination: { total: 0, page: 1, per_page: 25 },
   });
-  mockFinanceApi.getManagerClient360.mockResolvedValue(detailPayload);
+  mockFinanceApi.getManagerClient360.mockResolvedValue(payload);
   mockFinanceApi.listManagerClient360FieldPhotos.mockResolvedValue({
     items: [],
     summary: { total: 0, employee_uploaded: 0, manager_uploaded: 0, ready: 0, processing: 0 },
@@ -343,6 +344,44 @@ describe("ManagerClientsWorkspace", () => {
       }
       return Promise.reject(new Error(`Unexpected GET ${url}`));
     });
+  });
+
+  test("separates client communications from genuine notes and prepares a draft without sending", async () => {
+    const email = {
+      id: "example", client_id: 42, recipient: detailPayload.client.email, subject: "Example question",
+      can_follow_up: true, status: "accepted", completeness: "complete",
+    };
+    api.get.mockImplementation(async (url) => ({
+      data: url.endsWith("/example") ? email : { items: [email], total: 1, filters: {} },
+    }));
+    renderWorkspace({
+      ...detailPayload,
+      correspondence_enabled: true,
+      notes: [
+        { id: 1, note: "Client email queued:\nSubject: Linked audit", correspondence_id: "example" },
+        { id: 2, note: "Client email attempt:\nSubject: Historical attempt\nDelivery status: disabled" },
+        { id: 3, note: "Manager note about email preferences" },
+      ],
+      timeline: [
+        { event_type: "note_added", title: "Linked audit", ref_id: 1 },
+        { event_type: "note_added", title: "Historical audit", ref_id: 2 },
+        { event_type: "note_added", title: "Genuine note added", ref_id: 3 },
+      ],
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Communication History/ }));
+    expect(await screen.findByText("Historical attempt")).toBeInTheDocument();
+    expect(screen.queryByText("Linked audit")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Notes & Session Notes/ }));
+    expect(await screen.findByText("Manager note about email preferences")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Timeline/ }));
+    expect(await screen.findByText("Genuine note added")).toBeInTheDocument();
+    expect(screen.queryByText("Historical audit")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByText("Example question"));
+    fireEvent.click(await screen.findByText("Prepare follow-up"));
+    const dialog = await screen.findByRole("dialog", { name: "Send email" });
+    expect(within(dialog).getByLabelText("Subject")).toHaveValue("Re: Example question");
+    expect(within(dialog).getByLabelText("Message")).toHaveValue("");
+    expect(mockFinanceApi.sendManagerClient360Email).not.toHaveBeenCalled();
   });
 
   test("consolidates overview and removes duplicated summary blocks", async () => {

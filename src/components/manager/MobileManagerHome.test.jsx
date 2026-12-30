@@ -95,6 +95,24 @@ test.each([0, 3])("shows only positive pending AI counts (%i) on a selected shor
   expect(props.onOpenAction).toHaveBeenCalledWith(expect.objectContaining({ href: "/manager/ai-assistant-approvals" }));
 });
 
+test.each([false, true])("shows the live AI Assistant count in both designs (Signature %s)", active => {
+  const signature = jest.spyOn(Signature, "useSignature").mockReturnValue({ active });
+  const { props } = renderHome({
+    currentUserInfo: { id: 2, is_manager: true },
+    allowedViewKeys: ["ai-assistant"],
+    approvalCount: 4,
+    dashboardPreferences: {
+      action_ids: ["ai-assistant"], available_action_ids: ["ai-assistant"],
+      pending_approval_count: 1, show_workforce_cards: false,
+    },
+  });
+  const button = screen.getByRole("button", { name: /AI Assistant/ });
+  expect(button).toHaveTextContent("4");
+  fireEvent.click(button);
+  expect(props.onOpenAction).toHaveBeenCalledWith(expect.objectContaining({ viewKey: "ai-assistant" }));
+  signature.mockRestore();
+});
+
 test("keeps the ten-action limit and preserves a saved layout until save", () => {
   const ids = MANAGER_DASHBOARD_PRESETS.find(preset => preset.id === "appointments-beauty").actionIds;
   const { props } = renderHome({

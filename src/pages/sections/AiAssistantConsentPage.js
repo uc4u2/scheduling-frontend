@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { tenantAssistant } from "../../utils/api";
 
-import AccessPresets from "./AccessPresets";
+import AccessPresets, { accessPresets } from "./AccessPresets";
 import AutomaticExecution, { eligibleGroups } from "./AutomaticExecution";
 
 const groups = [
@@ -31,10 +31,11 @@ const groups = [
 ];
 
 const defaultReads = ["assistant.whoami", "customers.read", "employee.schedule.read"];
-const writeScopes = ["employee.availability.write", "employees.permissions.write", "workforce.write"];
+const writeScopes = ["customers.communications.write", "customers.notes.write", "employee.availability.write", "employees.permissions.write", "workforce.write"];
 
 function accessLabel(item, t) {
-  if (item.scope.startsWith("workforce.")) return item.description;
+  if (["bookings.operations", "marketing.drafts.write", "bookings.manage", "marketing.write"].includes(item.scope)
+    || item.scope.startsWith("workforce.")) return item.description;
   const scope = item.scope.replaceAll(".", "_");
   return t(`settings.aiAssistants.scopeLabels.${scope}`, item.description);
 }
@@ -51,6 +52,7 @@ function recommended(record) {
 }
 
 function prerequisites(item, requested) {
+  if (!item) return null;
   const needed = new Set(requirements(item));
   for (const scope of needed) {
     const parent = requested.find(choice => choice.scope === scope);
@@ -162,12 +164,17 @@ function removeDependentChoices(current, scope, requested) {
   return current.filter(choice => !removed.has(choice));
 }
 
-function ConsentChoices({ record, selected, toggle, disabled }) {
+function ConsentChoices({ record, selected, toggle, disabled, sensitive = false, toggleGroup }) {
   const { t } = useTranslation();
   const requested = record.requested_scopes || [];
+  const optional = record.manager_presets?.sensitive || [];
+  const restrictedScopes = record.manager_presets?.restricted || [];
+  const options = record.manager_presets
+    ? requested.filter(item => optional.includes(item.scope) === sensitive)
+    : requested;
   const renderOption = item => {
     const parents = prerequisites(item, requested);
-    const restricted = record.manager_presets?.restricted.includes(item.scope);
+    const restricted = restrictedScopes.includes(item.scope) || parents?.some(scope => restrictedScopes.includes(scope));
     const missing = (parents || []).filter(scope => !selected.includes(scope));
     const description = accessLabel(item, t);
     return (
@@ -196,27 +203,45 @@ function ConsentChoices({ record, selected, toggle, disabled }) {
       </Box>
     );
   };
-  if (record.profile === "employee" || requested.length <= 3) return requested.map(renderOption);
+  if (sensitive || record.profile === "employee" || (!record.manager_presets && requested.length <= 3)) {
+    return options.map(renderOption);
+  }
 
   const categories = groups.map(([key, prefixes]) => [
-    key, requested.filter(item => prefixes.includes(item.scope.split(".")[0])),
+    key, options.filter(item => prefixes.includes(item.scope.split(".")[0])),
   ]);
-  categories.push(["other", requested.filter(item => !categories.some(([, items]) => items.includes(item)))]);
+  categories.push(["other", options.filter(item => !categories.some(([, items]) => items.includes(item)))]);
   return (
     <>
-      {categories.filter(([, items]) => items.length).map(([key, items]) => (
-        <Accordion key={key} disableGutters elevation={0} sx={{ border: 1, borderColor: "divider" }}>
-          <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-            <Stack sx={{ width: "100%" }}>
-              <Typography fontWeight={600}>{t(`settings.aiAssistants.groups.${key}`)}</Typography>
-              <Typography variant="body2" color="text.secondary">
-                {items.filter(item => selected.includes(item.scope)).length} / {items.length} {t("settings.aiAssistants.selected", "selected")}
-              </Typography>
-            </Stack>
-          </AccordionSummary>
-          <AccordionDetails>{items.map(renderOption)}</AccordionDetails>
-        </Accordion>
-      ))}
+      {categories.filter(([, items]) => items.length).map(([key, items]) => {
+        const label = t(`settings.aiAssistants.groups.${key}`);
+        const scopes = items.filter(item => !restrictedScopes.includes(item.scope)
+          && prerequisites(item, requested)?.every(scope => !restrictedScopes.includes(scope) && !optional.includes(scope)))
+          .map(item => item.scope);
+        const selectedCount = scopes.filter(scope => selected.includes(scope)).length;
+        return (
+          <Stack key={key} direction="row" alignItems="flex-start">
+            {toggleGroup && (
+              <Checkbox size="small" inputProps={{ "aria-label": "Select standard permissions for " + label }}
+                checked={scopes.length > 0 && selectedCount === scopes.length}
+                indeterminate={selectedCount > 0 && selectedCount < scopes.length}
+                disabled={disabled || !scopes.length}
+                onChange={event => toggleGroup(scopes, event.target.checked)} />
+            )}
+            <Accordion disableGutters elevation={0} sx={{ border: 1, borderColor: "divider", flex: 1, minWidth: 0 }}>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                <Stack sx={{ width: "100%" }}>
+                  <Typography fontWeight={600}>{label}</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {items.filter(item => selected.includes(item.scope)).length} / {items.length} {t("settings.aiAssistants.selected", "selected")}
+                  </Typography>
+                </Stack>
+              </AccordionSummary>
+              <AccordionDetails>{items.map(renderOption)}</AccordionDetails>
+            </Accordion>
+          </Stack>
+        );
+      })}
     </>
   );
 }
@@ -268,10 +293,12 @@ export default function AiAssistantConsentPage() {
         }));
         setRecord({ ...payload, requested_scopes: requestedScopes });
         const choices = payload.manager_presets?.daily || recommended(payload);
-        const requested = payload.requested_scopes || [];
+        const requested = requestedScopes || [];
         setSelected(choices.filter(scope => {
           const item = requested.find(entry => entry.scope === scope);
-          return prerequisites(item, requested)?.every(parent => choices.includes(parent));
+          return !payload.manager_presets?.restricted?.includes(scope)
+            && !payload.manager_presets?.sensitive?.includes(scope)
+            && prerequisites(item, requested)?.every(parent => choices.includes(parent));
         }));
       })
       .catch((requestError) => {
@@ -311,7 +338,14 @@ export default function AiAssistantConsentPage() {
     setExpanded(key === "custom");
     setConsent(false);
     setAutomatic(null);
-    if (key !== "custom") setSelected(record.manager_presets[key]);
+    if (key !== "custom") {
+      const choices = record.manager_presets[key];
+      setSelected(choices.filter(scope => {
+        const item = record.requested_scopes.find(entry => entry.scope === scope);
+        return !record.manager_presets.restricted.includes(scope) && !record.manager_presets.sensitive.includes(scope)
+          && prerequisites(item, record.requested_scopes)?.every(parent => choices.includes(parent));
+      }));
+    }
   };
 
   const keepPreviousAccess = () => {
@@ -325,7 +359,7 @@ export default function AiAssistantConsentPage() {
   };
 
   const toggle = (scope) => {
-    if (record.manager_presets) setPreset("custom");
+    if (record.manager_presets && !record.manager_presets.sensitive.includes(scope)) setPreset("custom");
     setAutomatic(null);
     setConsent(false);
     setSelected((current) => {
@@ -337,6 +371,22 @@ export default function AiAssistantConsentPage() {
       if (!parents) return current;
       const next = new Set([...current, ...parents, scope]);
       return record.requested_scopes.filter(entry => next.has(entry.scope)).map(entry => entry.scope);
+    });
+  };
+
+  const toggleGroup = (scopes, enabled) => {
+    setAutomatic(null);
+    setConsent(false);
+    setSelected(current => {
+      const requested = record.requested_scopes;
+      if (!enabled) return scopes.reduce((next, scope) => removeDependentChoices(next, scope, requested), current);
+      const next = new Set(current);
+      scopes.forEach(scope => {
+        const item = requested.find(entry => entry.scope === scope);
+        next.add(scope);
+        prerequisites(item, requested).forEach(parent => next.add(parent));
+      });
+      return requested.filter(item => next.has(item.scope)).map(item => item.scope);
     });
   };
 
@@ -371,12 +421,18 @@ export default function AiAssistantConsentPage() {
   const name = record?.reported_client_name?.trim();
   const assistant = name || t("settings.aiAssistants.assistantName", "assistant");
   const employeeWrite = employeeAccess && record?.employee_actions?.length > 0;
+  const manager = record?.manager_presets;
+  const activePreset = manager && accessPresets(manager).find(item => item.key === preset);
+  const directChanges = [
+    selected.includes("customers.write") && "Basic customer updates",
+    selected.some(scope => ["website.drafts.write", "marketing.drafts.write", "finance.drafts.write"].includes(scope)) && (selected.includes("customers.write") ? "private drafts" : "Private drafts"),
+  ].filter(Boolean).join(" and ");
   const readOnly = employeeAccess && selected.includes("employee.schedule.read") && !selected.includes("employee.availability.write");
 
   return (
     <Container maxWidth="sm" sx={{ py: 1.5, overflowWrap: "anywhere" }}>
       <Stack spacing={1}>
-        <Typography variant="h5" component="h1">
+        <Typography variant="h5" component="h1" sx={{ fontSize: { xs: "1.25rem", sm: "1.5rem" } }}>
           {record ? t("settings.aiAssistants.consentConnectTitle", "Connect {{name}} to Schedulaa", { name: assistant })
             : t("settings.aiAssistants.consentTitle", "Connect assistant")}
         </Typography>
@@ -394,7 +450,7 @@ export default function AiAssistantConsentPage() {
         {!loading && error && <Alert severity="error">{error}</Alert>}
         {!loading && record && (
           <Box>
-            <Stack spacing={1}>
+            <Stack spacing={manager ? 0.5 : 1}>
               <Box sx={{ overflowWrap: "anywhere" }}>
                 <Typography variant="body1" fontWeight={600}>{record.business?.name}</Typography>
                 <Typography variant="body2">
@@ -406,29 +462,53 @@ export default function AiAssistantConsentPage() {
                   {record.redirect_host && <> · {record.redirect_host}</>}
                 </Typography>
               </Box>
-              {record.manager_presets && <>
-                <AccessPresets choices={record.manager_presets} value={preset} onChange={choosePreset} disabled={submitting} />
-                {record.previous_access && <Box>
-                  <Button size="small" disabled={submitting} onClick={keepPreviousAccess}>
-                    Start with my current access
-                  </Button>
-                  {record.previous_access.missing.length > 0 && <Alert severity="warning">
-                    This assistant requested less access than your previous connection. Check the permissions before continuing.
-                  </Alert>}
-                </Box>}
-                <Typography variant="body2" color="text.secondary">
-                  This assistant requested {record.requested_scopes.length} of {record.manager_presets.total} manager permissions.{" "}
-                  Choose only what you want to share. Some changes, including customer updates and private drafts, can happen directly.
-                </Typography>
-              </>}
-              <AccessSummary record={record} selected={selected} />
-              {!employeeAccess && <Typography variant="body2" color="text.secondary">
+              {manager ? (
+                <>
+                  <Typography variant="subtitle2" fontWeight={700}>What should your assistant manage?</Typography>
+                  <AccessPresets choices={manager} value={preset} onChange={choosePreset} disabled={submitting} />
+                  <Typography variant="body2" color="text.secondary">{activePreset?.summary}</Typography>
+                  {!selected.length && <Alert severity="info">Choose an available permission to connect.</Alert>}
+                  {record.previous_access && <Box>
+                    <Button size="small" disabled={submitting} onClick={keepPreviousAccess}>
+                      Start with my current access
+                    </Button>
+                    {record.previous_access.missing.length > 0 && <Alert severity="warning">
+                      Some current permissions are unavailable for this request. Check the list before continuing.
+                    </Alert>}
+                  </Box>}
+                  {preset === "custom" && (
+                    <ConsentChoices record={record} selected={selected} toggle={toggle} toggleGroup={toggleGroup} disabled={submitting} />
+                  )}
+                  {preset !== "read_only" && manager.sensitive.length > 0 && (
+                    <Accordion disableGutters elevation={0} sx={{ border: 1, borderColor: "divider" }}>
+                      <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ minHeight: 40 }}>
+                        <Typography variant="body2">Sensitive permissions (optional) · {manager.sensitive.filter(scope => selected.includes(scope)).length} selected</Typography>
+                      </AccordionSummary>
+                      <AccordionDetails>
+                        <ConsentChoices record={record} selected={selected} toggle={toggle} sensitive disabled={submitting} />
+                      </AccordionDetails>
+                    </Accordion>
+                  )}
+                  <Box component="details" sx={{ typography: "body2" }}>
+                    <summary>Review access · {selected.length} of {record.requested_scopes.length} requested</summary>
+                    {record.requested_scopes.filter(item => selected.includes(item.scope)).map(item =>
+                      <Typography key={item.scope} variant="body2">{accessLabel(item, t)}</Typography>)}
+                    {manager.restricted.length > 0 && <Typography variant="body2">
+                      {manager.restricted.length} requested permissions are unavailable for this account.
+                    </Typography>}
+                  </Box>
+                  {directChanges && (
+                    <Typography variant="body2">{directChanges} can take effect immediately.</Typography>
+                  )}
+                </>
+              ) : <AccessSummary record={record} selected={selected} />}
+              {!employeeAccess && !manager && <Typography variant="body2" color="text.secondary">
                 {t("settings.aiAssistants.protectedAccess", "Payment details, payroll, private profiles and permissions are optional.")}
               </Typography>}
-              <Typography variant="body2" color="text.secondary">
+              {!manager && <Typography variant="body2" color="text.secondary">
                 {t("settings.aiAssistants.newAuthorizationExplanation", "This applies only to the new connection.")}
-              </Typography>
-              {record.requested_scopes?.length > 0 && (
+              </Typography>}
+              {!manager && record.requested_scopes?.length > 0 && (
                 <Accordion disableGutters elevation={0} TransitionProps={{ unmountOnExit: true }}
                   expanded={expanded} onChange={(_, open) => setExpanded(open)}
                   sx={{ border: 1, borderColor: "divider" }}>
@@ -441,15 +521,12 @@ export default function AiAssistantConsentPage() {
                     )}
                   </AccordionSummary>
                   <AccordionDetails>
-                    {record.manager_presets && <Typography variant="body2" sx={{ mb: 1 }}>
-                      Choose sensitive permissions here. Changing access clears automatic execution and requires you to confirm again.
-                    </Typography>}
                     <ConsentChoices record={record} selected={selected} toggle={toggle} disabled={submitting} />
                   </AccordionDetails>
                 </Accordion>
               )}
             </Stack>
-            {!employeeAccess && <AutomaticExecution key={selected.join(",")}
+            {!employeeAccess && <AutomaticExecution compact={Boolean(manager)}
               groups={eligibleGroups(record.automatic_options, selected)} value={automatic}
               onChange={value => { setAutomatic(value); setConsent(false); }} disabled={submitting} />}
             <FormControlLabel

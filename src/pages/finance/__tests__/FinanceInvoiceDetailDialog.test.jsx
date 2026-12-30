@@ -25,6 +25,8 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
+jest.mock("../../../utils/api", () => ({ get: jest.fn(), post: jest.fn(), put: jest.fn() }));
+jest.mock("react-router-dom", () => ({ Link: "a" }), { virtual: true });
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (_key, options) => options?.defaultValue || _key,

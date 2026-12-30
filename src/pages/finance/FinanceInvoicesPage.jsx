@@ -1,3 +1,4 @@
+import { emailFeedback } from "../../components/communications/emailStatus";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
@@ -524,6 +525,13 @@ export default function FinanceInvoicesPage({ onNavigate }) {
   }, []);
 
   useEffect(() => {
+    if (requestedAction === "detail" && /^\d+$/.test(requestedInvoiceId)) {
+      setInvoiceDialogId(requestedInvoiceId);
+      setInvoiceDialogOpen(true);
+    }
+  }, [requestedAction, requestedInvoiceId]);
+
+  useEffect(() => {
     const normalizedAction = String(requestedAction || "").trim().toLowerCase();
     if (!requestedInvoiceId || !normalizedAction) return;
     if (!["send-email", "send-invoice"].includes(normalizedAction)) return;
@@ -650,7 +658,7 @@ export default function FinanceInvoicesPage({ onNavigate }) {
     }
     try {
       setEmailSending(true);
-      await sendFinanceInvoiceEmail(invoiceId, {
+      const payload = await sendFinanceInvoiceEmail(invoiceId, {
         email: String(emailTo || "").trim(),
         subject: String(emailSubject || "").trim() || undefined,
         message: String(emailMessage || "").trim() || undefined,
@@ -665,9 +673,8 @@ export default function FinanceInvoicesPage({ onNavigate }) {
             ? String(expiredMessageUuid).trim()
             : undefined,
       });
-      enqueueSnackbar(tInvoice("snackbar.invoiceEmailQueued", "Invoice email queued."), {
-        variant: "success",
-      });
+      const feedback = emailFeedback(payload?.email_delivery || payload, "Invoice email");
+      enqueueSnackbar(feedback.message, { variant: feedback.variant });
       closeSendEmailDialog();
       setEmailTarget(null);
       setEmailDocumentIds([]);
