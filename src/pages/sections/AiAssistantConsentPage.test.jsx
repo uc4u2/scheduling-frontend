@@ -57,7 +57,7 @@ test("an employee must explicitly choose write access and confirm again after a 
   fireEvent.click(write);
   expect(consent).not.toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: "Read own schedule" }));
-  expect(write).toBeDisabled();
+  expect(write).toBeEnabled();
   expect(write).not.toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: "Read own schedule" }));
   fireEvent.click(write);
@@ -88,9 +88,10 @@ test("manager choices start with limited read access and explain sensitive chang
   fireEvent.click(await screen.findByRole("button", { name: /Team and permissions/i }));
   const grant = await screen.findByRole("checkbox", { name: /Propose changes to employees/i });
   expect(grant).not.toBeChecked();
-  expect(grant).toBeDisabled();
-  fireEvent.click(screen.getByRole("checkbox", { name: /View employee profiles/ }));
+  expect(grant).toBeEnabled();
+  expect(screen.getByText(/Also selects View employee profiles/)).toBeVisible();
   fireEvent.click(grant);
+  expect(screen.getByRole("checkbox", { name: /View employee profiles/ })).toBeChecked();
   expect(grant).toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: /Payments, billing, payroll and tax/i }));
   expect(screen.getByRole("checkbox", { name: "Run payroll" })).not.toBeChecked();
@@ -107,7 +108,7 @@ test("manager choices start with limited read access and explain sensitive chang
 
 test("manager can connect with one unchecked consent and no category choices", async () => {
   window.localStorage.setItem("token", "manager-fixture");
-  const recommended = ["assistant.whoami", "customers.read", "employees.read", "employees.permissions.write"];
+  const recommended = ["assistant.whoami", "customers.read", "employees.read", "employees.permissions.write", "bookings.manage"];
   tenantAssistant.authorization.mockResolvedValue({
     profile: "manager", business: { name: "Maple Studio" }, account: { display_name: "Pat" },
     reported_client_name: "Grok", redirect_host: "grok.example", recommended_scopes: recommended,
@@ -118,14 +119,15 @@ test("manager can connect with one unchecked consent and no category choices", a
   const button = await screen.findByRole("button", { name: "Connect Grok" });
   expect(screen.getByRole("heading")).toHaveTextContent("Connect Grok to Schedulaa");
   expect(screen.getByText(/grok.example/)).toBeVisible();
-  expect(screen.getByText(/Propose changes to booking permissions and AI access/)).toBeVisible();
+  expect(screen.getByText(/customer names/)).toBeVisible();
+  expect(screen.queryByText(/Propose changes to booking permissions and AI access/)).toBeNull();
   expect(screen.queryByText(/ownership.transfer/)).toBeNull();
   expect(screen.getAllByRole("checkbox")).toHaveLength(1);
   expect(button).toBeDisabled();
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(button);
   await waitFor(() => expect(tenantAssistant.decide).toHaveBeenLastCalledWith("demo", {
-    decision: "approve", consent: true, scopes: recommended, confirm_write_access: true,
+    decision: "approve", consent: true, scopes: ["assistant.whoami", "customers.read"],
   }));
   window.localStorage.removeItem("token");
 });
@@ -162,10 +164,11 @@ test("employee can consent once or choose read only and must consent again", asy
   window.localStorage.removeItem("token");
 });
 
-test("workforce access is opt-in even when the connector requests the entire profile", async () => {
+test.each(["Grok", "ChatGPT"])("%s uses the same eligible workforce defaults", async (name) => {
   window.localStorage.setItem("token", "manager-fixture");
   tenantAssistant.authorization.mockResolvedValue({
     profile: "manager", business: { name: "Salon" }, account: { display_name: "Pat" },
+    reported_client_name: name,
     requested_scopes: [
       { scope: "schedules.read", description: "Suggest shifts" },
       { scope: "schedules.write", description: "Assign suggestions", requires: ["schedules.read"] },
@@ -181,15 +184,55 @@ test("workforce access is opt-in even when the connector requests the entire pro
   fireEvent.click(group);
   const read = screen.getByRole("checkbox", { name: "View team schedules" });
   const write = screen.getByRole("checkbox", { name: "Propose transfers" });
+  expect(read).toBeChecked();
+  expect(write).toBeChecked();
+  const consent = screen.getByRole("checkbox", { name: /I approve/i });
+  fireEvent.click(consent);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Suggest shifts" }));
+  expect(consent).not.toBeChecked();
   expect(read).not.toBeChecked();
-  expect(write).toBeDisabled();
-  fireEvent.click(read);
+  expect(write).not.toBeChecked();
   fireEvent.click(write);
+  expect(read).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Assign suggestions" })).toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: /I approve/i }));
-  fireEvent.click(screen.getByRole("button", { name: "Connect assistant" }));
+  fireEvent.click(screen.getByRole("button", { name: "Connect " + name }));
   await waitFor(() => expect(tenantAssistant.decide).toHaveBeenLastCalledWith("demo", {
     decision: "approve", consent: true, confirm_write_access: true,
     scopes: ["schedules.read", "schedules.write", "workforce.read", "workforce.write"],
   }));
+  window.localStorage.removeItem("token");
+});
+
+
+test("a sensitive dependency chain is disclosed and only selected by an explicit choice", async () => {
+  window.localStorage.setItem("token", "manager-fixture");
+  tenantAssistant.authorization.mockResolvedValue({
+    profile: "manager", recommended_scopes: ["assistant.whoami"],
+    requested_scopes: [
+      { scope: "assistant.whoami", description: "View account" },
+      { scope: "finance.send", description: "Send estimates", requires: ["finance.drafts.write"] },
+      { scope: "finance.drafts.write", description: "Draft estimates", requires: ["finance.read"] },
+      { scope: "finance.read", description: "Read estimates" },
+      { scope: "payroll.run", description: "Run payroll", requires: ["payroll.read"] },
+    ],
+  });
+  render(<AiAssistantConsentPage />);
+  const customize = await screen.findByRole("button", { name: "Customize access (optional)" });
+  expect(customize).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(customize);
+  fireEvent.click(await screen.findByRole("button", { name: /Payments, billing/ }));
+  const send = screen.getByRole("checkbox", { name: "Send estimates" });
+  expect(send).not.toBeChecked();
+  expect(screen.getByText(/Also selects.*Drafts are saved immediately.*financial summaries/)).toBeVisible();
+  expect(screen.getByRole("checkbox", { name: "Run payroll" })).toBeDisabled();
+  fireEvent.click(send);
+  const read = screen.getByRole("checkbox", { name: /View estimates/ });
+  expect(read).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /Create unsent estimates/ })).toBeChecked();
+  expect(screen.getByText("Additional access you selected")).toBeVisible();
+  fireEvent.click(read);
+  expect(send).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /Create unsent estimates/ })).not.toBeChecked();
   window.localStorage.removeItem("token");
 });

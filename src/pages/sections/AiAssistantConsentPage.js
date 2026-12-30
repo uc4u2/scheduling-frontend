@@ -36,20 +36,38 @@ function accessLabel(item, t) {
   return t(`settings.aiAssistants.scopeLabels.${scope}`, item.description);
 }
 
+// Older servers recommended staff profiles, delegation and booking payment details. Ignore these
+// during a staggered release and take all other defaults from this transaction.
+const legacyPrivateDefaults = new Set(["employees.read", "employees.permissions.write", "bookings.manage"]);
+
+function recommended(record) {
+  const choices = record.recommended_scopes || defaultReads;
+  return (record.requested_scopes || [])
+    .filter(item => choices.includes(item.scope) && !legacyPrivateDefaults.has(item.scope))
+    .map(item => item.scope);
+}
+
+function prerequisites(item, requested) {
+  const needed = new Set(requirements(item));
+  for (const scope of needed) {
+    const parent = requested.find(choice => choice.scope === scope);
+    if (!parent) return null;
+    requirements(parent).forEach(value => needed.add(value));
+  }
+  return [...needed];
+}
+
 function AccessSummary({ record, selected }) {
   const { t } = useTranslation();
   const has = scope => selected.includes(scope);
   const lines = [];
   const add = (key, text) => lines.push(t(`settings.aiAssistants.summary.${key}`, text));
-  const summarized = new Set();
-  const include = (scope, key, text) => {
-    if (has(scope)) {
-      add(key, text);
-      summarized.add(scope);
-    }
-  };
+  const optional = [];
+  const dailyScopes = recommended(record);
   if (record.profile === "employee") {
-    include("employee.schedule.read", "personal", "See your assigned appointments, booking availability and shifts.");
+    if (has("employee.schedule.read")) {
+      add("personal", "See your assigned appointments, booking availability and shifts.");
+    }
     if (has("employee.availability.write")) {
       const actions = record.employee_actions || [];
       if (actions.length === 3) {
@@ -59,75 +77,61 @@ function AccessSummary({ record, selected }) {
         if (actions.includes("employee_availability_edit")) add("edit", "Propose edits to your free booking times.");
         if (actions.includes("employee_availability_close")) add("close", "Propose closing your booking times.");
       }
-      summarized.add("employee.availability.write");
     }
   } else {
-    include("assistant.whoami", "account", "See your account and past requests.");
-    if (has("customers.read") && has("services.read")) {
-      add("customersServices", "Find customers by name and see services and prices.");
-      summarized.add("customers.read");
-      summarized.add("services.read");
-    } else {
-      include("customers.read", "customers", "Find customers by name.");
-      include("services.read", "services", "See services, prices and assigned providers.");
+    const topics = [];
+    const topic = (key, label, ...scopes) => {
+      if (scopes.some(has)) topics.push(t(`settings.aiAssistants.summary.${key}`, label));
+    };
+    topic("clientNames", "customer names", "customers.read");
+    topic("servicesAndPrices", "services and prices", "services.read");
+    topic("bookingTimes", "open booking times", "availability.read");
+    topic("teamSchedule", "team schedules and swaps", "workforce.read");
+    topic("leaveRequests", "leave requests", "leave.read");
+    topic("trainingOverview", "training", "training.read");
+    topic("missingPunches", "missed clock-ins and clock-outs", "attendance.read");
+    topic("shopDetails", "stock", "products.read");
+    topic("siteDetails", "website details", "website.read");
+    topic("businessReports", "reports", "analytics.read");
+    if (topics.length) {
+      lines.push(t("settings.aiAssistants.summary.view", "View {{topics}}.", { topics: topics.join(", ") }));
+    } else if (has("assistant.whoami")) {
+      add("account", "See your account and past requests.");
     }
-    if (has("bookings.manage") && has("bookings.write")) {
-      add("bookingsAll", "Review bookings and payments. Propose bookings, changes, cancellations or payment requests.");
-      summarized.add("bookings.manage");
-      summarized.add("bookings.write");
-    } else {
-      include("bookings.manage", "bookings", "Review bookings and payment summaries. Propose changes or cancellations.");
-      include("bookings.write", "newBooking", "Propose new bookings, including payment requests.");
+
+    const changes = [];
+    const change = (key, label, ...scopes) => {
+      if (scopes.some(has)) changes.push(t(`settings.aiAssistants.summary.${key}`, label));
+    };
+    if (has("schedules.read") && !has("schedules.write")) add("planning", "Prepare shift suggestions without assigning anyone.");
+    change("newBookings", "new bookings and payment requests", "bookings.write");
+    change("openTimes", "availability changes", "availability.write", "workforce.write");
+    change("staffChanges", "shift changes and swaps", "workforce.write");
+    if (!has("workforce.write")) change("assignments", "shift assignments", "schedules.write");
+    change("leaveDecisions", "leave decisions", "leave.review");
+    change("trainingAssignments", "training assignments", "training.assign");
+    change("attendanceReports", "attendance reports", "attendance.reports.write");
+    if (changes.length) {
+      lines.push(t("settings.aiAssistants.summary.propose", "Propose {{changes}} for your approval.", {
+        changes: changes.join(", "),
+      }));
     }
-    if (has("availability.write")) {
-      add("availabilityChanges", "Check and propose changes to open times.");
-      summarized.add("availability.read");
-      summarized.add("availability.write");
-    } else {
-      include("availability.read", "availability", "See open booking times.");
-    }
-    if (has("employees.read") && has("employees.permissions.write")) {
-      add("staffAccess", "See staff profiles and contact details. Propose changes to booking permissions and AI access.");
-      summarized.add("employees.read");
-      summarized.add("employees.permissions.write");
-    } else {
-      include("employees.read", "team", "See staff profiles, addresses, contact details and permissions.");
-      include("employees.permissions.write", "teamChanges", "Propose changes to staff booking permissions and AI access.");
-    }
-    include("schedules.read", "shifts", "View shift rules and suggest schedules.");
-    if (has("website.read") && has("products.read")) {
-      add("shop", "View website, product and stock details.");
-      summarized.add("website.read");
-      summarized.add("products.read");
-    } else {
-      include("website.read", "website", "See website pages, media and domain status.");
-      include("products.read", "products", "See products, prices and stock.");
-    }
-    include("analytics.read", "reports", "View business reports.");
+    (record.requested_scopes || []).filter(item => has(item.scope) && !dailyScopes.includes(item.scope))
+      .forEach(item => optional.push(accessLabel(item, t)));
   }
-  (record.requested_scopes || []).filter(item => has(item.scope) && !summarized.has(item.scope))
-    .forEach(item => lines.push(accessLabel(item, t)));
   return (
     <Box>
-      <Typography fontWeight={600}>{lines.length
+      <Typography fontWeight={600}>{selected.length
         ? t("settings.aiAssistants.canHelp", "Your assistant can help you")
         : t("settings.aiAssistants.noAccess", "Choose access under Customize access to connect.")}</Typography>
-      <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
-        {lines.map(line => <Typography key={line} component="li" variant="body2" sx={{ lineHeight: 1.4 }}>{line}</Typography>)}
-      </Box>
-      {record.profile === "employee" ? (
-        <Typography variant="body2">{has("employee.availability.write")
-          ? t("settings.aiAssistants.employeeApproval", "Your manager controls your access. You approve each change in Schedulaa.")
-          : t("settings.aiAssistants.employeeReadOnly", "Read only")}</Typography>
-      ) : has("workforce.write") ? (
-        <Typography variant="body2" fontWeight={600}>
-          Review affected employees, dates and times in Schedulaa. Each workforce change requires your approval.
-        </Typography>
-      ) : selected.some(scope => !scope.endsWith(".read") && scope !== "assistant.whoami") && (
-        <Typography variant="body2" fontWeight={600}>
-          {t("settings.aiAssistants.managerApproval", "You approve booking, availability and permission changes separately.")}
-        </Typography>
-      )}
+      {lines.map(line => <Typography key={line} variant="body2" sx={{ mt: 0.5, lineHeight: 1.5 }}>{line}</Typography>)}
+      {optional.length > 0 && <Alert severity="info" sx={{ mt: 1 }}>
+        <Typography fontWeight={600}>{t("settings.aiAssistants.extraAccess", "Additional access you selected")}</Typography>
+        {optional.map(line => <Typography key={line} variant="body2">{line}</Typography>)}
+      </Alert>}
+      {record.profile === "employee" && <Typography variant="body2">{has("employee.availability.write")
+        ? t("settings.aiAssistants.employeeApproval", "Your manager controls your access. You approve each change in Schedulaa.")
+        : t("settings.aiAssistants.employeeReadOnly", "Read only")}</Typography>}
     </Box>
   );
 }
@@ -157,24 +161,29 @@ function ConsentChoices({ record, selected, toggle, disabled }) {
   const { t } = useTranslation();
   const requested = record.requested_scopes || [];
   const renderOption = item => {
-    const missing = requirements(item).filter(scope => !selected.includes(scope));
+    const parents = prerequisites(item, requested);
+    const missing = (parents || []).filter(scope => !selected.includes(scope));
     const description = accessLabel(item, t);
     return (
       <Box key={item.scope}>
         <FormControlLabel
           control={<Checkbox
             checked={selected.includes(item.scope)}
-            disabled={disabled || missing.length > 0}
+            disabled={disabled || !parents}
             onChange={() => toggle(item.scope)}
             inputProps={{ "aria-label": description }}
           />}
-          label={description}
+          label={<>
+            {description}
+            {missing.length > 0 && <Typography variant="caption" display="block" color="text.secondary">
+              {t("settings.aiAssistants.alsoIncludes", "Also selects")} {missing.map(scope =>
+                accessLabel(requested.find(choice => choice.scope === scope), t)).join(" · ")}
+            </Typography>}
+            {!parents && <Typography variant="caption" display="block" color="text.secondary">
+              {t("settings.aiAssistants.missingAccess", "The assistant must request the required access first.")}
+            </Typography>}
+          </>}
         />
-        {missing.map(scope => (
-          <Typography key={scope} variant="caption" display="block" color="text.secondary">
-            {t("settings.aiAssistants.requires", "Select this first")} · {requested.find(item => item.scope === scope)?.description}
-          </Typography>
-        ))}
       </Box>
     );
   };
@@ -240,11 +249,12 @@ export default function AiAssistantConsentPage() {
       .then((payload) => {
         if (!active) return;
         setRecord(payload);
-        const choices = payload.recommended_scopes || defaultReads;
+        const choices = recommended(payload);
         const requested = payload.requested_scopes || [];
-        const allowed = requested.filter(item => !item.scope.startsWith("workforce.") && choices.includes(item.scope) &&
-          requirements(item).every(parent => choices.includes(parent)));
-        setSelected(allowed.map(item => item.scope));
+        setSelected(choices.filter(scope => {
+          const item = requested.find(entry => entry.scope === scope);
+          return prerequisites(item, requested)?.every(parent => choices.includes(parent));
+        }));
       })
       .catch((requestError) => {
         if (!active) return;
@@ -284,7 +294,11 @@ export default function AiAssistantConsentPage() {
       if (current.includes(scope)) {
         return removeDependentChoices(current, scope, record.requested_scopes);
       }
-      return [...current, scope];
+      const item = record.requested_scopes.find(entry => entry.scope === scope);
+      const parents = prerequisites(item, record.requested_scopes);
+      if (!parents) return current;
+      const next = new Set([...current, ...parents, scope]);
+      return record.requested_scopes.filter(entry => next.has(entry.scope)).map(entry => entry.scope);
     });
   };
 
@@ -353,14 +367,17 @@ export default function AiAssistantConsentPage() {
                 </Typography>
               </Box>
               <AccessSummary record={record} selected={selected} />
+              {!employeeAccess && <Typography variant="body2" color="text.secondary">
+                {t("settings.aiAssistants.protectedAccess", "Payment details, payroll, private profiles and permissions are optional.")}
+              </Typography>}
               <Typography variant="body2" color="text.secondary">
                 {t("settings.aiAssistants.newAuthorizationExplanation", "This applies only to the new connection.")}
               </Typography>
-              {(!employeeAccess || employeeWrite || !record.recommended_scopes) && (
+              {record.requested_scopes?.length > 0 && (
                 <Accordion disableGutters elevation={0} TransitionProps={{ unmountOnExit: true }}
                   sx={{ border: 1, borderColor: "divider" }}>
                   <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                    {t("settings.aiAssistants.customize", "Customize access")}
+                    {t("settings.aiAssistants.customizeOptional", "Customize access (optional)")}
                     {employeeWrite && !readOnly && (
                       <Typography component="span" color="text.secondary" sx={{ ml: 1 }} variant="body2">
                         {t("settings.aiAssistants.readOnlyOption", "Read-only option")}
