@@ -160,3 +160,11 @@ describe("website theme overrides", () => {
     }).themePresetKey).toBeUndefined();
   });
 });
+
+it.each(["ivory-studio", "maison-serein", "aurelia"])("round trips explicit studio controls without introducing new defaults in %s", theme => {
+  const original = { fontPair: "classic", heroPosition: "bottom", heroAlignment: "center", heroOverlay: 0,
+    contentWidth: "narrow", headingLineHeight: 1.15, typographyScale: 1.1 };
+  expect(sanitizeThemeOverrideDraft(theme, original)).toMatchObject(original);
+  expect(sanitizeThemeOverrideDraft(theme, {})).not.toHaveProperty("typographyScale");
+  expect(sanitizeThemeOverrideDraft("iron-ember", original)).not.toHaveProperty("fontPair");
+});

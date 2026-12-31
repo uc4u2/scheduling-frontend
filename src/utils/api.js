@@ -1582,15 +1582,15 @@ export const publicSite = {
 /* ------------------------------ WEBSITE (builder/Lab convenience) ------------------------------ */
 export const wb = {
   // SETTINGS (admin-first with fallback handled by the backend routes; we polyfill shapes here)
-  async getSettings(companyId) {
+  async getSettings(companyId, { assistantDraft = false } = {}) {
     const fallback = getAuthedCompanyId?.();
     const cid = companyId ?? fallback;
     const headers = cid ? { "X-Company-Id": String(cid) } : {};
     try {
-      return await api.get("/admin/website/settings", { headers, params: { _ts: Date.now() } });
+      return await api.get("/admin/website/settings", { headers, params: { _ts: Date.now(), ...(assistantDraft && { assistant_draft: 1 }) } });
     } catch (e) {
       if (e?.response?.status === 404 || e?.response?.status === 405) {
-        return await api.get("/api/website/settings", { headers, params: { _ts: Date.now() } });
+        return await api.get("/api/website/settings", { headers, params: { _ts: Date.now(), ...(assistantDraft && { assistant_draft: 1 }) } });
       }
       throw e;
     }

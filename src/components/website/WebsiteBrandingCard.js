@@ -1,4 +1,5 @@
 // src/components/website/WebsiteBrandingCard.js
+import { StudioHeaderControls } from "./StudioDesignControls";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Accordion,
@@ -1390,6 +1391,7 @@ function validateConfig(header, footer, { menuSource = "pages" } = {}) {
 }
 
 export default function WebsiteBrandingCard({
+  studioDesign = false,
   companyId,
   companySlug = "Preview Co.",
   companyName = "",
@@ -1792,6 +1794,7 @@ export default function WebsiteBrandingCard({
                 control={<Switch checked={header.show_brand_text !== false} onChange={(_, value) => updateHeader({ show_brand_text: value })} />}
                 label="Show text brand"
               />
+              {studioDesign && <StudioHeaderControls value={header} onChange={updateHeader} />}
               {header.show_brand_text === false && !header.logo_asset && !header.logo_asset_id ? (
                 <Alert severity="warning">
                   The header has no visible brand. Upload a logo or enable the text brand before publishing if you want visitors to see an identity mark.

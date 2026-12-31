@@ -117,6 +117,8 @@ export const NEXTJS_PAGE_STYLE_PRESET_KEYS = [
 // This capability map is the Builder's single registry for Next Page Style.
 // Visible UI derives both theme recognition and special-field gating from it;
 // legacy JSON templates never enter this catalog.
+export const studioThemes = ["ivory-studio", "maison-serein", "aurelia"];
+const studioFields = ["typographyScale", "fontPair", "contentWidth", "headingLineHeight", "heroPosition", "heroAlignment", "heroOverlay"];
 const NEXTJS_PAGE_STYLE_THEME_CAPABILITIES = {
   "modern-gradient": { lightDarkPreference: "light", specialFields: ["gradientAccent"], gradientAccent: true },
   "eldora-dark": { lightDarkPreference: "dark" },
@@ -189,7 +191,7 @@ const NEXTJS_PAGE_STYLE_THEME_CAPABILITIES = {
 
 export const NEXTJS_THEME_OVERRIDE_CONTRACT = Object.fromEntries(
   Object.entries(NEXTJS_PAGE_STYLE_THEME_CAPABILITIES).map(([themeKey, capability]) => {
-    const { specialFields = [], ...defaultOverrides } = capability;
+    const { specialFields = studioThemes.includes(themeKey) ? studioFields : [], ...defaultOverrides } = capability;
     return [themeKey, {
       acceptedFields: [...NEXTJS_PAGE_STYLE_BASE_FIELDS, ...specialFields],
       defaults: {
@@ -284,6 +286,10 @@ export function sanitizeThemeOverrideValue(fieldKey, value, fallback = undefined
       return clampNumber(value, 0, 4, fallback ?? 2);
     case "typographyScale":
       return clampNumber(value, 0.9, 1.2, fallback ?? 1);
+    case "headingLineHeight":
+      return clampNumber(value, 1, 1.35, fallback);
+    case "heroOverlay":
+      return Math.round(clampNumber(value, 0, 70, fallback));
     case "gradientAccent":
       return Boolean(value);
     default:
@@ -297,6 +303,7 @@ export function sanitizeThemeOverrideDraft(themeKey, draft = {}) {
   const next = {};
   contract.acceptedFields.forEach((fieldKey) => {
     const fallback = contract.defaults?.[fieldKey];
+    if (studioThemes.includes(themeKey) && studioFields.includes(fieldKey) && draft?.[fieldKey] == null) return;
     next[fieldKey] = sanitizeThemeOverrideValue(fieldKey, draft?.[fieldKey], fallback);
   });
   const themePresetKey = String(draft?.themePresetKey || "").trim().toLowerCase();

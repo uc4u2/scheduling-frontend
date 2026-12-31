@@ -123,13 +123,13 @@ const IRON_EMBER_PAGES = {
   },
   products: {
     slotRules: {
-      "products.intro": { allowedModuleTypes: ["richText", "featureStory", "hero"], maxInstances: 2 },
+      "products.intro": { allowedModuleTypes: ["richText", "featureStory", "hero"], maxInstances: 1 },
       "products.supporting": { allowedModuleTypes: ["faq", "reviews", "cta", "trustRail"], maxInstances: 4, fallbackSlot: "products.intro" },
     },
   },
   jobs: {
     slotRules: {
-      "jobs.intro": { allowedModuleTypes: ["richText", "featureStory", "hero"], maxInstances: 2 },
+      "jobs.intro": { allowedModuleTypes: ["richText", "featureStory", "hero"], maxInstances: 1 },
       "jobs.supporting": { allowedModuleTypes: ["faq", "reviews", "cta", "trustRail"], maxInstances: 4, fallbackSlot: "jobs.intro" },
     },
   },
@@ -333,7 +333,8 @@ export function getCompatibleModuleChoices(themeKey, pageKind, modules = []) {
   });
   const choices = [];
   Object.entries(slotRules).forEach(([slot, rule]) => {
-    if (slot === "generic.primaryContent" && slotCounts[slot] >= rule.maxInstances) return;
+    if ((slot === "generic.primaryContent" || ["products.intro", "jobs.intro"].includes(slot)) &&
+        slotCounts[slot] >= rule.maxInstances) return;
     (rule.allowedModuleTypes || []).forEach((moduleType) => {
       if (["hero", "latestArticles", "selectedCuts"].includes(moduleType) && existing.has(moduleType)) return;
       if (slot === "services.list" && counts[slot + ":services"]) return;

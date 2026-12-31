@@ -34,3 +34,11 @@ it("checks each registered placement, serialized section and instance limit", ()
     require("fs").writeFileSync(process.env.WEBSITE_SECTION_EVIDENCE, JSON.stringify(rows));
   }
 });
+
+it.each(["iron-ember", "ivory-studio"])("prevents a second directory intro in %s", theme => {
+  for (const page of ["jobs", "products"]) {
+    const slot = page + ".intro";
+    const existing = [{ id: "intro", slot, type: "featureStory" }];
+    expect(getCompatibleModuleChoices(theme, page, existing).some(choice => choice.slot === slot)).toBe(false);
+  }
+});

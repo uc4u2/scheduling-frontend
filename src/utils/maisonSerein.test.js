@@ -16,7 +16,10 @@ test("Maison Serein exposes its editable home and landing page slots", () => {
 
 test("Maison Serein offers the shared palette without unrelated theme controls", () => {
   const contract = getThemeOverrideContract(key);
-  expect(contract.acceptedFields).toEqual(NEXTJS_PAGE_STYLE_BASE_FIELDS);
+  expect(contract.acceptedFields).toEqual([
+    ...NEXTJS_PAGE_STYLE_BASE_FIELDS, "typographyScale", "fontPair", "contentWidth",
+    "headingLineHeight", "heroPosition", "heroAlignment", "heroOverlay",
+  ]);
   expect(contract.defaults.brandPrimaryColor).toBe("#722f36");
   expect(contract.defaults.pageBackground).toBe("#faf7f1");
 });
@@ -32,7 +35,10 @@ test("mixed sections share the eight-place generic slot and hidden sections rese
 test("Aurelia offers the same functional slots with its own palette", () => {
   expect(getCompatibleSlots("aurelia", "generic")).toEqual(getCompatibleSlots(key, "generic"));
   const contract = getThemeOverrideContract("aurelia");
-  expect(contract.acceptedFields).toEqual(NEXTJS_PAGE_STYLE_BASE_FIELDS);
+  expect(contract.acceptedFields).toEqual([
+    ...NEXTJS_PAGE_STYLE_BASE_FIELDS, "typographyScale", "fontPair", "contentWidth",
+    "headingLineHeight", "heroPosition", "heroAlignment", "heroOverlay",
+  ]);
   expect(contract.defaults.brandPrimaryColor).toBe("#304d40");
   expect(contract.defaults.pageBackground).toBe("#f7f5ef");
 });

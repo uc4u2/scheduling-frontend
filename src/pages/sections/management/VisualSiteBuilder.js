@@ -90,6 +90,8 @@ import useHistory from "../../../hooks/useHistory";
 import { parsePositiveCompanyId } from "../../../utils/authedCompany";
 import WebsiteNavSettingsCard from "../../../components/website/WebsiteNavSettingsCard";
 import WebsiteBrandingCard from "../../../components/website/WebsiteBrandingCard";
+import { StudioStyleControls, studioDesignChanges } from "../../../components/website/StudioDesignControls";
+import { studioThemes } from "../../../utils/websiteThemeOverrides";
 import { formatCompanyProfileAddress } from "../../../utils/footerDefaults";
 import WebsiteContactFormEditor from "../../../components/website/WebsiteContactFormEditor";
 import WebsiteDesignReviewDialog from "../../../components/website/WebsiteDesignReviewDialog";
@@ -2138,6 +2140,7 @@ function PageStyleCard({
           </Stack>
         </Stack>
 
+        {studioThemes.includes(nextJsThemeKey) && <StudioStyleControls value={sanitizedOverrides} onChange={updateOverride} />}
         {unsupportedFieldLabels.length ? (
           <Alert severity="info" variant="outlined">
             Not available for this website style yet:{" "}
@@ -3400,6 +3403,7 @@ export default function VisualSiteBuilder({ companyId: companyIdProp, initialBui
   const nextJsDraftSyncTimerRef = useRef(null);
   const nextJsDraftSyncSnapshotRef = useRef(null);
   const brandingDraftUpdatedAtRef = useRef(null);
+  const designDraftRef = useRef(null);
   const [pages, setPages] = useState([]);
   const [assistantTheme, setAssistantTheme] = useState(null);
   const [quickPage, setQuickPage] = useState(null);
@@ -3472,6 +3476,11 @@ const [brandingErr, setBrandingErr] = useState("");
       )
         .trim()
         .toLowerCase();
+      designDraftRef.current = settingsObj.assistant_design_revision ? {
+        revision: settingsObj.assistant_design_revision,
+        header: headerFromServer,
+        theme_overrides: sanitizeThemeOverrideDraft(hydratedThemeKey, themeOverrides),
+      } : null;
       setHeaderDraft(headerFromServer);
       setFooterDraft(footerFromServer);
       setThemeOverridesDraft(themeOverrides || defaultThemeOverrides);
@@ -3757,7 +3766,7 @@ useEffect(() => {
         // preview normally.
         const statusRequest = wb.getStatus(companyId).catch(() => null);
         const [settingsRes, pagesRes, profileRes] = await Promise.all([
-          wb.getSettings(companyId),
+          wb.getSettings(companyId, { assistantDraft: true }),
           wb.listPages(companyId, { assistantDraft: true }),
           api
             .get("/admin/company-profile", {
@@ -5270,15 +5279,20 @@ async function ensureLegacyBuilderPages(cid, settingsObj, pagesList, { isIronEmb
             nav_overrides: navOverridesPayload,
             site_theme: siteThemePayload,
           };
+      const draft = designDraftRef.current;
+      const design = draft && studioDesignChanges(draft, headerPayload, themePayload, themeOverridesOnly);
+      const saveBody = design && Object.keys(design).length
+        ? { _assistant_design_revision: draft.revision, _assistant_design: design }
+        : settingsBody;
       await wb.saveSettings(
         companyId,
-        settingsBody,
+        saveBody,
         {
           publish: false,
           expectedDraftUpdatedAt: brandingDraftUpdatedAtRef.current,
         }
       );
-      const refreshed = await wb.getSettings(companyId).catch(() => null);
+      const refreshed = await wb.getSettings(companyId, { assistantDraft: true }).catch(() => null);
       const root = refreshed?.data || refreshed || {};
       const rootWithNav = mergeNavIntoSettings(root, {
         nav_style:
@@ -5765,7 +5779,7 @@ async function applyStyleToAllPagesNow(overrideStyle = null) {
         );
         let automaticCheckpoint = settingsResponse?.data?.automatic_checkpoint || null;
         const [refreshed, statusRes] = await Promise.all([
-          wb.getSettings(companyId).catch(() => null),
+          wb.getSettings(companyId, { assistantDraft: true }).catch(() => null),
           wb.getStatus(companyId).catch(() => null),
         ]);
         const next = refreshed?.data || refreshed || null;
@@ -5789,7 +5803,7 @@ async function applyStyleToAllPagesNow(overrideStyle = null) {
           automaticCheckpoint = automaticCheckpoint || installResponse?.data?.automatic_checkpoint || null;
           const [installedPagesRes, installedSettingsRes, installedStatusRes] = await Promise.all([
             wb.listPages(companyId),
-            wb.getSettings(companyId).catch(() => null),
+            wb.getSettings(companyId, { assistantDraft: true }).catch(() => null),
             wb.getStatus(companyId).catch(() => null),
           ]);
           const installedPages = (installedPagesRes?.data || [])
@@ -5875,7 +5889,7 @@ async function applyStyleToAllPagesNow(overrideStyle = null) {
           null;
         const [installedPagesRes, installedSettingsRes, installedStatusRes] = await Promise.all([
           wb.listPages(companyId),
-          wb.getSettings(companyId).catch(() => null),
+          wb.getSettings(companyId, { assistantDraft: true }).catch(() => null),
           wb.getStatus(companyId).catch(() => null),
         ]);
         const installedPages = (installedPagesRes?.data || [])
@@ -6170,7 +6184,7 @@ async function applyStyleToAllPagesNow(overrideStyle = null) {
   const saveNavSettingsWithPreviewRefresh = useCallback(
     async (draft) => {
       await saveNavSettings(draft);
-      const refreshed = await wb.getSettings(companyId).catch(() => null);
+      const refreshed = await wb.getSettings(companyId, { assistantDraft: true }).catch(() => null);
       const refreshedRoot = refreshed?.data || refreshed || null;
       if (refreshedRoot) {
         applyBrandingFromServer(refreshedRoot);
@@ -6346,7 +6360,7 @@ const autoProvisionIfEmpty = useCallback(
     // 1) settings (we might use template_key hint)
     let settingsObj = null;
     try {
-      const s = await wb.getSettings(cid);
+      const s = await wb.getSettings(cid, { assistantDraft: true });
       settingsObj = s?.data || s || null;
     } catch (e) {
       console.warn("Settings load failed", e?.response?.data || e);
@@ -6575,7 +6589,7 @@ const autoProvisionIfEmpty = useCallback(
     setErr("");
     setMsg("");
     try {
-      const s = await wb.getSettings(companyId);
+      const s = await wb.getSettings(companyId, { assistantDraft: true });
       const root = s?.data || s || {};
       const preset =
         root.layout_lab_preset ||
@@ -6732,7 +6746,7 @@ const autoProvisionIfEmpty = useCallback(
         }
       }
 
-      const latestSettings = await wb.getSettings(companyId).catch(() => null);
+      const latestSettings = await wb.getSettings(companyId, { assistantDraft: true }).catch(() => null);
       const latestPayload = latestSettings?.data || latestSettings || {};
       const draftSettings = latestPayload?.settings || {};
       const publishPayload = {
@@ -7100,7 +7114,7 @@ const autoProvisionIfEmpty = useCallback(
     setMsg("");
     try {
       await wb.publish(companyId, false);
-      const latestSettings = await wb.getSettings(companyId).catch(() => null);
+      const latestSettings = await wb.getSettings(companyId, { assistantDraft: true }).catch(() => null);
       const latestStatus = await wb.getStatus(companyId).catch(() => null);
       const latestPayload = latestSettings?.data || latestSettings || {};
       applyBrandingFromServer(latestPayload);
@@ -9438,6 +9452,7 @@ const autoProvisionIfEmpty = useCallback(
         }
       >
         <WebsiteBrandingCard
+          studioDesign={studioThemes.includes(currentStyleKey)}
           companyId={companyId}
           companyName={companyProfile?.name || siteSettings?.company?.name || ""}
           siteTitle={footerSiteTitle}
@@ -14054,7 +14069,7 @@ if (authError) {
           setThemeOpen(false);
           if (companyId) {
             wb
-              .getSettings(companyId)
+              .getSettings(companyId, { assistantDraft: true })
               .then((s) => {
                 setSiteSettings(s?.data || null);
               })
