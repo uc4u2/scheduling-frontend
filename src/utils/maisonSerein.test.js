@@ -1,0 +1,22 @@
+import { getCompatibleModuleChoices, getCompatibleSlots } from "./websiteThemeModules";
+import { getThemeOverrideContract, NEXTJS_PAGE_STYLE_BASE_FIELDS } from "./websiteThemeOverrides";
+
+const key = "maison-serein";
+
+test("Maison Serein exposes its editable home and landing page slots", () => {
+  expect(getCompatibleSlots(key, "home")["home.hero"].allowedModuleTypes).toEqual(["hero"]);
+  const choices = getCompatibleModuleChoices(key, "generic");
+  expect(choices.map(choice => choice.type)).toEqual(expect.arrayContaining([
+    "hero", "team", "beforeAfter", "pricing", "bookingCta", "featureStory", "gallery",
+  ]));
+  expect(choices.every(choice => choice.slot === "generic.primaryContent")).toBe(true);
+  expect(getCompatibleSlots(key, "gallery")["projects.primaryContent"]).toBeTruthy();
+  expect(getCompatibleSlots(key, "team")["about.team"]).toBeTruthy();
+});
+
+test("Maison Serein offers the shared palette without unrelated theme controls", () => {
+  const contract = getThemeOverrideContract(key);
+  expect(contract.acceptedFields).toEqual(NEXTJS_PAGE_STYLE_BASE_FIELDS);
+  expect(contract.defaults.brandPrimaryColor).toBe("#722f36");
+  expect(contract.defaults.pageBackground).toBe("#faf7f1");
+});

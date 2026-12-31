@@ -207,6 +207,20 @@ export function getThemeModuleDisplayLabel(themeKey, moduleType, slot) {
   return themeLabel || SEMANTIC_MODULE_LABELS[moduleType] || moduleType;
 }
 
+const MAISON_SEREIN_PAGE = {
+  slotRules: {
+    "generic.primaryContent": {
+      ...SHARED_PAGES.generic.slotRules["generic.primaryContent"],
+      required: false,
+      allowedModuleTypes: [
+        ...SHARED_PAGES.generic.slotRules["generic.primaryContent"].allowedModuleTypes,
+        "hero", "team", "pricing", "beforeAfter", "bookingCta", "contactIntro",
+        "contactDetails", "locations", "hoursLocation", "serviceAreas", "video",
+      ],
+    },
+  },
+};
+
 export const WEBSITE_THEME_MODULE_MANIFESTS = {
   "modern-gradient": { themeKey: "modern-gradient", pages: SHARED_PAGES },
   "eldora-dark": { themeKey: "eldora-dark", pages: SHARED_PAGES },
@@ -214,6 +228,18 @@ export const WEBSITE_THEME_MODULE_MANIFESTS = {
   "motion-editorial": { themeKey: "motion-editorial", pages: SHARED_PAGES },
   finwise: { themeKey: "finwise", pages: SHARED_PAGES },
   "iron-ember": { themeKey: "iron-ember", pages: IRON_EMBER_PAGES },
+  "maison-serein": {
+    themeKey: "maison-serein",
+    pages: {
+      ...SHARED_PAGES,
+      gallery: SHARED_PAGES.projects,
+      team: SHARED_PAGES.about,
+      generic: MAISON_SEREIN_PAGE,
+      faq: MAISON_SEREIN_PAGE,
+      legal: MAISON_SEREIN_PAGE,
+      "service-areas": MAISON_SEREIN_PAGE,
+    },
+  },
   "clear-clinic": { themeKey: "clear-clinic", pages: SHARED_PAGES },
   "harbor-line": { themeKey: "harbor-line", pages: SHARED_PAGES },
   "still-bloom": { themeKey: "still-bloom", pages: SHARED_PAGES },
