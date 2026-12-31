@@ -3859,6 +3859,185 @@
   },
   "settings": {
     "aiAssistants": {
+      "guide": {
+        "how": "How to connect",
+        "choose": "Which AI assistant would you like to connect?",
+        "intro": "Start in your assistant, then sign in to Schedulaa to choose what it can access.",
+        "back": "All assistants",
+        "setup": "Back to setup",
+        "close": "Close",
+        "minutes": "About {{minutes}} min",
+        "estimate": "{{steps}} steps · About {{minutes}} min",
+        "open": "Open {{provider}}",
+        "instructions": "Connect {{provider}}",
+        "reviewed": "Reviewed {{date}}",
+        "docs": "Provider guide",
+        "about": "About Muse",
+        "owner": "This setup was observed by a Schedulaa owner. Availability and prompts may vary.",
+        "copyConfig": "Copy Cursor configuration",
+        "copyPrompt": "Copy setup prompt",
+        "copy": "Copy",
+        "copied": "Copied",
+        "manual": "Select and copy the text below.",
+        "consent": "In the browser, sign in to Schedulaa. Check the business and manager account, review the requested permissions and approve only the access you want.",
+        "verify": "Verify your connection",
+        "verifyHelp": "Paste this question in a new chat with Schedulaa enabled. Compare the answer with your access here.",
+        "verification": "Verify my Schedulaa connection. Tell me which business and manager account you are connected to, what you can access, which actions you can perform automatically, and which actions require approval. Do not change anything.",
+        "refresh": "Refresh connections",
+        "status": "Connection status",
+        "statusHelp": "Authorization grants access. Initialization starts a session. A tool list request shows that the assistant asked for tools. Check the list in your assistant to see what it offers. The last request may be a ping, tool list or denied action. It does not prove a business change.",
+        "empty": "No active connections yet. Return here after consent and refresh.",
+        "authorized": "Authorized",
+        "active": "Active",
+        "expired": "Expired",
+        "renewal": "Update Access · {{count}} more permissions available",
+        "initialized": "Initialized",
+        "discovery": "Last tool list request",
+        "tools": "Tools available in Schedulaa · {{count}}",
+        "unknownProvider": "Unknown assistant",
+        "success": "Last request",
+        "missing": "Areas without access",
+        "automatic": "Always allow",
+        "none": "None",
+        "unknown": "No record",
+        "areas": "Business areas with access",
+        "control": "You’re always in control",
+        "presets": "View and report only lets the assistant look things up. Help with daily operations covers routine tasks like scheduling. Manage my entire business covers more areas within your role and plan. Customize permissions lets you choose specific access.",
+        "execution": "For each supported action, Ask every time sends it for review, Always allow permits eligible requests on your direct instruction, and Disabled blocks it.",
+        "example": "For example, assigning shifts can run automatically when you allow it. Refunds still require separate approval in Schedulaa.",
+        "providerApproval": "Your assistant may ask for its own confirmation. In Schedulaa, open Approvals and choose Approve once or Reject. Some actions only offer Approve or Reject.",
+        "revoke": "Open Connected Assistants → Manage to review permissions, update access or disconnect. Disconnecting revokes this connection’s access.",
+        "first": "Try your first command",
+        "copyHelp": "Copy a prompt and paste it into your assistant. Changes depend on your permissions and may require approval.",
+        "read": "Read and report",
+        "write": "Request changes",
+        "reads": [
+          "Show me tomorrow’s appointments in my business time zone.",
+          "Summarize this week’s team schedule and highlight coverage gaps.",
+          "Compare this week’s estimated wages with last week’s. Explain any differences.",
+          "Which invoices are overdue and how much is outstanding?",
+          "Find free times for a one-hour appointment this week.",
+          "Summarize today’s business activity.",
+          "Review my published website and suggest improvements.",
+          "Summarize the recent communication history for [customer name]."
+        ],
+        "writes": [
+          "Assign four shifts next week to [employee] on [dates and times] after checking availability.",
+          "Update [employee]’s working hours to [days and hours] starting [date].",
+          "Prepare an estimate for [customer] for [items and prices].",
+          "Create a private website draft with [changes]. Keep it unpublished.",
+          "Prepare a follow-up email to [customer] about [topic] for my review."
+        ],
+        "trouble": "Troubleshooting",
+        "issues": {
+          "tools": [
+            "Missing tools",
+            "Check that Schedulaa is enabled in this chat. Refresh the assistant’s tool list, start a new chat and compare its tools with Manage in Schedulaa."
+          ],
+          "cloud": [
+            "Desktop works but Cloud cannot connect",
+            "Set up the hosted connector separately in the Cursor dashboard. Check whether the agent uses personal or team access."
+          ],
+          "old": [
+            "An older connector keeps appearing",
+            "Check the name, account and creation date. Remove the outdated entry in the assistant and disconnect that specific grant in Schedulaa before reconnecting."
+          ],
+          "limited": [
+            "Only a few permissions appear",
+            "The assistant decides which permissions to request. Ask it for the missing business areas, then review a fresh consent request. Your role may limit the choices."
+          ],
+          "release": [
+            "New features after an update",
+            "Refresh the provider’s tools. Existing grants keep their approved permissions. Use Update Access and authorize again if the new feature needs more access."
+          ],
+          "redirect": [
+            "invalid_redirect_uri",
+            "Create a fresh connector using the current provider and connection link. For Cursor Desktop, register a new connection if you previously configured Cloud only. Contact support if the callback is still rejected."
+          ],
+          "scopes": [
+            "Invalid scopes",
+            "Ask the provider to request only permissions supported by Schedulaa. Remove stale custom scope strings and repeat consent."
+          ],
+          "expired": [
+            "Expired or revoked access",
+            "Reconnect in your assistant and complete consent again. Check the connection status here."
+          ],
+          "usage": [
+            "Provider usage limit",
+            "Check your assistant’s usage and plan. Wait for the limit to reset or ask your workspace administrator about capacity."
+          ],
+          "automatic": [
+            "Automatic actions are disabled",
+            "Check execution settings under Manage. Enable Always allow only for eligible actions you want to run on direct instruction."
+          ],
+          "approval": [
+            "Waiting for approval",
+            "Review the request under Approvals. Check your assistant for a separate confirmation."
+          ],
+          "subscription": [
+            "Subscription required",
+            "Check your Schedulaa subscription and ask your business owner about access. Provider plans have separate requirements."
+          ],
+          "business": [
+            "Wrong business or manager",
+            "Stop using the connection. Disconnect the affected grant, switch to the correct Schedulaa account and business, then authorize again."
+          ]
+        },
+        "chatgpt": {
+          "name": "ChatGPT",
+          "requires": "ChatGPT web supports read and write tools on Business, Enterprise and Edu, subject to workspace controls and provider confirmations. Business admins or owners create the plugin. Enterprise and Edu admins can also authorize selected members.",
+          "steps": [
+            "Open Plugins on ChatGPT web. If your workspace shows Apps, enable developer mode in its advanced settings with admin permission.",
+            "Choose + → Add custom MCP server. Name it Schedulaa Manager, paste the connection link as the server URL and select OAuth. Review the warning and create the plugin.",
+            "Install the plugin for your account. In a new chat, type @ and choose it. Refresh tools in the plugin details after an update."
+          ]
+        },
+        "grok": {
+          "name": "Grok",
+          "requires": "A Grok account with custom connectors enabled. Business and Enterprise users may need a team administrator to provision access first.",
+          "steps": [
+            "Open Connectors → New Connector → Custom. Paste the connection link and continue to authentication.",
+            "Check the discovered tools and your connector preferences in Grok. Enable Schedulaa for the chat and review any confirmation settings. Refresh the tools or reconnect after changes. Check your Grok usage if requests stop."
+          ]
+        },
+        "muse": {
+          "name": "Muse by Meta",
+          "requires": "A Muse account that supports custom connections. Review any third-party service or data-sharing notice before continuing.",
+          "prompt": "Connect my Schedulaa Manager account using this MCP server URL: {{url}}. Start OAuth and give me the Schedulaa sign-in link. Request the available manager permissions for my review. Do not make any business changes.",
+          "steps": [
+            "Paste the setup prompt into Muse and open the Schedulaa sign-in link it offers.",
+            "Check the permissions in the consent request. One owner saw requests for 17 and 62 scopes at different times. These were individual observations. The number can vary. Ask Muse for missing areas and review the new request.",
+            "Return to Muse and ask it to check the available Schedulaa tools."
+          ]
+        },
+        "desktop": {
+          "name": "Cursor Desktop",
+          "requires": "Cursor installed on your computer. You can start a chat without cloning a repository or setting up a development environment.",
+          "steps": [
+            "Open Customize → MCPs and add Schedulaa Manager with the connection link. If Cursor opens mcp.json, merge the configuration below into mcpServers and keep your existing entries.",
+            "Return to MCPs and check that Schedulaa Manager is connected and its tools are listed.",
+            "Open a new chat → Start from scratch → This Computer. Ask the verification question there."
+          ]
+        },
+        "cloud": {
+          "name": "Cursor Cloud",
+          "requires": "Cursor Cloud Agents with access to hosted MCP servers. Configure this connection separately from your desktop settings.",
+          "steps": [
+            "Open Dashboard → Plugins & MCPs. Choose personal access for your own agent or ask an administrator to configure Team MCPs for a shared agent.",
+            "Add a hosted MCP server named Schedulaa Manager using the connection link and start OAuth.",
+            "Check the hosted tools and start a cloud agent that can use this connection. Local mcp.json entries do not carry over."
+          ]
+        },
+        "other": {
+          "name": "Other MCP-compatible assistants",
+          "requires": "An assistant that supports remote MCP over Streamable HTTP with OAuth.",
+          "steps": [
+            "Find custom connectors or MCP servers in your assistant’s settings. Add the connection link as a remote server and select OAuth.",
+            "Enable the connector for a new conversation and check the available tools."
+          ]
+        },
+        "copyVerification": "Copy verification prompt"
+      },
       "groups": {
         "booking": "Bookings, services and packages",
         "clients": "Customers and contact details",

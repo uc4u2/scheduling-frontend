@@ -1,5 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import mockEn from "../../../locales/en/common.json";
 import SettingsAiAssistants from "../SettingsAiAssistants";
 import { PendingApprovalContext } from "../../../components/manager/usePendingApprovalCount";
 import { tenantAssistant } from "../../../utils/api";
@@ -9,7 +10,13 @@ const mockActivity = jest.fn();
 
 jest.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (_key, fallback) => fallback || _key,
+    t: (key, fallback) => {
+      if (!key.startsWith("settings.aiAssistants.guide.") && key !== "settings.aiAssistants.copyLink") {
+        return fallback || key;
+      }
+      const value = key.split(".").reduce((obj, part) => obj[part], mockEn);
+      return typeof value === "string" ? value.replace(/{{(\w+)}}/g, (_, name) => fallback?.[name]) : value;
+    },
   }),
 }));
 
@@ -197,8 +204,57 @@ describe("SettingsAiAssistants", () => {
     expect(await screen.findByText("https://example.test/mcp/tenant")).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: /setup instructions/i }));
-    expect(await screen.findByText(/How AI assistants work with Schedulaa/i)).toBeTruthy();
-    expect(screen.getByText(/Start in your assistant/i)).toBeTruthy();
+    expect(await screen.findByText("Which AI assistant would you like to connect?")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Cursor Desktop/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy Cursor configuration" }));
+    expect(await screen.findByText("Select and copy the text below.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Back to setup" }));
+    expect(await screen.findByRole("button", { name: /setup instructions/i })).toBeVisible();
+  });
+
+  test("copies guide prompts and configuration without changing the connection", async () => {
+    mockPolicy.mockClear();
+    const url = "https://example.test/mcp/tenant";
+    const copy = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+    mockStatus.mockResolvedValue({
+      enabled: true, eligible: true, profile: "manager", permissions: { is_manager: true }, mcp_url: url,
+      connections: [{
+        id: "current", state: "authorized", owned_by_self: true, reported_client_name: "Cursor",
+        last_mcp_initialized_at: "2026-12-30T12:00:00Z", usable_tools: ["bookings_list"],
+        access: { areas: [{ name: "Website", connected: false }], capabilities: [
+          { name: "Manage bookings", status: "renewal_required" },
+        ] },
+        automatic: { actions: [{ label: "Employee scheduling", description: "Assign shifts", tool: "shifts_assign", mode: "always" }] },
+      }],
+    });
+    mockActivity.mockResolvedValue({ items: [] });
+    try {
+      render(<SettingsAiAssistants />);
+      fireEvent.click(await screen.findByRole("button", { name: "How to connect" }));
+      fireEvent.click(screen.getByRole("button", { name: /Cursor Desktop/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Copy Cursor configuration" }));
+      await screen.findByText("Copied");
+      expect(JSON.parse(copy.mock.calls[0][0])).toEqual({ mcpServers: { "Schedulaa-Manager": { url } } });
+      fireEvent.click(screen.getByText("Connection status"));
+      expect(screen.getByText(/Initialized ·/)).not.toHaveTextContent("No record");
+      expect(screen.getByText(/Last tool list request ·/)).toHaveTextContent("No record");
+      expect(screen.getByText(/Last request ·/)).toHaveTextContent("No record");
+      expect(screen.getByText("Areas without access · Website")).toBeVisible();
+      expect(screen.getByText("Always allow · Assign shifts")).toBeVisible();
+      fireEvent.click(screen.getByText(/Update Access · 1 more/));
+      expect(screen.getByText("Manage bookings")).toBeVisible();
+      fireEvent.click(screen.getByText("Try your first command"));
+      const prompts = screen.getAllByRole("button", { name: "Copy" });
+      expect(prompts).toHaveLength(13);
+      fireEvent.click(prompts[0]);
+      await waitFor(() => expect(screen.getAllByText("Copied")).toHaveLength(2));
+      expect(copy).toHaveBeenLastCalledWith(mockEn.settings.aiAssistants.guide.reads[0]);
+      expect(mockStatus).toHaveBeenCalledTimes(1);
+      expect(mockPolicy).not.toHaveBeenCalled();
+    } finally {
+      delete navigator.clipboard;
+    }
   });
 
   test("shows an upgrade and preserves disconnect for a paused connection", async () => {

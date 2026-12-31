@@ -38,6 +38,7 @@ import { useTranslation } from "react-i18next";
 import { tenantAssistant } from "../../utils/api";
 import { PendingApprovalContext } from "../../components/manager/usePendingApprovalCount";
 
+import AssistantConnectionGuide from "./AssistantConnectionGuide";
 import AccessPresets, { accessPresets } from "./AccessPresets";
 import AutomaticExecution, { ActionPermissions, automaticReady } from "./AutomaticExecution";
 import { dateText, titleFor, label } from "./ApprovalPresentation";
@@ -61,84 +62,6 @@ const sectionTitleSx = { fontWeight: 700, fontSize: "1rem" };
 const mutedTextSx = { fontSize: "0.875rem", lineHeight: 1.55, color: "text.secondary" };
 
 const scopePreview = (scopes, details, limit = 4) => scopes.slice(0, limit).map((scope) => details.get(scope) || scope);
-
-function AssistantHelpDrawer({ open, onClose }) {
-  const { t } = useTranslation();
-  return (
-    <Drawer
-      anchor="right"
-      open={open}
-      onClose={onClose}
-      PaperProps={{ sx: { width: { xs: "100%", sm: 540 }, maxWidth: "100%" } }}
-    >
-      <Stack sx={{ height: "100%", color: "text.primary" }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2} sx={{ p: { xs: 2, sm: 2.5 }, borderBottom: 1, borderColor: "divider" }}>
-          <Box>
-            <Typography sx={{ ...sectionTitleSx, fontSize: "1.16rem" }}>How AI assistants work with Schedulaa</Typography>
-            <Typography sx={{ ...mutedTextSx, mt: 0.5 }}>
-              Connect an assistant you already use. Schedulaa does not add a new chatbot or see your assistant conversations.
-            </Typography>
-          </Box>
-          <IconButton onClick={onClose} aria-label="Close AI assistant help">
-            <CloseIcon />
-          </IconButton>
-        </Stack>
-        <Stack spacing={2} sx={{ p: { xs: 2, sm: 2.5 }, overflowY: "auto" }}>
-          <Alert severity="info">
-            Your assistant only receives the access you approve. You can change access or disconnect it here at any time.
-          </Alert>
-          {[
-            {
-              title: "1. Start in your assistant",
-              body: "In Grok, Muse, or another assistant that supports a Schedulaa connection, open its Connect or Connections controls and choose Schedulaa when it is available.",
-            },
-            {
-              title: "2. Sign in and choose access",
-              body: "Your assistant opens the Schedulaa consent page. Sign in, review the plain-language access request, and approve only what you want it to do.",
-            },
-            {
-              title: "3. Ask for everyday business help",
-              body: "After connection, continue chatting in that assistant. Schedulaa applies your current manager permissions and business rules to every request.",
-            },
-          ].map((step) => (
-            <Box key={step.title} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 1.75, bgcolor: "background.paper" }}>
-              <Typography sx={{ fontWeight: 800, color: "text.primary" }}>{step.title}</Typography>
-              <Typography sx={{ ...mutedTextSx, mt: 0.5 }}>{step.body}</Typography>
-            </Box>
-          ))}
-          <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 1.75 }}>
-            <Typography sx={{ fontWeight: 800 }}>{t("settings.aiAssistants.providerGuides", "Assistant setup guides")}</Typography>
-            <Typography sx={{ ...mutedTextSx, mt: 0.5 }}>{t("settings.aiAssistants.providerGuideDescription", "In an assistant that supports custom connections, add the copied link and follow its sign-in prompts. Availability depends on your assistant account and workspace settings.")}</Typography>
-            <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} sx={{ mt: 1 }}>
-              <Button component="a" href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt" target="_blank" rel="noopener noreferrer" size="small">ChatGPT guide</Button>
-              <Button component="a" href="https://docs.grok.com/grok/connectors" target="_blank" rel="noopener noreferrer" size="small">Grok guide</Button>
-            </Stack>
-          </Box>
-          <Box sx={{ borderRadius: 2, p: 1.75, bgcolor: "action.hover", border: 1, borderColor: "divider" }}>
-            <Typography sx={{ fontWeight: 800, color: "text.primary" }}>Things you can ask for</Typography>
-            <Stack component="ul" spacing={0.65} sx={{ my: 1, pl: 2.25 }}>
-              {[
-                "Find a customer or review their details.",
-                "Create or update a customer, then prepare an estimate.",
-                "Check today’s bookings, staffing, or availability.",
-                "Prepare a website change as a private draft for your approval.",
-              ].map((example) => <Typography key={example} component="li" sx={mutedTextSx}>{example}</Typography>)}
-            </Stack>
-            <Typography sx={{ ...mutedTextSx, fontSize: "0.8rem" }}>
-              Sending messages, charging or refunding, publishing a website, changing payment or tax settings, and other consequential changes still need your in-app approval.
-            </Typography>
-          </Box>
-          <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2 }}>
-            <Typography sx={{ fontWeight: 800, color: "text.primary" }}>Need the connection address?</Typography>
-            <Typography sx={{ ...mutedTextSx, mt: 0.5 }}>
-              Copy the connection link on this page, then add it in your assistant. You choose permissions when you authorize the connection.
-            </Typography>
-          </Box>
-        </Stack>
-      </Stack>
-    </Drawer>
-  );
-}
 
 function ConnectionAccess({ connection, onUpdate }) {
   const { access } = connection;
@@ -231,6 +154,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
   const [setupOpen, setSetupOpen] = useState(false);
   const [managedId, setManagedId] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [refreshingGuide, setRefreshingGuide] = useState(false);
   const [showLink, setShowLink] = useState(false);
   const [desiredProfileKey, setDesiredProfileKey] = useState("manager");
 
@@ -251,8 +175,8 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
 
   const copyConnectorUrl = (url) => copyText(url, t("settings.aiAssistants.connectorCopied", "Connection link copied."));
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (quiet = false) => {
+    if (quiet !== true) setLoading(true);
     setMessage(null);
     try {
       const payload = await tenantAssistant.status();
@@ -661,10 +585,20 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
 
   return (
     <Stack spacing={2} sx={{ maxWidth: 1200, mx: "auto", pb: 2, minWidth: 0, overflowWrap: "anywhere" }}>
-      <AssistantHelpDrawer
-        open={helpOpen}
-        onClose={() => setHelpOpen(false)}
-      />
+      {helpOpen && canConnect && (
+        <AssistantConnectionGuide
+          url={status.mcp_url}
+          connections={activeConnections}
+          fromSetup={setupOpen}
+          onClose={() => setHelpOpen(false)}
+          refreshing={refreshingGuide}
+          refresh={async () => {
+            setRefreshingGuide(true);
+            await load(true);
+            setRefreshingGuide(false);
+          }}
+        />
+      )}
       <Dialog open={Boolean(accessConnection)} onClose={() => setAccessConnection(null)} maxWidth="md" fullWidth>
         <DialogTitle>{status.manager_presets && accessConnection?.id ? "Update Access" : accessConnection?.id ? t("settings.aiAssistants.manageAccess", "Manage access") : "Connect an assistant"}</DialogTitle>
         <DialogContent>
@@ -768,18 +702,23 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
           </Typography>
           <Typography sx={{ ...mutedTextSx, mt: .5 }}>Manage your connected assistants, permissions and automated actions.</Typography>
         </Box>
-        {canConnect && <Button variant="contained" startIcon={<AddIcon />} sx={{ minHeight: 44, flexShrink: 0 }}
-          onClick={() => setSetupOpen(true)}>Connect Assistant</Button>}
+        {canConnect && <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>
+          <Button startIcon={<HelpOutlineIcon />} sx={{ minHeight: 44 }} onClick={() => setHelpOpen(true)}>
+            {t("settings.aiAssistants.guide.how")}
+          </Button>
+          <Button variant="contained" startIcon={<AddIcon />} sx={{ minHeight: 44 }}
+            onClick={() => setSetupOpen(true)}>Connect Assistant</Button>
+        </Stack>}
       </Stack>
       {message && !setupOpen && !managed && <Alert severity={message.severity}>{message.text}</Alert>}
-      {canConnect && <Dialog open={setupOpen} onClose={() => setSetupOpen(false)} fullWidth maxWidth="sm">
+      {canConnect && <Dialog open={setupOpen && !helpOpen} onClose={() => setSetupOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>Connect Assistant</DialogTitle>
         <DialogContent>
           {message && <Alert severity={message.severity} sx={{ mb: 2 }}>{message.text}</Alert>}
           {setup}
         </DialogContent>
         <DialogActions>
-          <Button onClick={load}>Refresh connections</Button>
+          <Button onClick={() => load()}>Refresh connections</Button>
           <Button onClick={() => setSetupOpen(false)}>Close</Button>
         </DialogActions>
       </Dialog>}
