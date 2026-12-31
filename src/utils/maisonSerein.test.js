@@ -28,3 +28,11 @@ test("mixed sections share the eight-place generic slot and hidden sections rese
   expect(getCompatibleModuleChoices("maison-serein", "generic", modules)).toHaveLength(0);
   expect(getCompatibleModuleChoices("maison-serein", "generic", modules.slice(1)).length).toBeGreaterThan(0);
 });
+
+test("Aurelia offers the same functional slots with its own palette", () => {
+  expect(getCompatibleSlots("aurelia", "generic")).toEqual(getCompatibleSlots(key, "generic"));
+  const contract = getThemeOverrideContract("aurelia");
+  expect(contract.acceptedFields).toEqual(NEXTJS_PAGE_STYLE_BASE_FIELDS);
+  expect(contract.defaults.brandPrimaryColor).toBe("#304d40");
+  expect(contract.defaults.pageBackground).toBe("#f7f5ef");
+});

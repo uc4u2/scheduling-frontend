@@ -250,6 +250,16 @@ const MAISON_SEREIN_PAGE = {
   },
 };
 
+const STUDIO_PAGES = {
+  ...SHARED_PAGES,
+  gallery: SHARED_PAGES.projects,
+  team: SHARED_PAGES.about,
+  generic: MAISON_SEREIN_PAGE,
+  faq: MAISON_SEREIN_PAGE,
+  legal: MAISON_SEREIN_PAGE,
+  "service-areas": MAISON_SEREIN_PAGE,
+};
+
 export const WEBSITE_THEME_MODULE_MANIFESTS = {
   "modern-gradient": { themeKey: "modern-gradient", pages: SHARED_PAGES },
   "eldora-dark": { themeKey: "eldora-dark", pages: HVAC_PAGES },
@@ -257,17 +267,10 @@ export const WEBSITE_THEME_MODULE_MANIFESTS = {
   "motion-editorial": { themeKey: "motion-editorial", pages: SHARED_PAGES },
   finwise: { themeKey: "finwise", pages: SHARED_PAGES },
   "iron-ember": { themeKey: "iron-ember", pages: IRON_EMBER_PAGES },
+  aurelia: { themeKey: "aurelia", pages: STUDIO_PAGES },
   "maison-serein": {
     themeKey: "maison-serein",
-    pages: {
-      ...SHARED_PAGES,
-      gallery: SHARED_PAGES.projects,
-      team: SHARED_PAGES.about,
-      generic: MAISON_SEREIN_PAGE,
-      faq: MAISON_SEREIN_PAGE,
-      legal: MAISON_SEREIN_PAGE,
-      "service-areas": MAISON_SEREIN_PAGE,
-    },
+    pages: STUDIO_PAGES,
   },
   "ivory-studio": { themeKey: "ivory-studio", pages: IRON_EMBER_PAGES },
   "clear-clinic": { themeKey: "clear-clinic", pages: SHARED_PAGES },

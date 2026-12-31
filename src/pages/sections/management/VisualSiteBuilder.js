@@ -4785,6 +4785,8 @@ async function ensureLegacyBuilderPages(cid, settingsObj, pagesList, { isIronEmb
 
   let nextPages = Array.isArray(pagesList) ? [...pagesList] : [];
   let nextSettings = settingsObj || {};
+  // Aurelia's complete starter owns its page list and uses published reviews.
+  if (nextJsThemeKey === "aurelia") return { pages: nextPages, settings: nextSettings };
   const reviewsStub = shouldEnsureLegacyReviewsPage(nextSettings, nextPages);
 
   if (reviewsStub) {
@@ -11638,7 +11640,7 @@ function renderInspectorColumn({
           Editing {isIronEmberInnerPageHero ? "Hero" : semanticModuleDisplayLabel(selectedSemanticModule)}
           {selectedSemanticModule.slot ? ` in ${selectedSemanticModule.slot}` : ""}.
         </Alert>
-        {["maison-serein", "modern-gradient", "iron-ember", "ivory-studio"].includes(normalizedNextThemeKey) &&
+        {["aurelia", "maison-serein", "modern-gradient", "iron-ember", "ivory-studio"].includes(normalizedNextThemeKey) &&
           selectedSemanticModule.settings?.builderPlacementVersion === 1 &&
           ["richText", "featureStory", "faq", "cta", "bookingCta", "contactForm"].includes(selectedSemanticModule.type) && (
             <SectionColors value={selectedSemanticModule.settings.sectionStyleV1}

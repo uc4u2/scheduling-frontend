@@ -153,7 +153,7 @@ export function shouldProvisionNextPublicBuilderPages(themeKey) {
   // These themes ship complete, intentionally concise six-route starters.
   // Reopening the Builder must not append generic commerce, testimonial,
   // jobs, blog, or location pages to their authored sitemaps.
-  if (["quiet-harbor", "touchline-club", "eldora-dark", "aerogrid-hvac"].includes(key)) return false;
+  if (["quiet-harbor", "touchline-club", "eldora-dark", "aerogrid-hvac", "aurelia"].includes(key)) return false;
   return Boolean(key);
 }
 

@@ -141,6 +141,7 @@ describe("website catalog UI helpers", () => {
     expect(shouldProvisionNextPublicBuilderPages("iron-ember")).toBe(true);
     expect(shouldProvisionNextPublicBuilderPages("modern-gradient")).toBe(true);
     expect(shouldProvisionNextPublicBuilderPages("forge-motion")).toBe(true);
+    expect(shouldProvisionNextPublicBuilderPages("aurelia")).toBe(false);
     expect(shouldProvisionNextPublicBuilderPages("quiet-harbor")).toBe(false);
     expect(shouldProvisionNextPublicBuilderPages("touchline-club")).toBe(false);
     expect(shouldProvisionNextPublicBuilderPages("eldora-dark")).toBe(false);
