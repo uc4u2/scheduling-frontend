@@ -876,6 +876,13 @@ describe("website semantic modules", () => {
     }
   });
 
+  it("distinguishes different Iron Ember sections that share a contact placement", () => {
+    const choices = getCompatibleModuleChoices("iron-ember", "contact");
+    const labels = slot => choices.filter(x => x.slot === slot).map(x => x.label);
+    expect(labels("contact.intro").sort()).toEqual(["CTA", "Contact Intro", "Hero", "Text"]);
+    expect(labels("contact.booking").sort()).toEqual(["Contact CTA", "FAQ"]);
+  });
+
   it("uses Iron Ember Contact page labels without changing its shared semantic slots", () => {
     expect(getThemeModuleDisplayLabel("iron-ember", "contactDetails", "contact.details")).toBe("Studio Details");
     expect(getThemeModuleDisplayLabel("iron-ember", "hoursLocation", "contact.hours")).toBe("Studio Hours");

@@ -11413,7 +11413,9 @@ function renderInspectorColumn({
     const isIronEmberInnerPageHero =
       editingPageKind !== "home" &&
       String(currentStyleKey || "").trim().toLowerCase() === "iron-ember" &&
-      (selectedSemanticModule.type === "hero" || ironEmberInnerHeroSlots.has(String(selectedSemanticModule.slot || "")));
+      (selectedSemanticModule.type === "hero" ||
+        (selectedSemanticModule.settings?.builderPlacementVersion !== 1 &&
+          ironEmberInnerHeroSlots.has(String(selectedSemanticModule.slot || ""))));
     const normalizedNextThemeKey = String(currentStyleKey || "").trim().toLowerCase();
     const isIronEmberTheme = normalizedNextThemeKey === "iron-ember";
     const isForgeMotionTheme = normalizedNextThemeKey === "forge-motion";

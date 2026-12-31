@@ -180,12 +180,11 @@ const FORGE_MOTION_PAGES = {
 const THEME_SLOT_LABELS = {
   "iron-ember": {
     "home.selectedcuts": "Selected Cuts",
-    "contact.intro": "Contact Intro",
     "contact.details": "Studio Details",
     "contact.hours": "Studio Hours",
     "contact.map": "Studio Map",
     "contact.form": "Contact Form",
-    "contact.booking": "Contact CTA",
+    "contact.booking": { bookingCta: "Contact CTA" },
   },
 };
 
@@ -233,7 +232,8 @@ export function getThemeModuleDisplayLabel(themeKey, moduleType, slot) {
   const normalizedThemeKey = String(themeKey || "").trim().toLowerCase();
   const normalizedSlot = String(slot || "").trim().toLowerCase();
   const themeLabel = THEME_SLOT_LABELS[normalizedThemeKey]?.[normalizedSlot];
-  return themeLabel || SEMANTIC_MODULE_LABELS[moduleType] || moduleType;
+  const label = typeof themeLabel === "string" ? themeLabel : themeLabel?.[moduleType];
+  return label || SEMANTIC_MODULE_LABELS[moduleType] || moduleType;
 }
 
 const MAISON_SEREIN_PAGE = {
