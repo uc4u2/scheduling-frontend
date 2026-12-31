@@ -20,3 +20,11 @@ test("Maison Serein offers the shared palette without unrelated theme controls",
   expect(contract.defaults.brandPrimaryColor).toBe("#722f36");
   expect(contract.defaults.pageBackground).toBe("#faf7f1");
 });
+
+test("mixed sections share the eight-place generic slot and hidden sections reserve their positions", () => {
+  const modules = Array.from({ length: 8 }, (_, i) => ({
+    slot: "generic.primaryContent", type: i % 2 ? "faq" : "richText", enabled: i !== 0,
+  }));
+  expect(getCompatibleModuleChoices("maison-serein", "generic", modules)).toHaveLength(0);
+  expect(getCompatibleModuleChoices("maison-serein", "generic", modules.slice(1)).length).toBeGreaterThan(0);
+});

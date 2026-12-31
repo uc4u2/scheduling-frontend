@@ -107,6 +107,9 @@ import { SCHEMA_REGISTRY } from "../../../components/website/schemas";
 import SchemaInspector from "../../../components/website/SchemaInspector";
 
 /** Moved out pieces */
+import { SectionColors } from "../../../components/website/BuilderSectionPicker";
+import BuilderSectionPicker from "../../../components/website/BuilderSectionPicker";
+import { createDraftWriter } from "../../../components/website/BuilderDraftWriter";
 import { InspectorColumn, hexToRgba, normalizeHexColor, parseCssColor } from "../../../components/website/BuilderInspector";
 import SectionInspector, { ImageField, VideoField } from "../../../components/website/BuilderInspectorParts";
 import { NEW_BLOCKS } from "../../../components/website/BuilderBlockTemplates";
@@ -3393,6 +3396,7 @@ export default function VisualSiteBuilder({ companyId: companyIdProp, initialBui
   );
   const brandingHydratedRef = useRef(false);
   const nextJsThemeOverrideSaveTimerRef = useRef(null);
+  const [draftWriter] = useState(createDraftWriter);
   const nextJsDraftSyncTimerRef = useRef(null);
   const nextJsDraftSyncSnapshotRef = useRef(null);
   const brandingDraftUpdatedAtRef = useRef(null);
@@ -3960,6 +3964,7 @@ useEffect(() => {
   const {
     value: editing,
     set: setEditing,
+    replace: replaceEditing,
     undo,
     redo,
     canUndo,
@@ -6082,6 +6087,14 @@ async function applyStyleToAllPagesNow(overrideStyle = null) {
     setStylePreviewFamily("");
   }, [companyId]);
 
+  const writeNextJsPage = useCallback((snapshot) => {
+    const payload = serializePage(snapshot);
+    return draftWriter.write(companyId, payload, async (data) => {
+      const response = await wb.updatePage(companyId, data.id, data);
+      return ensureSectionIds(withLiftedLayout(normalizePage(response?.data || data)));
+    });
+  }, [companyId, draftWriter]);
+
   const queueNextJsDraftSync = useCallback(
     (snapshot) => {
       if (!isNextJsContentMode || !companyId || !snapshot?.id) return;
@@ -6098,22 +6111,28 @@ async function applyStyleToAllPagesNow(overrideStyle = null) {
         nextJsDraftSyncTimerRef.current = null;
         if (!pending?.id) return;
         try {
-          const payload = serializePage(pending);
-          const response = await wb.updatePage(companyId, payload.id, payload);
-          const saved = ensureSectionIds(
-            withLiftedLayout(normalizePage(response?.data || payload))
-          );
+          const saved = await writeNextJsPage(pending);
           setPages((prev) => prev.map((page) => (page.id === saved.id ? saved : page)));
-          setEditing((current) => {
-            if (!current?.id || String(current.id) !== String(saved.id)) return current;
-            return saved;
+          const newer = nextJsDraftSyncSnapshotRef.current;
+          const advance = page => ({
+            ...page, updated_at: saved.updated_at,
+            ...(saved.assistant_draft_revision ? { assistant_draft_revision: saved.assistant_draft_revision } : {}),
+          });
+          if (newer !== pending && newer?.id === saved.id && newer.updated_at === pending.updated_at
+              && newer.assistant_draft_revision === pending.assistant_draft_revision) {
+            nextJsDraftSyncSnapshotRef.current = advance(newer);
+          }
+          replaceEditing((current) => {
+            if (current?.id !== saved.id || current.updated_at !== pending.updated_at ||
+                current.assistant_draft_revision !== pending.assistant_draft_revision) return current;
+            return newer !== pending && newer?.id === saved.id ? advance(current) : saved;
           });
         } catch (error) {
-          console.error("[VisualSiteBuilder] nextjs draft sync failed", error);
+          setErr(error?.response?.data?.message || t("manager.visualBuilder.errors.savePage"));
         }
       }, 250);
     },
-    [companyId, isNextJsContentMode, setEditing, setPages]
+    [companyId, isNextJsContentMode, replaceEditing, setPages, t, writeNextJsPage]
   );
 
   // The iframe reports an expired/invalid signed preview token after a local
@@ -6478,6 +6497,15 @@ const autoProvisionIfEmpty = useCallback(
   };
 
   /* ----- save & publish (HOISTED) ----- */
+  const cancelQueuedPageSave = useCallback((id) => {
+    if (nextJsDraftSyncSnapshotRef.current?.id === id && nextJsDraftSyncTimerRef.current) {
+      clearTimeout(nextJsDraftSyncTimerRef.current);
+      nextJsDraftSyncTimerRef.current = null;
+      return true;
+    }
+    return false;
+  }, []);
+
   const onSavePage = useCallback(async () => {
     if (!companyId) return;
     setBusy(true);
@@ -6486,12 +6514,15 @@ const autoProvisionIfEmpty = useCallback(
     try {
       const payload = serializePage(ensureSectionIds(editing));
       if (payload.id) {
-        const r = await wb.updatePage(companyId, payload.id, payload);
-        const saved = ensureSectionIds(
-          withLiftedLayout(normalizePage(r.data || payload))
-        );
+        cancelQueuedPageSave(payload.id);
+        const queued = nextJsDraftSyncSnapshotRef.current;
+        const saved = isNextJsContentMode
+          ? await writeNextJsPage(payload)
+          : ensureSectionIds(withLiftedLayout(normalizePage((await wb.updatePage(companyId, payload.id, payload)).data || payload)));
         setPages((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
+        if (isNextJsContentMode && queued !== nextJsDraftSyncSnapshotRef.current) return;
         setEditing(saved);
+        if (isNextJsContentMode) setPageSettingsDirty(false);
         setMsg(t("manager.visualBuilder.messages.saved"));
         if (applyPageStyleToAll) {
           await applyStyleToAllPagesNow();
@@ -6521,6 +6552,8 @@ const autoProvisionIfEmpty = useCallback(
   }, [
     applyPageStyleToAll,
     applyStyleToAllPagesNow,
+    cancelQueuedPageSave,
+    writeNextJsPage,
     companyId,
     editing,
     setEditing,
@@ -6647,6 +6680,16 @@ const autoProvisionIfEmpty = useCallback(
       );
       const payload = serializePage(snapshot);
 
+      if (isNextJsContentMode && payload.id) {
+        if (cancelQueuedPageSave(payload.id)) {
+          const saved = await writeNextJsPage(payload);
+          setPages(prev => prev.map(page => page.id === saved.id ? saved : page));
+          replaceEditing(saved);
+        } else {
+          await draftWriter.pending(companyId, payload.id);
+        }
+      }
+
       // Existing Next.js page edits are persisted by the explicit Save action
       // and semantic draft sync. Publishing must not PUT the entire browser
       // snapshot again because another tab may have saved a newer revision.
@@ -6742,6 +6785,7 @@ const autoProvisionIfEmpty = useCallback(
       setBusy(false);
     }
   }, [
+    cancelQueuedPageSave, draftWriter, isNextJsContentMode, replaceEditing, writeNextJsPage,
     applyBrandingFromServer,
     companyId,
     currentDesignFamily,
@@ -7697,6 +7741,10 @@ const autoProvisionIfEmpty = useCallback(
             };
             const merged = { ...base, ...bulkPatch };
             const payload = serializePage(ensureSectionIds(withLiftedLayout(merged)));
+            if (isNextJsContentMode) {
+              cancelQueuedPageSave(payload.id);
+              return writeNextJsPage(payload);
+            }
             const r = await wb.updatePage(companyId, payload.id, payload);
             return ensureSectionIds(
               withLiftedLayout(normalizePage(r.data || payload))
@@ -9653,30 +9701,10 @@ const autoProvisionIfEmpty = useCallback(
                           alignItems: "start",
                         }}
                       >
-                        {semanticModuleChoices
-                          .filter((choice) => choice.group === group)
-                          .map((choice) => (
-                            <Button
-                              key={`${choice.slot}-${choice.type}`}
-                              variant="outlined"
-                              onClick={() => addSemanticModule(choice.type, choice.slot)}
-                              sx={{ justifyContent: "flex-start", minHeight: 72, textAlign: "left", borderRadius: 0.75 }}
-                            >
-                              <Stack spacing={0.5} alignItems="flex-start">
-                                <Typography variant="subtitle2">{choice.label}</Typography>
-                                <Typography variant="caption" color="text.secondary">
-                                  {choice.type === "latestArticles"
-                                    ? "Auto-fills from published blog posts"
-                                    : (choice.slotLabel || getSemanticSlotDisplayLabel(choice.slot))}
-                                </Typography>
-                                {choice.type === "latestArticles" ? (
-                                  <Typography variant="caption" color="text.secondary">
-                                    {choice.slotLabel || getSemanticSlotDisplayLabel(choice.slot)}
-                                  </Typography>
-                                ) : null}
-                              </Stack>
-                            </Button>
-                          ))}
+                        <BuilderSectionPicker
+                          choices={semanticModuleChoices.filter(choice => choice.group === group)}
+                          onAdd={(type, slot) => addSemanticModule(type, slot)}
+                        />
                       </Box>
                     </Box>
                   ))}
@@ -9860,6 +9888,7 @@ const addSemanticModule = useCallback(
         ? createIronEmberProjectGalleryModule(editing)
         : createSemanticModule(moduleType, editing, nextSlot);
 
+    created.settings = { ...created.settings, builderPlacementVersion: 1 };
     const insertModule = (currentModules) => {
       const ordered = currentModules
         .map((module, index) => ({ ...module, order: Number.isFinite(Number(module.order)) ? Number(module.order) : index }))
@@ -9952,9 +9981,15 @@ const duplicateSemanticModule = useCallback(
     updateSemanticModules((currentModules) => {
       const source = currentModules.find((module) => module.id === moduleId);
       if (!source) return currentModules;
+      const allowed = getCompatibleModuleChoices(currentStyleKey, editingPageKind, currentModules);
+      if (!allowed.some(choice => choice.slot === source.slot && choice.type === source.type)) {
+        setUnsupportedModuleWarning("This section has reached its limit for this position.");
+        return currentModules;
+      }
       const copy = {
         ...JSON.parse(JSON.stringify(source)),
         id: createSemanticModule(source.type, editing, source.slot).id,
+        settings: { ...source.settings, builderPlacementVersion: 1 },
         enabled: source.enabled !== false,
       };
       const nextModules = [...currentModules];
@@ -9964,7 +9999,7 @@ const duplicateSemanticModule = useCallback(
       return nextModules;
     });
   },
-  [editing, updateSemanticModules]
+  [currentStyleKey, editingPageKind, editing, updateSemanticModules]
 );
 
 const moveSemanticModule = useCallback(
@@ -11601,6 +11636,12 @@ function renderInspectorColumn({
           Editing {isIronEmberInnerPageHero ? "Hero" : semanticModuleDisplayLabel(selectedSemanticModule)}
           {selectedSemanticModule.slot ? ` in ${selectedSemanticModule.slot}` : ""}.
         </Alert>
+        {["maison-serein", "modern-gradient", "iron-ember", "ivory-studio"].includes(normalizedNextThemeKey) &&
+          selectedSemanticModule.settings?.builderPlacementVersion === 1 &&
+          ["richText", "featureStory", "faq", "cta", "bookingCta", "contactForm"].includes(selectedSemanticModule.type) && (
+            <SectionColors value={selectedSemanticModule.settings.sectionStyleV1}
+              onChange={sectionStyleV1 => updateSelectedSemanticModuleSettings({ sectionStyleV1 })} />
+          )}
         {!isIronEmberInnerPageHero && ["richText", "services", "reviews", "faq", "gallery", "selectedCuts", "map", "contactForm", "contactIntro", "contactDetails", "hoursLocation", "locations", "cta", "bookingCta", "team", "pricing", "stats", "trustRail", "serviceAreas", "beforeAfter", "portfolio", "process", "featureStory", "latestArticles", "video", "proofBand", "reviewSummary", "schedule"].includes(selectedSemanticModule.type) ? (
           <TextField
             size="small"

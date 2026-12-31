@@ -216,6 +216,7 @@ export const SEMANTIC_SLOT_LABELS = {
   "blog.primaryContent": "Blog content",
   "blog.supporting": "Blog supporting",
   "blog.finalCta": "Blog call to action",
+  "generic.intro": "Page intro",
   "generic.primaryContent": "Page content",
   "generic.supporting": "Supporting content",
   "generic.faq": "Questions and answers",
@@ -319,13 +320,20 @@ export function getCompatibleSlots(themeKey, pageKind) {
 export function getCompatibleModuleChoices(themeKey, pageKind, modules = []) {
   const slotRules = getCompatibleSlots(themeKey, pageKind);
   const counts = {};
+  const slotCounts = {};
+  const existing = new Set();
   (modules || []).forEach((module) => {
+    existing.add(module.type);
+    slotCounts[module.slot] = (slotCounts[module.slot] || 0) + 1;
     const key = `${module.slot || ""}:${module.type || ""}`;
     counts[key] = (counts[key] || 0) + 1;
   });
   const choices = [];
   Object.entries(slotRules).forEach(([slot, rule]) => {
+    if (slot === "generic.primaryContent" && slotCounts[slot] >= rule.maxInstances) return;
     (rule.allowedModuleTypes || []).forEach((moduleType) => {
+      if (["hero", "latestArticles", "selectedCuts"].includes(moduleType) && existing.has(moduleType)) return;
+      if (slot === "services.list" && counts[slot + ":services"]) return;
       const currentCount = counts[`${slot}:${moduleType}`] || 0;
       if (rule.maxInstances && currentCount >= rule.maxInstances) return;
       choices.push({
