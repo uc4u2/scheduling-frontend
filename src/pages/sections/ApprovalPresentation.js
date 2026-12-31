@@ -7,7 +7,7 @@ const names = {
   employee_permissions: "Employee permissions", employee_availability: "Booking availability",
   workforce_availability: "Working hours", time_entry: "Time entry", company_profile: "Business settings",
   employee: "Employee profile", booking: "Booking", booking_payment: "Booking payment",
-  website_page: "Website page", customer: "Customer", leave: "Leave request",
+  website_page: "Website page", featureStory: "Feature", richText: "Text", primaryCta: "Main button", customer: "Customer", leave: "Leave request",
   estimate: "Estimate", invoice: "Invoice", attendance_review: "Attendance", shift_swap: "Shift swap",
   current: "Current", before: "Current", after: "After approval", proposed: "Proposed",
   date: "Date", start_date: "From", end_date: "Through", start_time: "Starts", end_time: "Ends",
@@ -64,9 +64,33 @@ export function titleFor(item) {
   return action.length ? label(action.join("_")) + " · " + label(subject) : label(item.target?.type || "Request");
 }
 
+// Show the exact copy and destinations a manager is authorizing, including
+// punctuation and literal words that general-purpose summaries abbreviate.
+function websiteDraftLines(preview) {
+  const lines = [preview.effect, preview.theme].filter(Boolean);
+  function append(value, name) {
+    if (Array.isArray(value)) {
+      value.forEach((entry, index) => append(entry, name + " " + (index + 1)));
+    } else if (value && typeof value === "object") {
+      Object.entries(value).forEach(([key, child]) => append(child, label(key)));
+    } else if (value != null && value !== "") {
+      lines.push(name + " · " + value);
+    }
+  }
+  preview.pages.forEach(page => {
+    lines.push(page.action + " · " + page.title + " · /" + page.slug);
+    const { title, action, slug, ...changes } = page;
+    append(changes, "");
+  });
+  return lines;
+}
+
 const hidden = /(^|_)(id|ids|uuid|hash|revision|fingerprint|version|token|secret|password|key|ref|json|url|path|utc|handoff|handoffs|run_id|internal|correlation|signature|digest|metadata|requires_transfer_confirmation|action|target_version|updated_at)$/i;
 
 export function previewLines(preview, locale) {
+  if (preview?.action === "Prepare private website drafts" && Array.isArray(preview.pages)) {
+    return websiteDraftLines(preview);
+  }
   const lines = [];
   function visit(value, key, prefix) {
     if (value == null || value === "" || hidden.test(key)) return;

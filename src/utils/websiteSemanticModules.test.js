@@ -204,6 +204,16 @@ describe("website semantic modules", () => {
     expect(getThemeModuleManifest("eldora-dark")).toBeTruthy();
     expect(getThemeModuleManifest("motion-editorial")).toBeTruthy();
     expect(getThemeModuleManifest("finwise")).toBeTruthy();
+    for (const key of ["eldora-dark", "aerogrid-hvac"]) {
+      expect(getCompatibleSlots(key, "generic")["generic.finalCta"].allowedModuleTypes).toContain("bookingCta");
+      expect(getCompatibleSlots(key, "maintenance")).toEqual(getCompatibleSlots(key, "generic"));
+    }
+    expect(getThemeModuleManifest("ivory-studio").pages).toEqual(getThemeModuleManifest("iron-ember").pages);
+    expect(getCompatibleSlots("ivory-studio", "generic")["generic.intro"].allowedModuleTypes).toContain("hero");
+    expect(getCompatibleSlots("psychology-studio", "home")["home.afterFinalCta"]).toEqual({
+      allowedModuleTypes: ["faq", "process", "cta"], maxInstances: 3, fallbackSlot: "home.finalCta",
+    });
+    expect(getCompatibleSlots("modern-gradient", "home")["home.afterFinalCta"]).toBeUndefined();
     expect(getThemeModuleManifest("iron-ember")).toBeTruthy();
     expect(getThemeModuleManifest("clear-clinic")).toBeTruthy();
     expect(getThemeModuleManifest("harbor-line")).toBeTruthy();

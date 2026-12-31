@@ -370,3 +370,22 @@ test("website approval shows the change and requires the manager to review the e
     decision: "approve", execution_input: { review_hash: "website-proof" },
   }));
 });
+
+test("site draft review displays original copy and destinations for every page", async () => {
+  mockOperations.mockResolvedValue({ items: [pending({
+    tool_name: "website_stage_site", target: { type: "website" }, review_hash: "site-proof",
+    preview: { action: "Prepare private website drafts", pages: [
+      { action: "New hidden page", title: "Studio", slug: "studio", sections: [
+        { section: "cta", body: "Suite #12", primaryCta: { label: "Visit", href: "/contact" } },
+      ] },
+      { action: "Prepare edits", title: "Home", slug: "home", sections: [
+        { before: { heading: "Welcome" }, after: { heading: "Studio opening" } },
+      ] },
+    ] },
+  })] });
+  render(<AiAssistantApprovalsPage />);
+  expect(await screen.findByText(/Suite #12/)).toBeInTheDocument();
+  expect(screen.getByText(/\/contact/)).toBeInTheDocument();
+  expect(screen.getByText(/Studio opening/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Approve/ })).toBeDisabled();
+});

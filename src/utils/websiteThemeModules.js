@@ -76,11 +76,35 @@ const SHARED_PAGES = {
   },
 };
 
+const HVAC_CONTENT_PAGE = {
+  slotRules: {
+    "generic.primaryContent": {
+      allowedModuleTypes: ["richText", "featureStory", "serviceAreas", "gallery", "portfolio", "faq", "process", "map", "contactForm"],
+      maxInstances: 8,
+      required: true,
+    },
+    "generic.supporting": {
+      allowedModuleTypes: ["richText", "featureStory", "serviceAreas", "gallery", "portfolio", "faq", "process", "map", "reviews", "trustRail"],
+      maxInstances: 6,
+      fallbackSlot: "generic.primaryContent",
+    },
+    "generic.faq": { allowedModuleTypes: ["faq"], maxInstances: 2, fallbackSlot: "generic.supporting" },
+    "generic.finalCta": { allowedModuleTypes: ["cta", "bookingCta", "contactForm"], maxInstances: 2, fallbackSlot: "generic.supporting" },
+  },
+};
+const HVAC_PAGES = {
+  ...SHARED_PAGES,
+  generic: HVAC_CONTENT_PAGE,
+  maintenance: HVAC_CONTENT_PAGE,
+  "service-areas": HVAC_CONTENT_PAGE,
+  faq: HVAC_CONTENT_PAGE,
+};
+
 function ironEmberContentPage(introSlot) {
   return {
     slotRules: {
       [introSlot]: { allowedModuleTypes: ["hero", "richText", "featureStory"], maxInstances: 1 },
-      "generic.primaryContent": { allowedModuleTypes: ["richText", "faq", "gallery", "map", "cta", "reviews", "contactForm", "featureStory"], maxInstances: 8 },
+      "generic.primaryContent": { allowedModuleTypes: ["richText", "faq", "gallery", "map", "cta", "reviews", "contactForm", "featureStory", "serviceAreas", "locations"], maxInstances: 8 },
     },
   };
 }
@@ -172,6 +196,7 @@ export const SEMANTIC_SLOT_LABELS = {
   "home.afterServices": "After main content",
   "home.beforeContact": "Before footer",
   "home.finalCta": "Final call to action",
+  "home.afterFinalCta": "After the final call to action",
   "home.selectedCuts": "Selected Cuts",
   "about.intro": "About intro",
   "about.story": "About story",
@@ -192,6 +217,9 @@ export const SEMANTIC_SLOT_LABELS = {
   "blog.supporting": "Blog supporting",
   "blog.finalCta": "Blog call to action",
   "generic.primaryContent": "Page content",
+  "generic.supporting": "Supporting content",
+  "generic.faq": "Questions and answers",
+  "generic.finalCta": "Final call to action",
 };
 
 export function getSemanticSlotDisplayLabel(slot) {
@@ -209,11 +237,12 @@ export function getThemeModuleDisplayLabel(themeKey, moduleType, slot) {
 
 export const WEBSITE_THEME_MODULE_MANIFESTS = {
   "modern-gradient": { themeKey: "modern-gradient", pages: SHARED_PAGES },
-  "eldora-dark": { themeKey: "eldora-dark", pages: SHARED_PAGES },
-  "aerogrid-hvac": { themeKey: "aerogrid-hvac", pages: SHARED_PAGES },
+  "eldora-dark": { themeKey: "eldora-dark", pages: HVAC_PAGES },
+  "aerogrid-hvac": { themeKey: "aerogrid-hvac", pages: HVAC_PAGES },
   "motion-editorial": { themeKey: "motion-editorial", pages: SHARED_PAGES },
   finwise: { themeKey: "finwise", pages: SHARED_PAGES },
   "iron-ember": { themeKey: "iron-ember", pages: IRON_EMBER_PAGES },
+  "ivory-studio": { themeKey: "ivory-studio", pages: IRON_EMBER_PAGES },
   "clear-clinic": { themeKey: "clear-clinic", pages: SHARED_PAGES },
   "harbor-line": { themeKey: "harbor-line", pages: SHARED_PAGES },
   "still-bloom": { themeKey: "still-bloom", pages: SHARED_PAGES },
@@ -232,7 +261,18 @@ export const WEBSITE_THEME_MODULE_MANIFESTS = {
   "velora-house": { themeKey: "velora-house", pages: SHARED_PAGES },
   "forge-motion": { themeKey: "forge-motion", pages: FORGE_MOTION_PAGES },
   "touchline-club": { themeKey: "touchline-club", pages: SHARED_PAGES },
-  "psychology-studio": { themeKey: "psychology-studio", pages: SHARED_PAGES },
+  "psychology-studio": {
+    themeKey: "psychology-studio",
+    pages: {
+      ...SHARED_PAGES,
+      home: {
+        slotRules: {
+          ...SHARED_PAGES.home.slotRules,
+          "home.afterFinalCta": { allowedModuleTypes: ["faq", "process", "cta"], maxInstances: 3, fallbackSlot: "home.finalCta" },
+        },
+      },
+    },
+  },
 };
 
 export function getThemeModuleManifest(themeKey) {

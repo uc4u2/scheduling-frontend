@@ -124,6 +124,7 @@ const NEXTJS_PAGE_STYLE_THEME_CAPABILITIES = {
   "motion-editorial": { lightDarkPreference: "dark", specialFields: ["typographyScale"], typographyScale: 1.05 },
   finwise: { lightDarkPreference: "light", buttonTreatment: "soft" },
   "iron-ember": { lightDarkPreference: "dark" },
+  "ivory-studio": { lightDarkPreference: "light" },
   "clear-clinic": { lightDarkPreference: "light" },
   "harbor-line": { lightDarkPreference: "dark", specialFields: ["typographyScale"], typographyScale: 1.05 },
   "still-bloom": { lightDarkPreference: "light", specialFields: ["typographyScale"], typographyScale: 1.05 },

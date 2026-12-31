@@ -474,6 +474,8 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
         {!loading && visible.filter(item => !assignments.includes(item)).map((item) => {
           const href = employeeOnly ? null : recordHref(item);
           const previewUrl = !employeeOnly && item.target?.type === "website_page" && builderPreview(item.result?.preview_url);
+          const draftPages = !employeeOnly && item.tool_name === "website_stage_site" && Array.isArray(item.result?.pages)
+            ? item.result.pages.filter(page => builderPreview(page?.preview_url)) : [];
           const checkout = !employeeOnly && httpsUrl(item.result?.checkout_url);
           const hosted = !employeeOnly && httpsUrl(item.result?.url);
           const itemHandoffs = employeeOnly ? [] : handoffs(item.preview);
@@ -539,7 +541,12 @@ export default function AiAssistantApprovalsPage({ employeeOnly = false }) {
               )}
               {previewUrl &&
                 <Button component="a" href={previewUrl}>Open in Visual Site Builder</Button>}
-              {href && !previewUrl && <Button component="a" href={href}>Open {label(item.target.type).toLowerCase()}</Button>}
+              {draftPages.map(page => (
+                <Button key={page.page_id} component="a" href={builderPreview(page.preview_url)}>
+                  Open {page.slug} in Visual Site Builder
+                </Button>
+              ))}
+              {href && !previewUrl && !draftPages.length && <Button component="a" href={href}>Open {label(item.target.type).toLowerCase()}</Button>}
               {checkout && (
                 <Button component="a" href={checkout} target="_blank" rel="noopener noreferrer">
                   {t("settings.aiAssistants.approvals.openHostedPage", "Open the Schedulaa checkout page")}
