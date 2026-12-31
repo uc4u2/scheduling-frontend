@@ -11,7 +11,7 @@ const mockTransactionalShell = jest.fn(({ children }) => children);
 jest.mock("react-router-dom", () => ({
   useNavigate: () => mockNavigate,
   useParams: () => ({ slug: "sale", productId: "77" }),
-  useSearchParams: () => [new URLSearchParams()],
+  useSearchParams: () => [new URLSearchParams(globalThis.location.search)],
 }), { virtual: true });
 
 jest.mock("../../utils/api", () => ({
@@ -54,6 +54,17 @@ describe("ProductDetails", () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  test.each([
+    ["/sale/products/77", "/sale/basket"],
+    ["/products/77", "/basket"],
+  ])("opens the transactional basket from an embedded product at %s", async (path, target) => {
+    window.history.replaceState({}, "", `${path}?embed=1&site=sale&mode=light`);
+    mockApiGet.mockResolvedValue({ data: { id: 77, name: "Studio cream", price: 20, qty_on_hand: 4 } });
+    render(<ProductDetails />);
+    fireEvent.click(await screen.findByRole("button", { name: "Go to basket" }));
+    expect(mockNavigate).toHaveBeenCalledWith(`${target}?embed=1&mode=light&site=sale`);
   });
 
   test("keeps existing product behavior without empty accordions and formats price with business currency", async () => {

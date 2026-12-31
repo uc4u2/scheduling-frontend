@@ -142,12 +142,20 @@ const ProductDetails = ({ slugOverride }) => {
       const val = searchParams.get(key);
       if (val) qs.set(key, val);
     });
+    // Embedded purchases run in the transactional router, which matches
+    // a basket pathname. The legacy page query opens the full tenant site.
+    if (qs.get("embed") === "1") {
+      qs.delete("page");
+      qs.set("site", slug);
+      const base = pathParts[0] === "products" ? "" : `/${encodeURIComponent(slug)}`;
+      return `${base}/basket?${qs.toString()}`;
+    }
     const query = qs.toString();
     if (isCustomDomain) {
       return query ? `/basket?${query}` : "/basket";
     }
     return query ? `/${slug}?${query}` : `/${slug}`;
-  }, [slug, searchParams, isCustomDomain]);
+  }, [slug, searchParams, isCustomDomain, pathParts]);
 
   const productsHref = useMemo(() => {
     if (!slug) return "";
