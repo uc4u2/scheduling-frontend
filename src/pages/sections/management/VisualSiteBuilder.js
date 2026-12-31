@@ -107,6 +107,7 @@ import { SCHEMA_REGISTRY } from "../../../components/website/schemas";
 import SchemaInspector from "../../../components/website/SchemaInspector";
 
 /** Moved out pieces */
+import { InspectorColumn, hexToRgba, normalizeHexColor, parseCssColor } from "../../../components/website/BuilderInspector";
 import SectionInspector, { ImageField, VideoField } from "../../../components/website/BuilderInspectorParts";
 import { NEW_BLOCKS } from "../../../components/website/BuilderBlockTemplates";
 import {
@@ -116,7 +117,6 @@ import {
   safeSections,
 } from "../../../components/website/BuilderPageUtils";
 import {
-  candidateSemanticFieldPaths,
   createIronEmberProjectGalleryModule,
   createSemanticModule,
   inferPageKind,
@@ -159,6 +159,7 @@ import {
 } from "../../../utils/websiteBlogBlueprint";
 import {
   getCompatibleModuleChoices,
+  getCompatibleSlots,
   getThemeModuleDisplayLabel,
   getSemanticSlotDisplayLabel,
   getPageManifest,
@@ -3396,6 +3397,8 @@ export default function VisualSiteBuilder({ companyId: companyIdProp, initialBui
   const nextJsDraftSyncSnapshotRef = useRef(null);
   const brandingDraftUpdatedAtRef = useRef(null);
   const [pages, setPages] = useState([]);
+  const [assistantTheme, setAssistantTheme] = useState(null);
+  const [quickPage, setQuickPage] = useState(null);
   const [checkpoints, setCheckpoints] = useState([]);
   const [protectedCheckpointCount, setProtectedCheckpointCount] = useState(0);
   const [checkpointName, setCheckpointName] = useState("");
@@ -3484,7 +3487,7 @@ const [brandingErr, setBrandingErr] = useState("");
     [defaultThemeOverrides]
   );
 
-  const hasDraftChanges = Boolean(siteSettings?.has_unpublished_changes);
+  const hasDraftChanges = Boolean(siteSettings?.has_unpublished_changes || pages.some(page => page.assistant_draft_revision));
   const resolvedFooterContact = useMemo(() => {
     const profile = companyProfile || siteSettings?.company || {};
     return {
@@ -3526,6 +3529,7 @@ const [brandingErr, setBrandingErr] = useState("");
   });
   const currentRendererEngine = builderRendererMode;
   const currentVisualThemeKey =
+    assistantTheme ||
     siteSettings?.settings_draft?.visual_theme_key ||
     siteSettings?.draft?.visual_theme_key ||
     siteSettings?.visual_theme_key ||
@@ -3750,7 +3754,7 @@ useEffect(() => {
         const statusRequest = wb.getStatus(companyId).catch(() => null);
         const [settingsRes, pagesRes, profileRes] = await Promise.all([
           wb.getSettings(companyId),
-          wb.listPages(companyId),
+          wb.listPages(companyId, { assistantDraft: true }),
           api
             .get("/admin/company-profile", {
               headers: { "X-Company-Id": String(companyId) },
@@ -3762,6 +3766,8 @@ useEffect(() => {
           Array.isArray(pagesRes?.data) ? pagesRes.data :
           (pagesRes?.data?.items || []);
 
+        const draftTheme = pagesRes?.data?.assistant_theme || null;
+        setAssistantTheme(draftTheme);
         const settingsPayload = settingsRes?.data ?? settingsRes ?? null;
         const profilePayload = profileRes?.data?.company || profileRes?.data || null;
         setCompanyProfile(profilePayload && typeof profilePayload === "object" ? profilePayload : null);
@@ -3838,7 +3844,10 @@ useEffect(() => {
           }
         }
 
-        const normalizedLegacy = await ensureLegacyBuilderPages(
+        if (!alive) return;
+        const normalizedLegacy = pagesList.some(page => page.assistant_draft_revision)
+          ? { pages: pagesList, settings: settingsPayload }
+          : await ensureLegacyBuilderPages(
           companyId,
           settingsPayload,
           pagesList,
@@ -3868,7 +3877,7 @@ useEffect(() => {
         // Persist one-time Latest Articles ensure for existing Next.js homes
         // that predate the automatic module (respects intentional removal meta).
         const homesToPersist = normalizedPages.filter((page) => {
-          if (!page?.id) return false;
+          if (!page?.id || page.assistant_draft_revision) return false;
           const kind = inferPageKind(page);
           if (kind !== "home") return false;
           const raw = (normalizedLegacy.pages || pagesList).find((candidate) => candidate?.id === page.id) || page;
@@ -5462,13 +5471,13 @@ async function applyStyleToAllPagesNow(overrideStyle = null) {
   setErr("");
   setMsg("");
   try {
-    const list = await wb.listPages(companyId);
-    const pagesList = Array.isArray(list?.data) ? list.data : list || [];
+    const list = await wb.listPages(companyId, { assistantDraft: true });
+    const pagesList = Array.isArray(list?.data) ? list.data : list.data?.items || list || [];
 
     for (const p of pagesList) {
       if (!p?.id || p.id === editing?.id) continue;
 
-      const full = await wb.getPage(companyId, p.id);
+      const full = await wb.getPage(companyId, p.id, { assistantDraft: true });
       const current = full?.data || full || p;
 
       const updated = writePageStyleProps(current, srcProps);
@@ -5996,6 +6005,7 @@ async function applyStyleToAllPagesNow(overrideStyle = null) {
         const res = await wb.createPreviewSession(companyId, {
           visual_theme_key: nextStyle.key,
           page_path: requestedPagePath,
+          assistant_draft: true,
         });
         const payload = res?.data || res || {};
         const token = payload?.token || "";
@@ -6342,8 +6352,9 @@ const autoProvisionIfEmpty = useCallback(
     setSiteSettings(settingsObj);
 
     // 2) pages
-    let res = await wb.listPages(cid);
-    let pgRaw = (res.data || []).map(normalizePage);
+    let res = await wb.listPages(cid, { assistantDraft: true });
+    setAssistantTheme(res.data?.assistant_theme || null);
+    let pgRaw = (res.data?.items || res.data || []).map(normalizePage);
 
     // 3) if empty → import real template first, then reload pages
     const selectedWebsiteSettings =
@@ -6386,7 +6397,9 @@ const autoProvisionIfEmpty = useCallback(
       }
     }
 
-    const normalizedLegacy = await ensureLegacyBuilderPages(cid, settingsObj, pgRaw, {
+    const normalizedLegacy = pgRaw.some(page => page.assistant_draft_revision)
+      ? { pages: pgRaw, settings: settingsObj }
+      : await ensureLegacyBuilderPages(cid, settingsObj, pgRaw, {
       isIronEmberNextWebsite,
       provisionNextPublicBuilderPages,
       nextJsThemeKey,
@@ -7154,6 +7167,7 @@ const autoProvisionIfEmpty = useCallback(
           });
         } else {
           const pageRes = await wb.listPages(companyId);
+          setAssistantTheme(null);
           const pg = (pageRes?.data || []).map((p) =>
             ensureSectionIds(withLiftedLayout(normalizePage(p)))
           );
@@ -7769,10 +7783,11 @@ const autoProvisionIfEmpty = useCallback(
         if (next.seo_title) next.seo_title = prefixDuplicate(next.seo_title, "Page");
         if (next.og_title) next.og_title = prefixDuplicate(next.og_title, "Page");
         next.canonical_path = "";
+        next.published = false;
+        next.show_in_menu = false;
+        next.is_homepage = false;
+        delete next.assistant_draft_revision;
         if (isWebsiteBlogArticlePage(next)) {
-          next.published = false;
-          next.show_in_menu = false;
-          next.is_homepage = false;
           next = withWebsiteBlogReviewFlag(next, "seoReviewed", false);
           next = withWebsiteBlogReviewFlag(next, "mobilePreviewReviewed", false);
         }
@@ -8474,9 +8489,55 @@ const autoProvisionIfEmpty = useCallback(
       .sort((a, b) => new Date(b.updated_at || b.created_at || 0) - new Date(a.updated_at || a.created_at || 0));
   }, [articleSearch, articleStatusFilter, pages, trashedPages]);
 
+  const quickSlots = getCompatibleSlots(currentStyleKey, "generic");
+  const landingSlot = Object.keys(quickSlots).find(slot => quickSlots[slot].allowedModuleTypes.includes("hero"));
+  const quickCreate = async () => {
+    const title = quickPage.title.trim();
+    const slug = slugifyWebsiteArticle(quickPage.slug || title);
+    if (!title || title.length > 200 || !slug || slug.length > 100 ||
+        ["book", "booking", "cart", "checkout", "basket", "login", "my-bookings", "preview", "account"].includes(slug) ||
+        inferPageKind({ slug, is_homepage: false }) !== "generic" ||
+        pages.some(page => page.slug.toLowerCase() === slug)) {
+      setErr("Choose a unique page name and address.");
+      return;
+    }
+    const page = { ...emptyPage(), title, menu_title: title, slug, published: false, show_in_menu: false };
+    const modules = [];
+    if (quickPage.layout === "landing" && landingSlot) {
+      modules.push({ ...createSemanticModule("hero", page, landingSlot),
+        content: { heading: title, subheading: "" } });
+    }
+    if (quickPage.layout !== "blank") {
+      modules.push({ ...createSemanticModule("richText", page, "generic.primaryContent"),
+        content: { heading: title, body: "" } });
+      if (quickPage.layout === "landing") {
+        modules.push({ ...createSemanticModule("cta", page, "generic.primaryContent"),
+          content: { heading: "Get in touch", primaryCta: { label: "Contact us", href: "/contact" } } });
+      }
+    }
+    page.content.modules = modules.map((module, order) => ({ ...module, order }));
+    setBusy(true);
+    setErr("");
+    try {
+      const response = await wb.createPage(companyId, serializePage(page));
+      const saved = ensureSectionIds(withLiftedLayout(normalizePage(response.data)));
+      setPages(previous => [...previous, saved]);
+      setQuickPage(null);
+      await openBuilderPage(saved);
+    } catch (e) {
+      setErr(t("manager.visualBuilder.errors.savePage"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const inspectorProps = {
+    render: renderInspectorColumn, selectedModuleFieldPath, selectedModuleId,
+    overlayGradientValue: safeSections(editing)[selectedBlock]?.props?.overlayGradient || "",
+  };
   const LeftColumn = (
     <Stack spacing={1.5}>
-      <InspectorColumn />
+      <InspectorColumn {...inspectorProps} />
       <CollapsibleSection
         id="builder-pages-list"
         title="All pages & menu"
@@ -8784,6 +8845,11 @@ const autoProvisionIfEmpty = useCallback(
           </>
         ) : null}
       </Menu>
+      {isNextJsContentMode && quickSlots["generic.primaryContent"] && (
+        <Button variant="outlined" disabled={busy} onClick={() => setQuickPage({ title: "", slug: "", layout: "story" })}>
+          New private page
+        </Button>
+      )}
       <Alert severity="info" sx={{ mt: 1 }}>
         Need another page? Visit the {" "}
         <Link component={RouterLink} to="/manager/website" underline="hover">
@@ -10108,7 +10174,7 @@ const openBuilderPage = useCallback(
         pageLike?.id &&
         (!pageLike?.content || !Array.isArray(pageLike?.content?.sections))
       ) {
-        const full = await wb.getPage(companyId, pageLike.id);
+        const full = await wb.getPage(companyId, pageLike.id, { assistantDraft: true });
         nextPage = full?.data || full || pageLike;
       }
       const lifted = ensureSectionIds(withLiftedLayout(nextPage));
@@ -10988,79 +11054,11 @@ const CanvasColumn = (
 
 
 
-function InspectorColumn({ floating = false } = {}) {
-  const clamp01 = (n) => {
-    const num = Number(n);
-    if (!Number.isFinite(num)) return 0;
-    return Math.max(0, Math.min(1, num));
-  };
-  const toHexByte = (n) =>
-    Math.max(0, Math.min(255, Math.round(Number(n) || 0)))
-      .toString(16)
-      .padStart(2, "0");
-  const normalizeHexColor = (hex) => {
-    if (typeof hex !== "string") return "";
-    let s = hex.trim();
-    if (!s) return "";
-    if (!s.startsWith("#")) return s;
-    let h = s.slice(1);
-    if (h.length === 3) {
-      h = h
-        .split("")
-        .map((c) => c + c)
-        .join("");
-    } else if (h.length === 4) {
-      h = h
-        .slice(0, 3)
-        .split("")
-        .map((c) => c + c)
-        .join("");
-    } else if (h.length === 8) {
-      h = h.slice(0, 6);
-    }
-    if (h.length < 6) h = h.padEnd(6, "0");
-    return `#${h.toLowerCase()}`;
-  };
-  const hexToRgba = (hex, opacity = 1) => {
-    const norm = normalizeHexColor(hex);
-    if (!norm || !norm.startsWith("#")) return norm || "";
-    const h = norm.slice(1);
-    const r = parseInt(h.slice(0, 2), 16);
-    const g = parseInt(h.slice(2, 4), 16);
-    const b = parseInt(h.slice(4, 6), 16);
-    return `rgba(${r}, ${g}, ${b}, ${clamp01(opacity)})`;
-  };
-  const parseCssColor = (css, fallbackOpacity = 1) => {
-    const base = { hex: "#ffffff", opacity: clamp01(fallbackOpacity) };
-    if (!css || typeof css !== "string") return base;
-    const str = css.trim();
-    if (!str) return base;
-    if (str.toLowerCase() === "transparent") {
-      return { hex: "#000000", opacity: 0 };
-    }
-    const rgba = /^rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\)$/i.exec(str);
-    if (rgba) {
-      const r = Number(rgba[1]);
-      const g = Number(rgba[2]);
-      const b = Number(rgba[3]);
-      const a = rgba[4] != null ? parseFloat(rgba[4]) : base.opacity;
-      return {
-        hex: `#${toHexByte(r)}${toHexByte(g)}${toHexByte(b)}`,
-        opacity: clamp01(a),
-      };
-    }
-    if (str.startsWith("#")) {
-      const raw = str.slice(1);
-      let alpha = base.opacity;
-      if (raw.length === 4) {
-        alpha = parseInt(raw[3] + raw[3], 16) / 255;
-      } else if (raw.length === 8) {
-        alpha = parseInt(raw.slice(6, 8), 16) / 255;
-      }
-      return { hex: normalizeHexColor(str), opacity: clamp01(alpha) };
-    }
-    return base;
-  };
+function renderInspectorColumn({
+  floating, cardShadowBuilderOpen, setCardShadowBuilderOpen,
+  heroShadowBuilderOpen, setHeroShadowBuilderOpen, overlayAngle, setOverlayAngle,
+  overlayStops, setOverlayStops, themeResettableTypes,
+}) {
   const shadowPresets = [
     { key: "none", label: "None", value: "" },
     { key: "soft", label: "Soft", value: "0 8px 24px rgba(0,0,0,0.12)" },
@@ -11159,43 +11157,10 @@ function InspectorColumn({ floating = false } = {}) {
 
   const selectedBlockObj = safeSections(editing)[selectedBlock] || {};
   const selectedSemanticModule = selectedModule;
-  useEffect(() => {
-    if (!selectedModuleFieldPath) return;
-    const timer = window.setTimeout(() => {
-        const selector = candidateSemanticFieldPaths(selectedModuleFieldPath)
-          .map(
-            (fieldPath) =>
-            `[data-module-field-path="${fieldPath}"], [data-module-field-path="${fieldPath}"] input, [data-module-field-path="${fieldPath}"] textarea, [data-module-field-path="${fieldPath}"] button`
-          )
-        .join(", ");
-      const field = selector ? document.querySelector(selector) : null;
-      if (field && typeof field.focus === "function") {
-        field.closest("[data-module-field-path]")?.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        });
-        field.focus();
-      }
-    }, 60);
-    return () => window.clearTimeout(timer);
-  }, [selectedModuleFieldPath, selectedSemanticModule?.id]);
   const selectedProps = selectedBlockObj?.props || {};
-  const themeResettableTypes = useMemo(
-    () =>
-      new Set([
-        "videoStorySplit",
-        "stats",
-        "logoCarousel",
-        "serviceGrid",
-        "featurePillars",
-        "featureStories",
-        "testimonialTiles",
-      ]),
-    []
-  );
   const canResetSelectedBlockTheme =
     selectedBlock >= 0 && themeResettableTypes.has(selectedBlockObj?.type);
-  const resetSelectedBlockToSiteTheme = useCallback(() => {
+  const resetSelectedBlockToSiteTheme = () => {
     if (selectedBlock < 0) return;
     const clearCardFields = (card = {}, keys = []) => {
       const next = { ...(card || {}) };
@@ -11291,14 +11256,14 @@ function InspectorColumn({ floating = false } = {}) {
     });
     setMsg("Reset block colors to follow the active site theme.");
     setErr("");
-  }, [selectedBlock, setEditing]);
-  const filteredSchemaForBlock = useMemo(() => {
+  };
+  const filteredSchemaForBlock = (() => {
     if (!schemaForBlock || !schemaForBlock.fields) return schemaForBlock;
     const filteredFields = schemaForBlock.fields.filter(
       (field) => !["overlayGradient", "brightness"].includes(field.name)
     );
     return { ...schemaForBlock, fields: filteredFields };
-  }, [schemaForBlock]);
+  })();
   const hasBackgroundImage =
     selectedProps.backgroundUrl || selectedProps.image || selectedProps.backgroundImage;
   const cardShadowPreset = matchShadowPreset(selectedProps.cardShadow)?.key || "custom";
@@ -11314,8 +11279,6 @@ function InspectorColumn({ floating = false } = {}) {
     const next = { ...heroShadowValues, ...patch };
     setBlockProp(selectedBlock, "heroHeadingShadow", buildTextShadow(next));
   };
-  const [cardShadowBuilderOpen, setCardShadowBuilderOpen] = useState(false);
-  const [heroShadowBuilderOpen, setHeroShadowBuilderOpen] = useState(false);
   const overlayGradientPresets = [
     { key: "none", label: "None", value: "" },
     {
@@ -11344,48 +11307,6 @@ function InspectorColumn({ floating = false } = {}) {
     overlayGradientPresets.find((p) => p.value === overlayGradientValue)?.key || "custom";
   const isGradientValid = (val) =>
     !val || /^linear-gradient\(/i.test(val.trim());
-  const parseGradient = (val) => {
-    const fallback = {
-      angle: 180,
-      stops: [
-        { color: "#000000", stop: 15, opacity: 0.35 },
-        { color: "#000000", stop: 100, opacity: 0.6 },
-      ],
-    };
-    if (!val || typeof val !== "string") return fallback;
-    const match = /linear-gradient\(([^,]+),(.+)\)/i.exec(val);
-    if (!match) return fallback;
-    const angle = Number(String(match[1]).replace("deg", "").trim());
-    const parts = match[2]
-      .split(",")
-      .map((p) => p.trim())
-      .filter(Boolean);
-    const stops = parts.slice(0, 3).map((p, idx) => {
-      const seg = p.split(/\s+/);
-      const colorStr = seg[0];
-      const stop = seg[1] ? Number(seg[1].replace("%", "")) : idx === 0 ? 0 : 100;
-      const parsed = parseCssColor(colorStr, 0.35);
-      return {
-        color: parsed.hex || "#000000",
-        opacity: parsed.opacity,
-        stop: Number.isFinite(stop) ? stop : idx === 0 ? 0 : 100,
-      };
-    });
-    return {
-      angle: Number.isFinite(angle) ? angle : fallback.angle,
-      stops: stops.length >= 2 ? stops : fallback.stops,
-    };
-  };
-  const [overlayAngle, setOverlayAngle] = useState(180);
-  const [overlayStops, setOverlayStops] = useState([
-    { color: "#000000", stop: 0, opacity: 0.35 },
-    { color: "#000000", stop: 100, opacity: 0.6 },
-  ]);
-  useEffect(() => {
-    const parsed = parseGradient(overlayGradientValue);
-    setOverlayAngle(parsed.angle);
-    setOverlayStops(parsed.stops);
-  }, [overlayGradientValue]);
   const buildOverlayGradient = (angle, stops) => {
     const parts = stops
       .filter((s) => s.color)
@@ -14046,7 +13967,7 @@ if (authError) {
           anchorSide="right"
           onClose={() => setSemanticFloatingInspectorOpen(false)}
         >
-          <InspectorColumn floating />
+          <InspectorColumn {...inspectorProps} floating />
         </FloatingInspector.Panel>
       ) : null}
       {!isNextJsContentMode && <FloatingInspector.Panel
@@ -14076,7 +13997,7 @@ if (authError) {
         sx={{ display: { lg: "none" } }}
       >
         <Box sx={{ width: { xs: "90vw", sm: 420 }, maxWidth: 480, p: 2 }}>
-          <InspectorColumn />
+          <InspectorColumn {...inspectorProps} />
         </Box>
       </Drawer>
 
@@ -14188,6 +14109,30 @@ if (authError) {
         </DialogActions>
       </Dialog>
 
+      <Dialog open={Boolean(quickPage)} onClose={() => setQuickPage(null)} fullWidth maxWidth="xs">
+        <DialogTitle>New private page</DialogTitle>
+        {quickPage && <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            <TextField label="Page title" autoFocus value={quickPage.title}
+              onChange={event => setQuickPage({ ...quickPage, title: event.target.value })} />
+            <TextField label="Page address" value={quickPage.slug} placeholder={slugifyWebsiteArticle(quickPage.title)}
+              onChange={event => setQuickPage({ ...quickPage, slug: event.target.value })} />
+            <TextField select label="Starting layout" value={quickPage.layout}
+              onChange={event => setQuickPage({ ...quickPage, layout: event.target.value })}>
+              <MenuItem value="story">Text section</MenuItem>
+              {landingSlot && quickSlots["generic.primaryContent"].allowedModuleTypes.includes("cta") &&
+                pages.some(page => page.slug === "contact" && page.published) &&
+                <MenuItem value="landing">Landing page with a contact button</MenuItem>}
+              <MenuItem value="blank">Blank page</MenuItem>
+            </TextField>
+            <Typography variant="body2">This page stays hidden from visitors and navigation until you publish it.</Typography>
+          </Stack>
+        </DialogContent>}
+        <DialogActions>
+          <Button onClick={() => setQuickPage(null)}>Cancel</Button>
+          <Button variant="contained" disabled={busy || !quickPage?.title.trim()} onClick={quickCreate}>Create draft</Button>
+        </DialogActions>
+      </Dialog>
       <Dialog
         open={newArticleDialogOpen}
         onClose={() => !busy && setNewArticleDialogOpen(false)}

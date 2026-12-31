@@ -22,6 +22,7 @@ export const emptyPage = () => ({
 export function normalizePage(p = {}) {
   return {
     id: p.id,
+    ...(p.assistant_draft_revision ? { assistant_draft_revision: p.assistant_draft_revision } : {}),
     title: p.title || "",
     slug: p.slug || "",
     menu_title: p.menu_title || p.title || "",

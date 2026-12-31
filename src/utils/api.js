@@ -1689,14 +1689,17 @@ export const wb = {
     websiteAdmin.publish(is_live, { companyId }),
 
   // PAGES (CRUD)
-  listPages: (companyId, { locale, status } = {}) =>
+  listPages: (companyId, { locale, status, assistantDraft = false } = {}) =>
     api.get(`/api/website/pages`, {
-      params: { ...(locale ? { locale } : {}), ...(status ? { status } : {}), _ts: Date.now(), company_id: companyId }, // cache-bust + explicit company param
+      params: { ...(assistantDraft ? { assistant_draft: 1 } : {}), ...(locale ? { locale } : {}), ...(status ? { status } : {}), _ts: Date.now(), company_id: companyId }, // cache-bust + explicit company param
       headers: { "X-Company-Id": companyId },
     }),
 
-  getPage: (companyId, id) =>
-    api.get(`/api/website/pages/${id}`, { headers: { "X-Company-Id": companyId } }),
+  getPage: (companyId, id, { assistantDraft = false } = {}) =>
+    api.get(`/api/website/pages/${id}`, {
+      headers: { "X-Company-Id": companyId },
+      params: assistantDraft ? { assistant_draft: 1 } : {},
+    }),
 
   createPage: (companyId, body) =>
     api.post(`/api/website/pages`, body, { headers: { "X-Company-Id": companyId } }),

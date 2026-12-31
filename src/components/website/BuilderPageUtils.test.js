@@ -27,3 +27,10 @@ test("AI builder links resolve only an existing page within the selected company
   expect(previewPageFromQuery(pages, 36, "?previewPage=2")).toBeNull();
   expect(previewPageFromQuery(pages, 36, "?previewCompany=36&previewPage=2x")).toBeNull();
 });
+
+test("retains both revisions when opening an assistant overlay", () => {
+  const page = normalizePage({ id: 3, updated_at: "2026-12-01T10:00:00", assistant_draft_revision: "2026-12-01T10:15:00" });
+  expect(page.updated_at).toBe("2026-12-01T10:00:00");
+  expect(page.assistant_draft_revision).toBe("2026-12-01T10:15:00");
+  expect(normalizePage({ id: 4 })).not.toHaveProperty("assistant_draft_revision");
+});

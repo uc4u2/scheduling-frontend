@@ -72,11 +72,16 @@ function websiteDraftLines(preview) {
     if (Array.isArray(value)) {
       value.forEach((entry, index) => append(entry, name + " " + (index + 1)));
     } else if (value && typeof value === "object") {
-      Object.entries(value).forEach(([key, child]) => append(child, label(key)));
+      Object.entries(value).forEach(([key, child]) => {
+        const field = label(key);
+        append(child, name ? name + " · " + field : field);
+      });
     } else if (value != null && value !== "") {
       lines.push(name + " · " + value);
     }
   }
+  if (preview.settings) append(preview.settings, "");
+  if (preview.booking_destination) lines.push("Booking · " + preview.booking_destination);
   preview.pages.forEach(page => {
     lines.push(page.action + " · " + page.title + " · /" + page.slug);
     const { title, action, slug, ...changes } = page;
