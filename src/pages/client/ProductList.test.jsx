@@ -70,7 +70,10 @@ describe("ProductListEmbedded", () => {
     });
   });
 
+  afterEach(() => jest.restoreAllMocks());
+
   test("shows business-currency pricing and new badge without changing existing catalog cards", async () => {
+    jest.spyOn(Date, "now").mockReturnValue(Date.parse("2026-07-21T12:00:00Z"));
     render(<ProductListEmbedded slug="sale" />);
 
     expect(await screen.findByText("Maple Pendant")).toBeInTheDocument();
