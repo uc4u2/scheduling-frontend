@@ -149,17 +149,23 @@ describe("SettingsAiAssistants", () => {
     });
     mockActivity.mockResolvedValue({ items: [] });
     render(<SettingsAiAssistants />);
-    expect(await screen.findByText(/Subscription.*Active/i)).toBeTruthy();
-    expect(screen.getByText("Example assistant")).toBeVisible();
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(await screen.findByText(/Subscription.*active/i)).toBeTruthy();
+
     expect(screen.queryByText("Manager access")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /advanced settings/i }));
     expect(screen.getAllByText(/Salon/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/not yet verified/i)).toBeTruthy();
+
     expect(screen.getByText("Manager access")).toBeTruthy();
     expect(screen.getByText(/New authorization required/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Connected Assistants" }));
+    expect(screen.getByText("Example assistant")).toBeVisible();
+    expect(screen.getByText(/not yet verified/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Manage / }));
+    fireEvent.click(screen.getByRole("button", { name: /advanced settings/i }));
     expect(await screen.findByText(/Granted OAuth scopes/i)).toBeTruthy();
     expect(screen.getByText(/not provider verification/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Manage access" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update Access" }));
     expect(await screen.findByText(/Choose the access to request/i)).toBeTruthy();
     expect(screen.getByText(/Still missing/i)).toBeTruthy();
     expect(screen.getAllByText(/Create and update customers/i).length).toBeGreaterThan(0);
@@ -183,6 +189,7 @@ describe("SettingsAiAssistants", () => {
     });
     mockActivity.mockResolvedValue({ items: [] });
     render(<SettingsAiAssistants />);
+    fireEvent.click(await screen.findByRole("button", { name: "Connect Assistant" }));
     const link = await screen.findByRole("button", { name: /copy connection link/i });
     expect(screen.queryByText("https://example.test/mcp/tenant")).toBeNull();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
@@ -203,6 +210,7 @@ describe("SettingsAiAssistants", () => {
     render(<SettingsAiAssistants />);
     expect(await screen.findByText("Unlock AI Assistant")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Upgrade to Starter" }).getAttribute("href")).toBe("/manager/settings?tab=billing");
+    fireEvent.click(screen.getByRole("button", { name: /^Manage / }));
     expect(screen.getByRole("button", { name: "Disconnect" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /copy connection link/i })).toBeNull();
   });
@@ -307,6 +315,7 @@ test("a manager can enable and immediately disable only their own connection", a
   mockPolicy.mockResolvedValueOnce({ ...own, automatic: { ...automatic, enabled: true, tools: ["shifts_assign"] } })
     .mockResolvedValueOnce(own);
   render(<SettingsAiAssistants />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Manage / }));
   fireEvent.click(await screen.findByRole("button", { name: "Set up automatic execution" }));
   fireEvent.click(screen.getByRole("radio", { name: "Customize automatic permissions" }));
   const assign = screen.getByRole("checkbox", { name: "Assign shifts" });
@@ -337,6 +346,7 @@ test("existing automatic permissions are preserved without adding newly eligible
     profile: "manager", permissions: { is_manager: true }, mcp_url: "https://example.test/mcp/tenant", connections: [own] });
   mockPolicy.mockResolvedValue(own);
   render(<SettingsAiAssistants />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Manage / }));
   fireEvent.click(await screen.findByRole("button", { name: "Change automatic execution" }));
   expect(screen.getByRole("dialog")).toHaveTextContent("Current setting · Automatic execution enabled");
   expect(screen.getByRole("dialog")).toHaveTextContent("Proposed setting");
@@ -350,6 +360,8 @@ test("existing automatic permissions are preserved without adding newly eligible
   fireEvent.click(screen.getByRole("checkbox", { name: "Send individual emails" }));
   fireEvent.click(screen.getByRole("checkbox", { name: /accept responsibility/ }));
   fireEvent.click(screen.getByRole("button", { name: "Save automatic execution" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(mockPolicy).toHaveBeenLastCalledWith("own", {
     enabled: true, tools: ["shifts_assign", "client_email_send"], acknowledged: true, version: "v1",
@@ -370,12 +382,15 @@ test("editing review mode is reversible until saved and the overflow disconnect 
   mockStatus.mockResolvedValue({ enabled: true, eligible: true, profile: "manager", permissions: { is_manager: true },
     mcp_url: "https://example.test/mcp/tenant", connections: [connection, { ...connection, id: "other", reported_client_name: "ChatGPT" }] });
   render(<SettingsAiAssistants />);
-  fireEvent.click((await screen.findAllByRole("button", { name: "Change automatic execution" }))[0]);
+  fireEvent.click((await screen.findAllByRole("button", { name: /^Manage / }))[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Change automatic execution" }));
   fireEvent.click(screen.getByRole("radio", { name: "Ask before making changes" }));
   expect(screen.getByRole("dialog")).toHaveTextContent("Current setting · Automatic execution enabled");
   expect(screen.getByRole("radio", { name: "Ask before making changes" })).toBeChecked();
   expect(screen.getByRole("button", { name: "Save review mode" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(mockPolicy).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "More actions for ChatGPT" }));
@@ -425,6 +440,7 @@ test("action permissions can be granted, revoked and reset independently", async
     .mockResolvedValueOnce(connection("ask", "v3")).mockResolvedValueOnce(connection("disabled", "v4"))
     .mockResolvedValueOnce(connection("ask", "v5"));
   render(<SettingsAiAssistants />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Manage / }));
   fireEvent.click(await screen.findByText("Action permissions"));
   fireEvent.click(screen.getByRole("radio", { name: "Always allow" }));
   expect(screen.getByRole("button", { name: "Always allow" })).toBeDisabled();
@@ -468,6 +484,7 @@ test("business preset omits disabled actions and requires separate website autho
     mcp_url: "https://example.test/mcp/tenant", connections: [own] });
   mockPolicy.mockReset().mockResolvedValue(own);
   render(<SettingsAiAssistants />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Manage / }));
   fireEvent.click(await screen.findByRole("button", { name: "Set up automatic execution" }));
   fireEvent.click(screen.getByRole("radio", { name: "Automatically execute authorized actions" }));
   expect(screen.getByRole("dialog")).not.toHaveTextContent("Add a note");
@@ -487,4 +504,35 @@ test("business preset omits disabled actions and requires separate website autho
     enabled: true, acknowledged: true, website_acknowledged: true, version: "v3",
     tools: ["shifts_assign", "client_email_send", "website_edit", "website_publish"],
   }));
+});
+
+
+test("distinguishes connections by date and keeps execution details in the selected drawer", async () => {
+  const connection = {
+    state: "verified", verified: true, reported_client_name: "Grok", owned_by_self: true,
+    automatic: { enabled: true, tools: ["shifts_assign"], options: [
+      { key: "scheduling", label: "Team", actions: [{ tool: "shifts_assign", description: "Assign shifts" }] },
+    ] },
+  };
+  mockStatus.mockResolvedValue({
+    profile: "manager", enabled: true, eligible: true, permissions: { is_manager: true, is_owner: true },
+    mcp_url: "https://example.test/mcp/tenant", scopes_offered: [], pending_approval_count: 102,
+    connections: [
+      { ...connection, id: "first-connector", created_at: "2026-12-01T12:00:00Z" },
+      { ...connection, id: "second-connector", created_at: "2026-12-18T12:00:00Z", automatic: { enabled: false } },
+    ],
+  });
+  mockActivity.mockResolvedValue({ items: [] });
+  render(<SettingsAiAssistants />);
+  const buttons = await screen.findAllByRole("button", { name: /Manage Grok Connected/ });
+  expect(buttons).toHaveLength(2);
+  expect(buttons[0].getAttribute("aria-label")).not.toBe(buttons[1].getAttribute("aria-label"));
+  expect(screen.queryByText(/first-connector/)).toBeNull();
+  expect(screen.queryByText(/Assign shifts/)).toBeNull();
+  expect(screen.getByText("99+")).toBeVisible();
+  fireEvent.click(buttons[0]);
+  expect(await screen.findByText("Automatically allowed actions")).toBeVisible();
+  expect(screen.getByText(/Assign shifts/)).not.toBeVisible();
+  fireEvent.click(screen.getByText("Automatically allowed actions"));
+  expect(screen.getByText(/Assign shifts/)).toBeVisible();
 });

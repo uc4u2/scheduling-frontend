@@ -4,6 +4,7 @@ import {
   AccordionDetails,
   AccordionSummary,
   Alert,
+  Avatar,
   Box,
   Button,
   Chip,
@@ -23,6 +24,12 @@ import {
   Switch,
   Typography,
 } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import SmartToyOutlined from "@mui/icons-material/SmartToyOutlined";
+import FactCheckOutlined from "@mui/icons-material/FactCheckOutlined";
+import BoltOutlined from "@mui/icons-material/BoltOutlined";
+import HistoryOutlined from "@mui/icons-material/HistoryOutlined";
+import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import CloseIcon from "@mui/icons-material/Close";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
@@ -42,13 +49,6 @@ function availableGroups(automatic) {
     ...group, actions: group.actions.filter(action => !blocked.has(action.tool)),
   })).filter(group => group.actions.length);
 }
-
-const stateColor = (state) => {
-  if (state === "verified") return "success";
-  if (state === "authorized") return "info";
-  if (state === "expired" || state === "disconnected") return "warning";
-  return "default";
-};
 
 const sectionSx = {
   border: 1,
@@ -149,18 +149,14 @@ function ConnectionAccess({ connection, onUpdate }) {
   }[access.matching_preset] || access.matching_preset;
   const connected = access.areas.filter(area => area.connected);
   const missing = access.areas.filter(area => !area.connected);
-  const last = connection.last_successful_assistant_request_at;
   return (
     <Stack spacing={0.5} sx={{ mt: 1 }}>
-      <Typography variant="body2">{connection.account_display_name} · {matchingPreset}</Typography>
+      <Typography variant="body2">{matchingPreset}</Typography>
       <Typography variant="body2">Access to {connected.length} of {access.areas.length} business areas</Typography>
       <Typography variant="body2">{connected.map(area => area.name).join(" · ")}</Typography>
       {missing.length > 0 && <Typography variant="body2" color="text.secondary">
         Restricted areas · {missing.map(area => area.name).join(" · ")}
       </Typography>}
-      <Typography variant="body2" color="text.secondary">
-        Last activity · {last ? new Date(last).toLocaleString() : "No successful requests yet"}
-      </Typography>
       <Box component="details" sx={{ typography: "body2" }}>
         <summary>Manage Permissions</summary>
         {access.areas.map(area => <Box key={area.name} sx={{ mt: 1 }}>
@@ -220,7 +216,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState(null);
   const approvalCount = useContext(PendingApprovalContext) ?? status?.pending_approval_count;
-  const [activity, setActivity] = useState([]);
+  const [activity, setActivity] = useState(null);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const [message, setMessage] = useState(null);
@@ -231,6 +227,9 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
   const [policyConnection, setPolicyConnection] = useState(null);
   const [disconnectMenu, setDisconnectMenu] = useState(null);
   const [automatic, setAutomatic] = useState(null);
+  const [panel, setPanel] = useState("Connected Assistants");
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [managedId, setManagedId] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [showLink, setShowLink] = useState(false);
   const [desiredProfileKey, setDesiredProfileKey] = useState("manager");
@@ -267,10 +266,10 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
       setStatus(payload);
       setShowLink(false);
       if (payload.profile !== "employee" && payload.eligible === true && !payload.configuration_error) {
-        const history = await tenantAssistant.activity().catch(() => ({ items: [] }));
-        setActivity(history.items || []);
+        const history = await tenantAssistant.activity().catch(() => null);
+        setActivity(history?.items ?? null);
       } else {
-        setActivity([]);
+        setActivity(null);
       }
     } catch (error) {
       const code = error?.response?.status;
@@ -332,6 +331,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
     setMessage(null);
     try {
       await tenantAssistant.disconnect(connectionId);
+      setManagedId(null);
       await load();
       setMessage({
         severity: "success",
@@ -428,7 +428,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
   const canConnect = status.eligible === true && !status.configuration_error && Boolean(status.mcp_url) &&
     (employee ? Boolean(scope) : Boolean(status.permissions));
   const setup = canConnect && (
-    <Box sx={sectionSx}>
+    <Box sx={employee ? sectionSx : { overflowWrap: "anywhere" }}>
       <Stack direction={{ xs: "column", md: "row" }} spacing={2} justifyContent="space-between" alignItems={{ md: "center" }}>
         <Box sx={{ overflowWrap: "anywhere" }}>
           <Typography variant="h6" fontWeight={700} component="h2">
@@ -595,11 +595,72 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
   const missingDesiredScopes = desiredScopes.filter((scope) => !grantedScopes.has(scope));
   const activeConnections = (status.connections || []).filter((connection) => connection.state !== "disconnected");
   const previousConnections = (status.connections || []).filter((connection) => connection.state === "disconnected");
-
-
+  const managed = activeConnections.find(connection => connection.id === managedId);
+  const connected = activeConnections.filter(connection => eligible && ["verified", "authorized"].includes(connection.state));
+  const autoCount = connected.filter(connection => connection.automatic?.enabled ||
+    connection.automatic?.actions?.some(action => action.mode === "always")).length;
+  const pending = Number.isSafeInteger(approvalCount) && approvalCount >= 0 ? approvalCount : null;
+  const sections = [
+    ["Connected Assistants", SmartToyOutlined, connected.length, "Connections"],
+    ["Approvals", FactCheckOutlined, pending, "Pending approvals"],
+    ["Activity History", HistoryOutlined, activity?.length, "Recent events"],
+    ["Settings", SettingsOutlined],
+  ];
+  const summaries = [sections[0], sections[1], ["Connected Assistants", BoltOutlined, autoCount, "Automatic execution"], sections[2]];
+  const disconnectAllowed = connection => connection.owned_by_self || status.permissions?.is_owner;
+  const assistantName = connection => connection.reported_client_name || t("settings.aiAssistants.unknownClient", "Unknown");
+  const connectionDate = connection => {
+    const created = dateText(connection.created_at);
+    const ambiguous = activeConnections.some(other => other.id !== connection.id &&
+      assistantName(other) === assistantName(connection) && dateText(other.created_at) === created);
+    const reference = ambiguous ? "Ref. " + connection.id.slice(-6) : "";
+    return [created && "Connected " + created, reference].filter(Boolean).join(" · ");
+  };
+  const statusChip = connection => (
+    <Chip size="small" variant="outlined"
+      sx={{ mt: .5, maxWidth: "100%", height: "auto",
+        color: !eligible || connection.state === "expired" ? "#92400e" : connection.verified ? "#166534" : "#1e40af",
+        bgcolor: !eligible || connection.state === "expired" ? "#fffbeb" : connection.verified ? "#f0fdf4" : "#eff6ff",
+        "& .MuiChip-label": { whiteSpace: "normal", py: .25 } }}
+      label={connection.state === "expired" ? "Expired" : !eligible ? "Paused"
+        : connection.verified ? "Verified" : "Authorized, not yet verified"} />
+  );
+  const executionLabel = connection => {
+    if (!eligible || connection.state === "expired") return "Paused";
+    const policy = connection.automatic;
+    if (!policy) return "—";
+    if (policy.enabled) return "Automatic";
+    const allowed = policy.actions?.filter(action => action.mode === "always").length;
+    return allowed ? allowed + " always allowed" : "Review first";
+  };
+  const renderNavigation = ([name, Icon, count, title], summary = false) => {
+    const approvals = name === "Approvals";
+    const selected = !summary && panel === name;
+    const link = approvals ? { component: "a", href: "/manager/ai-assistant-approvals" } : { onClick: () => setPanel(name) };
+    return (
+      <Button key={summary ? title : name} {...link} aria-current={selected ? "page" : undefined}
+        sx={{
+          minWidth: 0, minHeight: 44, gap: 1, color: selected ? "primary.main" : "text.primary",
+          textTransform: "none", justifyContent: "flex-start", textAlign: "left",
+          ...(summary ? { ...sectionSx, p: { xs: 1.25, sm: 2 }, alignItems: "center", gap: 1.5 }
+            : { px: 1.5, bgcolor: selected ? "action.selected" : "transparent" }),
+        }}>
+        <Box sx={{ display: "flex", color: approvals && pending > 0 ? "warning.main" : "primary.main",
+          ...(summary && { bgcolor: "action.hover", borderRadius: 1, p: 1, display: { xs: "none", md: "flex" } }) }}>
+          <Icon fontSize="small" />
+        </Box>
+        {summary ? <Box>
+          <Typography sx={{ ...mutedTextSx, fontSize: ".8rem", lineHeight: 1.3 }}>{title}</Typography>
+          <Typography sx={{ fontSize: "1.5rem", fontWeight: 700, lineHeight: 1.3, mt: .5 }}>{count ?? "—"}</Typography>
+        </Box> : <Typography variant="body2" fontWeight={selected ? 700 : 500}>{name}</Typography>}
+        {!summary && approvals && pending > 0 && <Chip size="small" label={pending > 99 ? "99+" : pending}
+          sx={{ color: "#9a3412", bgcolor: "#ffedd5", fontWeight: 800 }} />}
+      </Button>
+    );
+  };
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1000, mx: "auto", pb: 2, minWidth: 0 }}>
+    <Stack spacing={2} sx={{ maxWidth: 1200, mx: "auto", pb: 2, minWidth: 0, overflowWrap: "anywhere" }}>
       <AssistantHelpDrawer
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
@@ -700,10 +761,28 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
           </Button>
         </DialogActions>
       </Dialog>
-      {message && <Alert severity={message.severity}>{message.text}</Alert>}
-      <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
-        {t("settings.aiAssistants.title", "AI Assistant")}
-      </Typography>
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ sm: "center" }} justifyContent="space-between">
+        <Box>
+          <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
+            {t("settings.aiAssistants.title", "AI Assistant")}
+          </Typography>
+          <Typography sx={{ ...mutedTextSx, mt: .5 }}>Manage your connected assistants, permissions and automated actions.</Typography>
+        </Box>
+        {canConnect && <Button variant="contained" startIcon={<AddIcon />} sx={{ minHeight: 44, flexShrink: 0 }}
+          onClick={() => setSetupOpen(true)}>Connect Assistant</Button>}
+      </Stack>
+      {message && !setupOpen && !managed && <Alert severity={message.severity}>{message.text}</Alert>}
+      {canConnect && <Dialog open={setupOpen} onClose={() => setSetupOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Connect Assistant</DialogTitle>
+        <DialogContent>
+          {message && <Alert severity={message.severity} sx={{ mb: 2 }}>{message.text}</Alert>}
+          {setup}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={load}>Refresh connections</Button>
+          <Button onClick={() => setSetupOpen(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>}
       {subscriptionRequired && (
         <Box sx={sectionSx}>
           <Typography variant="h5" sx={{ fontWeight: 800 }}>{t("settings.aiAssistants.unlock", "Unlock AI Assistant")}</Typography>
@@ -739,129 +818,92 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
           {approvalCount === 1 ? "1 request needs your approval" : approvalCount + " requests need your approval"}
         </Alert>
       )}
-      {setup}
-      {approvalEmail}
-      {canManageConnections && (
-        <Stack spacing={1.25} sx={sectionSx}>
-          <Typography component="h2" sx={sectionTitleSx}>
-            {t("settings.aiAssistants.connected", "Connected assistants")}
-          </Typography>
-          {activeConnections.length === 0 && (
-            <Alert severity="info">
-              {eligible ? t("settings.aiAssistants.waiting", "Waiting for authorization. No assistant is connected yet.") : t("settings.aiAssistants.noConnections", "No assistant is connected.")}
-            </Alert>
-          )}
-          <Stack spacing={1.25}>
-          {activeConnections.map((connection) => (
-            <Box key={connection.id} sx={{ borderTop: 1, borderColor: "divider", pt: 1.5 }}>
-              <Stack spacing={1.5}>
-                <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                  <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                    <Typography sx={{ fontWeight: 650 }}>
-                      {connection.reported_client_name || t("settings.aiAssistants.unknownClient", "Unknown")}
-                    </Typography>
-                    <Chip size="small" variant="outlined" color={!eligible ? "warning" : stateColor(connection.state)}
-                      sx={{ color: "text.primary", "& .MuiChip-label": { color: "text.primary" } }}
-                      label={!eligible ? t("settings.aiAssistants.paused", "Paused")
-                        : connection.state === "expired" ? t("settings.aiAssistants.expired", "Expired")
-                        : connection.verified ? t("settings.aiAssistants.verified", "Connection verified")
-                        : t("settings.aiAssistants.authorizedOnly", "Authorized, not yet verified")} />
-                    {connection.automatic && (
-                      <Chip size="small" variant="outlined" color={connection.automatic.enabled ? "primary" : "default"}
-                        label={connection.automatic.enabled ? "Automatic execution enabled" : "Review before applying"}
-                        sx={{ maxWidth: "100%", height: "auto", "& .MuiChip-label": { whiteSpace: "normal", py: 0.25 } }} />
-                    )}
+      {canManageConnections && <>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" }, gap: 1.5 }}>
+          {summaries.map(item => renderNavigation(item, true))}
+        </Box>
+        <Box component="nav" aria-label="AI Assistant" sx={{ display: "flex", flexWrap: "wrap", gap: .5,
+          "& > .MuiButton-root": { flex: { xs: "1 1 45%", md: "0 1 auto" } } }}>
+          {sections.map(item => renderNavigation(item))}
+        </Box>
+        {panel === "Connected Assistants" && <Stack spacing={1.5}>
+          <Box sx={{ ...sectionSx, p: 0, containerType: "inline-size" }}>
+            {activeConnections.length === 0 && <Stack spacing={1} alignItems="center" sx={{ p: 4, textAlign: "center" }}>
+              <SmartToyOutlined color="primary" sx={{ fontSize: 36 }} />
+              <Typography component="h2" sx={sectionTitleSx}>No assistants connected</Typography>
+              {canConnect && <Typography sx={mutedTextSx}>Use Connect Assistant to get a connection link and choose access in your assistant.</Typography>}
+            </Stack>}
+            {activeConnections.map(connection => {
+              const name = assistantName(connection);
+              const duplicate = activeConnections.some(other => other.id !== connection.id && assistantName(other) === name);
+              const areas = connection.access?.areas;
+              const auto = connection.automatic;
+              const disabled = auto?.actions?.filter(action => action.mode === "disabled").length;
+              return (
+                <Box key={connection.id} sx={{
+                  display: "grid", alignItems: "center", px: 2, py: 1.75, gap: 1.5,
+                  gridTemplateColumns: "minmax(0, 1fr) auto",
+                  "& + &": { borderTop: 1, borderColor: "divider" },
+                  "@container (min-width: 540px)": { gridTemplateColumns: "repeat(3, minmax(0, 1fr))" },
+                  "@container (min-width: 850px)": { gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto" },
+                }}>
+                  <Stack direction="row" alignItems="flex-start" spacing={1.25} sx={{ gridColumn: "1 / -1", "@container (min-width: 540px)": { gridColumn: "1 / 3" },
+                    "@container (min-width: 850px)": { gridColumn: "auto" } }}>
+                    <Avatar sx={{ bgcolor: "action.selected", color: "primary.main", width: 38, height: 38 }}>
+                      {connection.reported_client_name ? name[0].toUpperCase() : <SmartToyOutlined />}
+                    </Avatar>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography fontWeight={650}>{name}</Typography>
+                      <Typography sx={mutedTextSx}>{connection.account_display_name || status.account?.display_name}</Typography>
+                      {duplicate && <Typography variant="caption" color="text.secondary" display="block">
+                        {connectionDate(connection)}
+                      </Typography>}
+                      {statusChip(connection)}
+                    </Box>
                   </Stack>
-                  {connection.access && <ConnectionAccess connection={connection}
-                    onUpdate={canConnect ? item => openAccess(connection, item) : null} />}
-                  {!connection.access && connection.connected_capabilities?.length > 0 && <Box component="details" sx={{ typography: "body2", my: 1 }}>
-                    <summary>Connected business tools</summary>
-                    {connection.connected_capabilities.map(group => <Typography variant="body2" key={group.name}>
-                      {group.name} · {[group.read && "View", group.direct && "Direct changes", group.review && "Request approval"].filter(Boolean).join(" · ")}
-                    </Typography>)}
-                    {!connection.scopes?.includes("bookings.manage") && <Typography variant="body2">
-                      {connection.scopes?.includes("bookings.read") ? "Appointment changes need additional permission."
-                        : "Appointment lookup needs permission. Reconnect with access to view appointments."}
-                    </Typography>}
-                    <Typography variant="body2">Changes to granted access require a new connection.</Typography>
-                  </Box>}
-                  {connection.automatic?.enabled && connection.automatic.options?.map(group => {
-                    const active = group.actions.filter(action => connection.automatic.tools.includes(action.tool));
-                    return active.length > 0 && <Typography key={group.key} variant="body2" sx={{ mt: 0.75 }}>
-                      <strong>{group.label}</strong> · {active.map(action => action.description).join(" ")}
-                    </Typography>;
-                  })}
-                  {!connection.access && connection.owned_by_self === false && <Typography sx={{ ...mutedTextSx, mt: 0.5 }}>{connection.account_display_name}</Typography>}
-                </Box>
-                {connection.owned_by_self && canConnect && connection.automatic?.actions?.length > 0 &&
-                  <ActionPermissions connection={connection} busy={Boolean(busyId)}
-                    onSave={change => setPolicy(connection, null, change)} />}
-                <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" alignItems="center"
-                  sx={{ "& .MuiButton-root": { minHeight: 38, maxWidth: "100%", whiteSpace: "normal" } }}>
-                  {connection.automatic?.enabled && connection.automatic.can_disable &&
-                    <Button variant="outlined" size="small" disabled={Boolean(busyId)}
-                      onClick={() => setPolicy(connection, null)}>Disable automatic execution</Button>}
-                  {connection.owned_by_self && canConnect && availableGroups(connection.automatic).length > 0 &&
-                    <Button variant="outlined" size="small" disabled={Boolean(busyId)}
-                      onClick={() => editPolicy(connection)}>
-                      {connection.automatic.enabled ? "Change automatic execution" : "Set up automatic execution"}
-                    </Button>}
-                  {connection.owned_by_self && connection.state !== "disconnected" && canConnect && (
-                    <Button variant="outlined" size="small" onClick={() => openAccess(connection)} disabled={busyId === connection.id}>
-                      {status.manager_presets ? "Update Access" : t("settings.aiAssistants.manageAccess", "Manage access")}
-                    </Button>
-                  )}
-                  {connection.state !== "disconnected" && (connection.owned_by_self || status.permissions?.is_owner) && (
-                    connection.automatic?.enabled && connection.owned_by_self && canConnect ? (
-                      <IconButton
-                        aria-label={`More actions for ${connection.reported_client_name || "this assistant"}`}
-                        aria-haspopup="menu" aria-expanded={disconnectMenu?.id === connection.id}
-                        disabled={Boolean(busyId)}
-                        onClick={event => setDisconnectMenu({ id: connection.id, anchor: event.currentTarget })}
-                      >
-                        <MoreHorizIcon />
-                      </IconButton>
-                    ) : (
-                      <Button color="warning" variant="outlined" size="small" disabled={Boolean(busyId)}
-                        onClick={() => disconnect(connection.id)}>
-                        {t("settings.aiAssistants.disconnect", "Disconnect")}
-                      </Button>
-                    )
-                  )}
-                </Stack>
-              </Stack>
-            </Box>
-          ))}
-          </Stack>
-          {previousConnections.length > 0 && <Accordion disableGutters elevation={0} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2, bgcolor: "action.hover", "&:before": { display: "none" } }}><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography sx={{ ...mutedTextSx, fontWeight: 700 }}>Previous connections ({previousConnections.length})</Typography></AccordionSummary><AccordionDetails sx={{ pt: 0 }}><Stack spacing={.75}>{previousConnections.map((connection) => <Box key={connection.id} sx={{ px: 1.25, py: 1, borderRadius: 1.5, bgcolor: "background.paper" }}><Typography sx={{ fontSize: ".85rem", fontWeight: 650 }}>{connection.account_display_name} · {connection.business_name}</Typography><Typography sx={{ ...mutedTextSx, fontSize: ".76rem" }}>Disconnected. It cannot access this business.</Typography></Box>)}</Stack></AccordionDetails></Accordion>}
-        </Stack>
-      )}
-      {canConnect && (
-        <>
-          <Typography variant="body2">{t("settings.aiAssistants.exampleRequest", "Try asking: ‘Add a new service to my website.’")}</Typography>
-          <Accordion disableGutters elevation={0} TransitionProps={{ unmountOnExit: true }} sx={{ border: 1, borderColor: "divider" }}>
-            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <Typography sx={sectionTitleSx}>{t("settings.aiAssistants.advancedSettings", "Advanced settings")}</Typography>
-            </AccordionSummary>
-            <AccordionDetails>
-              <Stack spacing={2}>
-                {connectionDetails}
-                {activeConnections.map(connection => (
-                  <Box key={connection.id} sx={{ overflowWrap: "anywhere" }}>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                    {t("settings.aiAssistants.reportedName", "Name reported by the connector (not verified)")}: {connection.reported_client_name || t("settings.aiAssistants.unknownClient", "Unknown")}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary" display="block">
-                    {t("settings.aiAssistants.lastRequest", "Last successful assistant request")}:{" "}
-                    {connection.last_successful_assistant_request_at || t("settings.aiAssistants.never", "Never")}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary" display="block">
-                    {t("settings.aiAssistants.effectivePermissions", "Granted OAuth scopes")}: {connection.scopes?.length ? connection.scopes.join(", ") : t("settings.aiAssistants.noPermissions", "None")}
-                  </Typography>
-                  {connection.local_protocol_checked_at && <Typography variant="caption" color="text.secondary" display="block">{t("settings.aiAssistants.localChecked", "Local protocol check recorded. This is not provider verification.")}</Typography>}
-                  {eligible && connection.owned_by_self && <Button size="small" variant="text" sx={{ mt: .75 }} onClick={() => protocolTest(connection.id)} disabled={busyId === connection.id}>Run connection diagnostic</Button>}
+                  <Box>
+                    <Typography variant="caption" color="text.secondary">Business access</Typography>
+                    <Typography variant="body2">{areas ? areas.filter(area => area.connected).length + " of " + areas.length + " areas"
+                      : connection.scopes ? connection.scopes.length + " permissions" : "—"}</Typography>
                   </Box>
-                ))}
+                  <Box>
+                    <Typography variant="caption" color="text.secondary">Execution</Typography>
+                    <Typography variant="body2">{executionLabel(connection)}</Typography>
+                    {disabled > 0 && <Typography variant="caption" color="text.secondary">{disabled} disabled</Typography>}
+                  </Box>
+                  <Box>
+                    <Typography variant="caption" color="text.secondary">Last activity</Typography>
+                    <Typography variant="body2">{connection.last_successful_assistant_request_at ? dateText(connection.last_successful_assistant_request_at) : "Never"}</Typography>
+                  </Box>
+                  <Stack direction="row" alignItems="center" justifyContent="flex-end" sx={{
+                    "@container (min-width: 540px) and (width < 850px)": { gridArea: "1 / 3" },
+                  }}>
+                    <Button variant="outlined" sx={{ minHeight: 40 }} onClick={() => setManagedId(connection.id)}
+                      aria-label={"Manage " + name + (duplicate ? " " + connectionDate(connection) : "")}>Manage</Button>
+                    {disconnectAllowed(connection) && <IconButton
+                      aria-label={"More actions for " + name + (duplicate ? " " + connectionDate(connection) : "")}
+                      aria-haspopup="menu" aria-expanded={disconnectMenu?.id === connection.id}
+                      disabled={Boolean(busyId)} onClick={event => setDisconnectMenu({ id: connection.id, anchor: event.currentTarget })}>
+                      <MoreHorizIcon />
+                    </IconButton>}
+                  </Stack>
+                </Box>
+              );
+            })}
+          </Box>
+          {previousConnections.length > 0 && <Accordion disableGutters elevation={0} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2, bgcolor: "action.hover", "&:before": { display: "none" } }}><AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography sx={{ ...mutedTextSx, fontWeight: 700 }}>Previous connections ({previousConnections.length})</Typography></AccordionSummary><AccordionDetails sx={{ pt: 0 }}><Stack spacing={.75}>{previousConnections.map((connection) => <Box key={connection.id} sx={{ px: 1.25, py: 1, borderRadius: 1.5, bgcolor: "background.paper" }}><Typography sx={{ fontSize: ".85rem", fontWeight: 650 }}>{[connection.account_display_name, connection.business_name].filter(Boolean).join(" · ")}</Typography><Typography sx={{ ...mutedTextSx, fontSize: ".76rem" }}>Disconnected. It cannot access this business.</Typography></Box>)}</Stack></AccordionDetails></Accordion>}
+        </Stack>}
+        {panel === "Settings" && <Stack spacing={2} sx={sectionSx}>
+          <Typography component="h2" sx={sectionTitleSx}>Settings</Typography>
+          {approvalEmail}
+          {canConnect && <>
+            <Typography variant="body2">{status.business?.name} · {status.account?.display_name}</Typography>
+            {status.subscription_status && <Typography variant="body2">Subscription · {status.subscription_status}</Typography>}
+            <Accordion disableGutters elevation={0} TransitionProps={{ unmountOnExit: true }} sx={{ border: 1, borderColor: "divider" }}>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />}>Advanced settings</AccordionSummary>
+              <AccordionDetails>
+                <Stack spacing={2}>
+                  {connectionDetails}
                 <Typography sx={mutedTextSx}>{status.business?.timezone}</Typography>
                 <Typography sx={sectionTitleSx}>{t("settings.aiAssistants.permissionOptions", "Access and permission options")}</Typography>
                 {profiles.map(profile => (
@@ -876,17 +918,14 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
                 <Button variant="outlined" sx={{ alignSelf: "flex-start" }} onClick={() => openAccess()}>
                   {t("settings.aiAssistants.requestAccess", "Request different access")}
                 </Button>
-              </Stack>
-            </AccordionDetails>
-          </Accordion>
-        </>
-      )}
-      {canConnect && (
-        <Accordion disableGutters elevation={0} TransitionProps={{ unmountOnExit: true }} sx={{ border: 1, borderColor: "divider" }}>
-          <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-            <Typography sx={sectionTitleSx}>{t("settings.aiAssistants.advancedActivity", "Activity history")}</Typography>
-          </AccordionSummary>
-          <AccordionDetails>
+                </Stack>
+              </AccordionDetails>
+            </Accordion>
+          </>}
+        </Stack>}
+        {panel === "Activity History" && <Stack sx={sectionSx}>
+          <Typography component="h2" sx={sectionTitleSx}>Activity history</Typography>
+          {activity === null ? <Typography sx={mutedTextSx}>Activity history is unavailable.</Typography> : <>
           <Divider sx={{ mb: 1 }} />
           {activity.length === 0 && (
             <Typography variant="body2" color="text.secondary">
@@ -907,9 +946,113 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
               </Typography>
             ))}
           </Stack>
-          </AccordionDetails>
-        </Accordion>
-      )}
+          </>}
+        </Stack>}
+      </>}
+      <Drawer anchor="right" open={Boolean(managed)} onClose={() => setManagedId(null)}
+        PaperProps={{ role: "dialog", "aria-label": "Manage assistant", sx: { width: "min(100%, 520px)", overflowWrap: "anywhere" } }}>
+        {managed && (() => {
+          const connection = managed;
+          return (
+          <Stack key={connection.id} spacing={2} sx={{ p: { xs: 2, sm: 3 } }}>
+            <Stack direction="row" alignItems="flex-start" justifyContent="space-between">
+              <Box>
+                <Typography variant="h6" component="h2" fontWeight={700}>{assistantName(connection)}</Typography>
+                {statusChip(connection)}
+                <Typography sx={mutedTextSx}>{[connection.account_display_name, connection.business_name].filter(Boolean).join(" · ")}</Typography>
+                {connection.created_at && <Typography sx={mutedTextSx}>{connectionDate(connection)}</Typography>}
+                <Typography sx={mutedTextSx}>Last activity · {dateText(connection.last_successful_assistant_request_at) || "Never"}</Typography>
+              </Box>
+              <IconButton aria-label="Close" onClick={() => setManagedId(null)}><CloseIcon /></IconButton>
+            </Stack>
+            {message && <Alert severity={message.severity}>{message.text}</Alert>}
+            <Divider />
+            <Stack direction="row" justifyContent="space-between" alignItems="center">
+              <Typography component="h3" sx={sectionTitleSx}>Business access</Typography>
+              {connection.owned_by_self && canConnect && (
+                <Button size="small" onClick={() => openAccess(connection)} disabled={Boolean(busyId)}>Update Access</Button>
+              )}
+            </Stack>
+            <Box>
+                  {connection.access && <ConnectionAccess connection={connection}
+                    onUpdate={canConnect ? item => openAccess(connection, item) : null} />}
+                  {!connection.access && connection.connected_capabilities?.length > 0 && <Box component="details" sx={{ typography: "body2", my: 1 }}>
+                    <summary>Connected business tools</summary>
+                    {connection.connected_capabilities.map(group => <Typography variant="body2" key={group.name}>
+                      {group.name} · {[group.read && "View", group.direct && "Direct changes", group.review && "Request approval"].filter(Boolean).join(" · ")}
+                    </Typography>)}
+                    {!connection.scopes?.includes("bookings.manage") && <Typography variant="body2">
+                      {connection.scopes?.includes("bookings.read") ? "Appointment changes need additional permission."
+                        : "Appointment lookup needs permission. Reconnect with access to view appointments."}
+                    </Typography>}
+                    <Typography variant="body2">Changes to granted access require a new connection.</Typography>
+                  </Box>}
+
+                  {!connection.access && !connection.connected_capabilities?.length && <Typography sx={mutedTextSx}>
+                    {connection.scopes?.length ? connection.scopes.length + " granted permissions" : "No permission details available"}
+                  </Typography>}
+            </Box>
+            <Divider />
+            <Typography component="h3" sx={sectionTitleSx}>Execution preferences</Typography>
+            <Typography variant="body2">{executionLabel(connection)}</Typography>
+            {connection.automatic?.enabled && <Box component="details" sx={{ typography: "body2" }}>
+              <summary>Automatically allowed actions</summary>
+              {connection.automatic.options?.map(group => {
+              const active = group.actions.filter(action => connection.automatic.tools?.includes(action.tool));
+              return active.length > 0 && <Typography key={group.key} variant="body2">
+                <strong>{group.label}</strong> · {active.map(action => action.description).join(" ")}
+              </Typography>;
+              })}
+            </Box>}
+            {connection.automatic?.actions?.length > 0 && <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>
+              {["ask", "always", "disabled"].map(mode => (
+                <Chip key={mode} size="small" variant="outlined" label={
+                  connection.automatic.actions.filter(action => action.mode === mode).length + " " +
+                  { ask: "Ask every time", always: "Always allow", disabled: "Disabled" }[mode]
+                } />
+              ))}
+            </Stack>}
+                {connection.owned_by_self && canConnect && connection.automatic?.actions?.length > 0 &&
+                  <ActionPermissions connection={connection} busy={Boolean(busyId)}
+                    onSave={change => setPolicy(connection, null, change)} />}
+                <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" alignItems="center"
+                  sx={{ "& .MuiButton-root": { minHeight: 38, maxWidth: "100%", whiteSpace: "normal" } }}>
+                  {connection.automatic?.enabled && connection.automatic.can_disable &&
+                    <Button variant="outlined" size="small" disabled={Boolean(busyId)}
+                      onClick={() => setPolicy(connection, null)}>Disable automatic execution</Button>}
+                  {connection.owned_by_self && canConnect && availableGroups(connection.automatic).length > 0 &&
+                    <Button variant="outlined" size="small" disabled={Boolean(busyId)}
+                      onClick={() => editPolicy(connection)}>
+                      {connection.automatic.enabled ? "Change automatic execution" : "Set up automatic execution"}
+                    </Button>}
+
+                  {disconnectAllowed(connection) && <Button color="warning" variant="outlined" size="small" disabled={Boolean(busyId)}
+                    onClick={() => disconnect(connection.id)}>Disconnect</Button>}
+                </Stack>
+            {canConnect && <Accordion disableGutters elevation={0} TransitionProps={{ unmountOnExit: true }} sx={{ border: 1, borderColor: "divider" }}>
+              <AccordionSummary expandIcon={<ExpandMoreIcon />}>Advanced settings</AccordionSummary>
+              <AccordionDetails>
+                  <Box key={connection.id} sx={{ overflowWrap: "anywhere" }}>
+                    <Typography variant="caption" color="text.secondary" display="block">Connection reference · {connection.id}</Typography>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    {t("settings.aiAssistants.reportedName", "Name reported by the connector (not verified)")}: {connection.reported_client_name || t("settings.aiAssistants.unknownClient", "Unknown")}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    {t("settings.aiAssistants.lastRequest", "Last successful assistant request")}:{" "}
+                    {connection.last_successful_assistant_request_at || t("settings.aiAssistants.never", "Never")}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    {t("settings.aiAssistants.effectivePermissions", "Granted OAuth scopes")}: {connection.scopes?.length ? connection.scopes.join(", ") : t("settings.aiAssistants.noPermissions", "None")}
+                  </Typography>
+                  {connection.local_protocol_checked_at && <Typography variant="caption" color="text.secondary" display="block">{t("settings.aiAssistants.localChecked", "Local protocol check recorded. This is not provider verification.")}</Typography>}
+                  {eligible && connection.owned_by_self && <Button size="small" variant="text" sx={{ mt: .75 }} onClick={() => protocolTest(connection.id)} disabled={busyId === connection.id}>Run connection diagnostic</Button>}
+                  </Box>
+              </AccordionDetails>
+            </Accordion>}
+          </Stack>
+          );
+        })()}
+      </Drawer>
       <Menu anchorEl={disconnectMenu?.anchor} open={Boolean(disconnectMenu)}
         onClose={() => setDisconnectMenu(null)}>
         <MenuItem disabled={Boolean(busyId)} sx={{ color: "warning.main" }} onClick={() => {
