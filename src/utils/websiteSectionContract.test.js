@@ -7,6 +7,9 @@ it.each(["modern-gradient", "ivory-studio", "aurelia", "maison-serein"])("keeps 
   const body = createSemanticModule("richText", page);
   expect(inferPageKind(page)).toBe("landing");
   expect(hero.slot).toBe("landing.hero");
+  expect(getCompatibleModuleChoices(theme, "landing", [hero])).toEqual(
+    expect.arrayContaining([expect.objectContaining({ type: "pricing", slot: "landing.body" })])
+  );
   expect(body.slot).toBe("landing.body");
   expect(getCompatibleModuleChoices(theme, "landing", [hero]).some(choice => choice.type === "hero")).toBe(false);
   expect(getCompatibleModuleChoices(theme, "landing", [hero, ...Array(8).fill(body)])).toEqual([]);

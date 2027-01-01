@@ -268,7 +268,7 @@ const LANDING_PAGE = {
     "landing.hero": { allowedModuleTypes: ["hero"], maxInstances: 1, required: true },
     "landing.body": {
       allowedModuleTypes: ["featureStory", "richText", "services", "process", "gallery", "team", "reviews", "faq",
-        "contactForm", "contactDetails", "hoursLocation", "locations", "cta", "bookingCta"],
+        "contactForm", "contactDetails", "hoursLocation", "locations", "cta", "bookingCta", "pricing"],
       maxInstances: 8,
       required: true,
     },
