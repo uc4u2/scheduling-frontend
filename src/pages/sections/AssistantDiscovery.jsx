@@ -34,7 +34,7 @@ const active = status => owned(status).filter(item => ["authorized", "verified"]
 
 function useCopy() {
   const { t } = useTranslation();
-  return (key, fallback) => t("settings.aiAssistants.discovery." + key, fallback);
+  return (key, fallback, options) => t("settings.aiAssistants.discovery." + key, fallback, options);
 }
 
 export function DiscoveryCard({ status, onOpen, home = false }) {
@@ -120,7 +120,11 @@ export function StarterPrompts({ status, websiteOnly = false, onAccess }) {
       </Typography>}
       {!cards.length && !limited && <Typography variant="body2">{text("none", "Review this assistant’s access to see what it can do.")}</Typography>}
       {cards.length > 0 && <>
-        <Typography variant="body2" color="text.secondary">{text("paste", "Copy a prompt and paste it into your connected assistant.")}</Typography>
+        <Typography variant="body2" color="text.secondary">
+          {websiteOnly
+            ? text("websitePaste", "Choose a task below and copy its prompt. Open {{assistant}} and paste the prompt into a chat.", { assistant: name(connection) })
+            : text("paste", "Copy a prompt and paste it into your connected assistant.")}
+        </Typography>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", sm: "repeat(2,minmax(0,1fr))", lg: websiteOnly ? "repeat(2,minmax(0,1fr))" : "repeat(3,minmax(0,1fr))" }, gap: 1 }}>
           {cards.map(([key, title, prompt]) => <Paper key={key} variant="outlined" sx={{ p: 1.5, minWidth: 0 }}>
             <Typography fontWeight={600} variant="body2" sx={{ mb: 1 }}>{text(key, title)}</Typography>
@@ -129,6 +133,9 @@ export function StarterPrompts({ status, websiteOnly = false, onAccess }) {
               label={text("copy", "Copy prompt")} description={text(key, title)} />
           </Paper>)}
         </Box>
+        {websiteOnly && <Typography variant="body2" color="text.secondary">
+          {text("websiteReview", "Some draft edits use permission you already gave. If approval is requested, review it in AI Assistant → Approvals. Open the private preview link in your chat. Publish separately when ready.")}
+        </Typography>}
       </>}
     </Stack>
   );

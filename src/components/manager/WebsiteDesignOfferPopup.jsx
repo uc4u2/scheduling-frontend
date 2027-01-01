@@ -151,7 +151,7 @@ export default function WebsiteDesignOfferPopup({
   const padding = onCustomizeWithAI ? { xs: 1, sm: 2 } : 2;
 
   return <>
-    <Dialog open={open} onClose={dismiss} fullWidth maxWidth="sm" aria-labelledby="website-design-popup-title">
+    <Dialog open={open} onClose={dismiss} fullWidth maxWidth={onCustomizeWithAI ? "md" : "sm"} aria-labelledby="website-design-popup-title">
       <DialogTitle id="website-design-popup-title" sx={{ pr: 7, pb: 1 }}>
         <Stack direction="row" spacing={1} alignItems="center">
           <LocalOfferOutlinedIcon sx={{ color: "#f97316" }} />
@@ -192,16 +192,16 @@ export default function WebsiteDesignOfferPopup({
               {websitePackage?.original_amount != null ? <Typography fontWeight={800} sx={{ mt: 1 }}>{formatWebsiteDesignMoney(websitePackage.original_amount, websitePackage.currency)}</Typography> : null}
               <Button sx={{ mt: 1 }} variant="contained" onClick={openReview}>Explore setup services</Button>
             </Box>
+            {onCustomizeWithAI && <Box sx={{ flex: 1, p: padding, border: 1, borderColor: "divider", borderRadius: 2 }}>
+              <Typography fontWeight={800}>{t("settings.aiAssistants.discovery.aiTitle", "Work with AI")}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                {t("settings.aiAssistants.discovery.example", "Ask your assistant to draft a page for a spring promotion. Preview it privately before publishing.")}
+              </Typography>
+              <Button sx={{ mt: 1.5 }} variant="outlined" onClick={() => { dismiss(); onCustomizeWithAI(); }}>
+                {t("settings.aiAssistants.discovery.customize", "Customize with AI")}
+              </Button>
+            </Box>}
           </Stack>
-          {onCustomizeWithAI && <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "center" }} spacing={1.5}
-            sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: padding }}>
-            <Typography variant="body2" sx={{ flex: 1 }}>
-              {t("settings.aiAssistants.discovery.welcome", "Describe a page. Review the private draft before publishing.")}
-            </Typography>
-            <Button variant="outlined" onClick={() => { dismiss(); onCustomizeWithAI(); }}>
-              {t("settings.aiAssistants.discovery.customize", "Customize with AI")}
-            </Button>
-          </Stack>}
           <Divider />
           <Typography variant="body2">Have a promotional code? <Link component="button" type="button" onClick={() => { dismiss(); onOpenOffers?.(); }}>Enter it here</Link>.</Typography>
           <Typography variant="body2" color="text.secondary">The free website does not include paid subscription features. Professional setup is not bespoke software development.</Typography>

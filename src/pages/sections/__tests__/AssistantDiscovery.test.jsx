@@ -5,7 +5,7 @@ import { tenantAssistant } from "../../../utils/api";
 
 jest.mock("../../../utils/api", () => ({ tenantAssistant: { status: jest.fn() } }));
 jest.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key, fallback) => fallback || key }),
+  useTranslation: () => ({ t: (key, fallback, options) => (fallback || key).replace("{{assistant}}", options?.assistant || "") }),
 }));
 
 const status = {
@@ -72,6 +72,8 @@ test("connected Builder opens prompts and closes without leaving the editor", as
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
   render(<><input defaultValue="Manual edit" /><WebsiteAIEntry status={{ ...status, connections: [mine] }} /></>);
   fireEvent.click(screen.getByText("Edit with AI"));
+  expect(screen.getByText(/Open Muse and paste/)).toBeVisible();
+  expect(screen.getByText(/If approval is requested/)).toHaveTextContent("private preview link");
   fireEvent.click(screen.getAllByText("Copy prompt")[0]);
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining("Do not publish")));
   fireEvent.click(screen.getByText("settings.aiAssistants.guide.close"));

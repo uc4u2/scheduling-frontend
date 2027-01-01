@@ -10319,6 +10319,8 @@ const PageWorkspaceBar = isNextJsContentMode ? (
     <Stack spacing={0.75}>
       <Stack
         direction={{ xs: "column", md: "row" }}
+        flexWrap="wrap"
+        useFlexGap
         spacing={1}
         alignItems={{ xs: "stretch", md: "center" }}
       >
@@ -10648,6 +10650,11 @@ const PageWorkspaceBar = isNextJsContentMode ? (
 
 const CanvasColumn = (
   <SectionCard
+    sx={{
+      "& > .MuiCardHeader-root": { flexWrap: "wrap", gap: 1 },
+      "& > .MuiCardHeader-root > .MuiCardHeader-content": { flex: "1 1 240px", minWidth: 0 },
+      "& > .MuiCardHeader-root > .MuiCardHeader-action": { m: 0, maxWidth: "100%" },
+    }}
     title={t("manager.visualBuilder.canvas.title")}
     description={
       isNextJsContentMode
@@ -10657,7 +10664,7 @@ const CanvasColumn = (
         : t("manager.visualBuilder.canvas.description.block")
     }
     actions={
-      <Stack direction="row" spacing={1} alignItems="center">
+      <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1} alignItems="center">
         {isNextJsContentMode ? (
           <>
             <Chip

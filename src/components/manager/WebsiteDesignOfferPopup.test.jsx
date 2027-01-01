@@ -62,6 +62,7 @@ test("the optional AI route dismisses only the existing welcome", () => {
   const onCustomizeWithAI = jest.fn();
   renderPopup({ onCustomizeWithAI });
   act(() => jest.advanceTimersByTime(800));
+  expect(screen.getByText(/spring promotion/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Customize with AI" }));
   expect(onCustomizeWithAI).toHaveBeenCalledTimes(1);
   act(() => jest.advanceTimersByTime(500));
