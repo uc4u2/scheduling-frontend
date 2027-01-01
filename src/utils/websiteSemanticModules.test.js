@@ -208,7 +208,9 @@ describe("website semantic modules", () => {
       expect(getCompatibleSlots(key, "generic")["generic.finalCta"].allowedModuleTypes).toContain("bookingCta");
       expect(getCompatibleSlots(key, "maintenance")).toEqual(getCompatibleSlots(key, "generic"));
     }
-    expect(getThemeModuleManifest("ivory-studio").pages).toEqual(getThemeModuleManifest("iron-ember").pages);
+    const { landing, ...ivoryPages } = getThemeModuleManifest("ivory-studio").pages;
+    expect(ivoryPages).toEqual(getThemeModuleManifest("iron-ember").pages);
+    expect(landing.slotRules["landing.hero"].allowedModuleTypes).toEqual(["hero"]);
     expect(getCompatibleSlots("ivory-studio", "generic")["generic.intro"].allowedModuleTypes).toContain("hero");
     expect(getCompatibleSlots("psychology-studio", "home")["home.afterFinalCta"]).toEqual({
       allowedModuleTypes: ["faq", "process", "cta"], maxInstances: 3, fallbackSlot: "home.finalCta",

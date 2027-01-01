@@ -157,6 +157,16 @@ export function shouldProvisionNextPublicBuilderPages(themeKey) {
   return Boolean(key);
 }
 
+export function pagePublicationState(page, { siteLive, liveUrl, dirty, pending }) {
+  const unpublished = page?.published === false;
+  return {
+    unpublished,
+    showLivePage: !unpublished && Boolean(liveUrl),
+    showUnpublishSite: !unpublished && Boolean(siteLive),
+    matchesPublished: !unpublished && !dirty && !pending,
+  };
+}
+
 export function buildNextJsPreviewUrl({ token, pagePath = [] }) {
   if (!hasConfiguredNextJsThemeBaseUrl()) {
     throw new Error(NEXTJS_THEME_PREVIEW_CONFIG_ERROR);

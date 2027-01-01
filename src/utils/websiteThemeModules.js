@@ -216,6 +216,8 @@ export const SEMANTIC_SLOT_LABELS = {
   "blog.supporting": "Blog supporting",
   "blog.finalCta": "Blog call to action",
   "generic.intro": "Page intro",
+  "landing.hero": "Landing page hero",
+  "landing.body": "Landing page sections",
   "generic.primaryContent": "Page content",
   "generic.supporting": "Supporting content",
   "generic.faq": "Questions and answers",
@@ -260,19 +262,32 @@ const STUDIO_PAGES = {
   "service-areas": MAISON_SEREIN_PAGE,
 };
 
+// Only an explicitly created landing page uses this layout. Generic pages retain their original slots.
+const LANDING_PAGE = {
+  slotRules: {
+    "landing.hero": { allowedModuleTypes: ["hero"], maxInstances: 1, required: true },
+    "landing.body": {
+      allowedModuleTypes: ["featureStory", "richText", "services", "process", "gallery", "team", "reviews", "faq",
+        "contactForm", "contactDetails", "hoursLocation", "locations", "cta", "bookingCta"],
+      maxInstances: 8,
+      required: true,
+    },
+  },
+};
+
 export const WEBSITE_THEME_MODULE_MANIFESTS = {
-  "modern-gradient": { themeKey: "modern-gradient", pages: SHARED_PAGES },
+  "modern-gradient": { themeKey: "modern-gradient", pages: { ...SHARED_PAGES, landing: LANDING_PAGE } },
   "eldora-dark": { themeKey: "eldora-dark", pages: HVAC_PAGES },
   "aerogrid-hvac": { themeKey: "aerogrid-hvac", pages: HVAC_PAGES },
   "motion-editorial": { themeKey: "motion-editorial", pages: SHARED_PAGES },
   finwise: { themeKey: "finwise", pages: SHARED_PAGES },
   "iron-ember": { themeKey: "iron-ember", pages: IRON_EMBER_PAGES },
-  aurelia: { themeKey: "aurelia", pages: STUDIO_PAGES },
+  aurelia: { themeKey: "aurelia", pages: { ...STUDIO_PAGES, landing: LANDING_PAGE } },
   "maison-serein": {
     themeKey: "maison-serein",
-    pages: STUDIO_PAGES,
+    pages: { ...STUDIO_PAGES, landing: LANDING_PAGE },
   },
-  "ivory-studio": { themeKey: "ivory-studio", pages: IRON_EMBER_PAGES },
+  "ivory-studio": { themeKey: "ivory-studio", pages: { ...IRON_EMBER_PAGES, landing: LANDING_PAGE } },
   "clear-clinic": { themeKey: "clear-clinic", pages: SHARED_PAGES },
   "harbor-line": { themeKey: "harbor-line", pages: SHARED_PAGES },
   "still-bloom": { themeKey: "still-bloom", pages: SHARED_PAGES },
@@ -312,6 +327,7 @@ export function getThemeModuleManifest(themeKey) {
 export function getPageManifest(themeKey, pageKind) {
   const manifest = getThemeModuleManifest(themeKey);
   if (!manifest) return null;
+  if (pageKind === "landing") return manifest.pages.landing || null;
   return manifest.pages[pageKind] || manifest.pages.generic || null;
 }
 
@@ -333,11 +349,12 @@ export function getCompatibleModuleChoices(themeKey, pageKind, modules = []) {
   });
   const choices = [];
   Object.entries(slotRules).forEach(([slot, rule]) => {
-    if ((slot === "generic.primaryContent" || ["products.intro", "jobs.intro"].includes(slot)) &&
+    if ((slot === "generic.primaryContent" || slot === "landing.body" || ["products.intro", "jobs.intro"].includes(slot)) &&
         slotCounts[slot] >= rule.maxInstances) return;
     (rule.allowedModuleTypes || []).forEach((moduleType) => {
       if (["hero", "latestArticles", "selectedCuts"].includes(moduleType) && existing.has(moduleType)) return;
       if (slot === "services.list" && counts[slot + ":services"]) return;
+      if (slot === "landing.body" && ["contactForm", "reviews", "services"].includes(moduleType) && existing.has(moduleType)) return;
       const currentCount = counts[`${slot}:${moduleType}`] || 0;
       if (rule.maxInstances && currentCount >= rule.maxInstances) return;
       choices.push({

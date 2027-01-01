@@ -1,5 +1,19 @@
-import { createSemanticModule, normalizeSemanticModules } from "./websiteSemanticModules";
+import { createSemanticModule, inferPageKind, normalizeSemanticModules } from "./websiteSemanticModules";
 import { getCompatibleModuleChoices, WEBSITE_THEME_MODULE_MANIFESTS } from "./websiteThemeModules";
+
+it.each(["modern-gradient", "ivory-studio", "aurelia", "maison-serein"])("keeps the %s landing slots separate", theme => {
+  const page = { slug: "spring", title: "Spring", content: { meta: { landingPageVersion: 1 } } };
+  const hero = createSemanticModule("hero", page);
+  const body = createSemanticModule("richText", page);
+  expect(inferPageKind(page)).toBe("landing");
+  expect(hero.slot).toBe("landing.hero");
+  expect(body.slot).toBe("landing.body");
+  expect(getCompatibleModuleChoices(theme, "landing", [hero]).some(choice => choice.type === "hero")).toBe(false);
+  expect(getCompatibleModuleChoices(theme, "landing", [hero, ...Array(8).fill(body)])).toEqual([]);
+  expect(inferPageKind({ ...page, slug: "products" })).toBe("products");
+  expect(inferPageKind({ ...page, content: {} })).toBe("generic");
+  expect(getCompatibleModuleChoices("finwise", "landing")).toEqual([]);
+});
 
 it("checks each registered placement, serialized section and instance limit", () => {
   const rows = [];

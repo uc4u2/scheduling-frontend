@@ -2,10 +2,22 @@ import {
   buildWebsiteStyleChoices,
   buildWebsiteStylePreviewPages,
   encodePreviewPathToken,
+  pagePublicationState,
   shouldProvisionNextPublicBuilderPages,
 } from "./websiteCatalogUi";
 
 describe("website catalog UI helpers", () => {
+  it("does not mistake a hidden unpublished page on a live site for a live page", () => {
+    const site = { siteLive: true, liveUrl: "/business/campaign" };
+    expect(pagePublicationState({ published: false, show_in_menu: false }, site)).toEqual({
+      unpublished: true, showLivePage: false, showUnpublishSite: false, matchesPublished: false,
+    });
+    expect(pagePublicationState({ published: true, show_in_menu: false }, site)).toEqual({
+      unpublished: false, showLivePage: true, showUnpublishSite: true, matchesPublished: true,
+    });
+    expect(pagePublicationState({ published: true }, { ...site, pending: true }).matchesPublished).toBe(false);
+    expect(pagePublicationState({ published: true }, { siteLive: false }).showUnpublishSite).toBe(false);
+  });
   it("makes dot-prefixed preview tokens safe for Next path segments", () => {
     const token = ".signed.preview-token";
     expect(encodePreviewPathToken(token)).toBe("t-.signed.preview-token");

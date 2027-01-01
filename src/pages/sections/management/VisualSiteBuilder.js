@@ -190,6 +190,7 @@ import { SearchSnippetPreview, SocialCardPreview } from "../../../components/seo
 import { clampWebsiteRadius, toWebsiteRadiusPx } from "../../../utils/websiteRadius";
 import {
   buildNextJsPreviewUrl,
+  pagePublicationState,
   buildWebsiteStyleChoices,
   hasConfiguredNextJsThemeBaseUrl,
   isNextJsStyle,
@@ -8554,7 +8555,8 @@ const autoProvisionIfEmpty = useCallback(
   }, [articleSearch, articleStatusFilter, pages, trashedPages]);
 
   const quickSlots = getCompatibleSlots(currentStyleKey, "generic");
-  const landingSlot = Object.keys(quickSlots).find(slot => quickSlots[slot].allowedModuleTypes.includes("hero"));
+  const dedicatedLanding = !!getCompatibleSlots(currentStyleKey, "landing")["landing.hero"];
+  const landingSlot = dedicatedLanding ? "landing.hero" : Object.keys(quickSlots).find(slot => quickSlots[slot].allowedModuleTypes.includes("hero"));
   const quickCreate = async () => {
     const title = quickPage.title.trim();
     const slug = slugifyWebsiteArticle(quickPage.slug || title);
@@ -8567,15 +8569,18 @@ const autoProvisionIfEmpty = useCallback(
     }
     const page = { ...emptyPage(), title, menu_title: title, slug, published: false, show_in_menu: false };
     const modules = [];
+    const isLanding = quickPage.layout === "landing" && dedicatedLanding;
+    if (isLanding) page.content.meta = { ...page.content.meta, landingPageVersion: 1 };
+    const bodySlot = isLanding ? "landing.body" : "generic.primaryContent";
     if (quickPage.layout === "landing" && landingSlot) {
       modules.push({ ...createSemanticModule("hero", page, landingSlot),
         content: { heading: title, subheading: "" } });
     }
     if (quickPage.layout !== "blank") {
-      modules.push({ ...createSemanticModule("richText", page, "generic.primaryContent"),
+      modules.push({ ...createSemanticModule("richText", page, bodySlot),
         content: { heading: title, body: "" } });
       if (quickPage.layout === "landing") {
-        modules.push({ ...createSemanticModule("cta", page, "generic.primaryContent"),
+        modules.push({ ...createSemanticModule("cta", page, bodySlot),
           content: { heading: "Get in touch", primaryCta: { label: "Contact us", href: "/contact" } } });
       }
     }
@@ -10254,6 +10259,10 @@ const articleWorkflowPage =
     ? editing
     : canvasPageTarget;
 const isCurrentBlogArticle = isWebsiteBlogArticlePage(articleWorkflowPage);
+const { unpublished: unpublishedPage, showLivePage, showUnpublishSite, matchesPublished } =
+  pagePublicationState(canvasPageTarget, {
+    siteLive: siteSettings?.is_live, liveUrl: liveSiteUrl, dirty: brandingLocalDirty, pending: hasDraftChanges,
+  });
 const articleChecklist = useMemo(
   () =>
     isCurrentBlogArticle
@@ -10646,9 +10655,11 @@ const CanvasColumn = (
           <>
             <Chip
               size="small"
-              color={brandingLocalDirty ? "warning" : hasDraftChanges ? "info" : "success"}
-              variant={brandingLocalDirty || hasDraftChanges ? "filled" : "outlined"}
-              label={brandingLocalDirty ? "Unsaved local changes" : hasDraftChanges ? "Draft preview — not published" : "Matches published site"}
+              color={brandingLocalDirty ? "warning" : matchesPublished ? "success" : "info"}
+              variant={matchesPublished ? "outlined" : "filled"}
+              label={brandingLocalDirty ? "Unsaved local changes" : unpublishedPage
+                ? t("manager.visualBuilder.canvas.unpublishedPage", "Private preview — page is unpublished")
+                : hasDraftChanges ? "Draft preview — not published" : "Matches published site"}
             />
             <ToggleButtonGroup
               size="small"
@@ -13978,11 +13989,11 @@ if (authError) {
                   disabled={disablePublish}
                   onClick={onPublish}
                 >
-                  {t("manager.visualBuilder.controls.buttons.publish")}
+                  {t("manager.visualBuilder.controls.buttons.publishSite", "Publish site")}
                 </Button>
               </span>
             </Tooltip>
-            <Tooltip title={t("manager.visualBuilder.controls.tooltips.unpublish", "Unpublish website")}>
+            {showUnpublishSite && <Tooltip title={t("manager.visualBuilder.controls.tooltips.unpublish", "Unpublish website")}>
               <span>
                 <Button
                   size="small"
@@ -13991,11 +14002,11 @@ if (authError) {
                   disabled={disablePublish}
                   onClick={onUnpublish}
                 >
-                  {t("manager.visualBuilder.controls.buttons.unpublish", "Unpublish")}
+                  {t("manager.visualBuilder.controls.buttons.unpublishSite", "Unpublish site")}
                 </Button>
               </span>
-            </Tooltip>
-            <Tooltip title={t("manager.visualBuilder.controls.tooltips.viewLive", "View live site")}>
+            </Tooltip>}
+            {showLivePage && <Tooltip title={t("manager.visualBuilder.controls.tooltips.viewLive", "View live site")}>
               <span>
                 <Button
                   size="small"
@@ -14007,10 +14018,10 @@ if (authError) {
                     window.open(liveSiteUrl, "_blank", "noopener,noreferrer");
                   }}
                 >
-                  {t("manager.visualBuilder.controls.buttons.viewLive", "View live")}
+                  {t("manager.visualBuilder.controls.buttons.viewLivePage", "View live page")}
                 </Button>
               </span>
-            </Tooltip>
+            </Tooltip>}
           </Paper>
         </Box>
       )}

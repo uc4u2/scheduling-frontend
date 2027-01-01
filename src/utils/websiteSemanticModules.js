@@ -243,6 +243,7 @@ export function inferPageKind(page = {}) {
   if (["locations", "service-areas"].includes(slug)) return "service-areas";
   if (slug === "faq") return "faq";
   if (["privacy", "terms", "cookies", "policies"].includes(slug)) return "legal";
+  if (page?.content?.meta?.landingPageVersion === 1) return "landing";
   return "generic";
 }
 
@@ -406,6 +407,7 @@ export function candidateSemanticFieldPaths(value) {
 
 export function defaultSlotForModule(pageKind, moduleType) {
   const page = String(pageKind || "generic");
+  if (page === "landing") return moduleType === "hero" ? "landing.hero" : "landing.body";
   if (moduleType === "hero") return `${page}.hero`;
   if (page === "contact") {
     if (moduleType === "contactIntro") return "contact.intro";
@@ -899,6 +901,9 @@ export function createSemanticModule(moduleType, page = {}, slot) {
     settings: { createdInBuilder: true },
   };
 
+  if (pageKind === "landing" && moduleType === "hero") {
+    return { ...base, content: { heading: page.title || "", subheading: "", primaryCta: { label: "Contact us", href: "/contact" } } };
+  }
   switch (moduleType) {
     case "hero":
       base.content = {
