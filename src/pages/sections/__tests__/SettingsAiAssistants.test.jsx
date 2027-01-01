@@ -36,6 +36,28 @@ describe("SettingsAiAssistants", () => {
     mockActivity.mockReset();
   });
 
+  test("entering from website setup opens the existing provider guide and refreshes to a prompt", async () => {
+    const initial = {
+      enabled: true, eligible: true, profile: "manager", can_manage_connections: true,
+      permissions: { is_manager: true }, mcp_url: "https://example.test/mcp/tenant",
+      website_discovery: { ready: true, private_pages: true, landing: true }, connections: [],
+    };
+    mockStatus.mockResolvedValueOnce(initial).mockResolvedValue({
+      ...initial, connections: [{ id: "own", owned_by_self: true, state: "authorized",
+        reported_client_name: "Muse", usable_tools: ["website_design_capabilities", "website_pages_list",
+          "website_preview", "website_create_draft"] }],
+    });
+    mockActivity.mockResolvedValue({ items: [] });
+    const { rerender } = render(<SettingsAiAssistants />);
+    await screen.findByText("No assistants connected");
+    rerender(<SettingsAiAssistants websiteStart />);
+    await screen.findByText(mockEn.settings.aiAssistants.guide.choose);
+    fireEvent.click(screen.getByRole("button", { name: /Muse/ }));
+    fireEvent.click(screen.getByRole("button", { name: mockEn.settings.aiAssistants.guide.refresh }));
+    await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent("Create a landing page"));
+    expect(mockPolicy).not.toHaveBeenCalled();
+  });
+
   test("employee connection offers only the personal scope and an owned disconnect", async () => {
     const payload = {
       profile: "employee", enabled: true, eligible: true,

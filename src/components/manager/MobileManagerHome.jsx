@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DiscoveryCard } from "../../pages/sections/AssistantDiscovery";
 import {
   Alert,
   Box,
@@ -187,6 +188,7 @@ export function ManagerDock({ preferences, currentUserInfo, allowedViewKeys, onO
 }
 
 const MobileManagerHome = ({
+  assistantDiscovery, onWebsiteAssistant,
   onHome, onMore, onSetup, allowedViewKeys,
   currentUserInfo,
   swapRequests,
@@ -307,6 +309,7 @@ const MobileManagerHome = ({
       {active ? (
         <Stack spacing={2}>
           {preferencesError && <Alert severity="warning">{preferencesError}</Alert>}
+          <DiscoveryCard home status={assistantDiscovery} onOpen={onWebsiteAssistant} />
           <Today workspace="manager" title={preset?.label || getAccessLabel(currentUserInfo)}
             account={managerName} loading={preferencesLoading || !currentUserInfo} pending={pending}
             actions={quick} controls={controls} tools={tools} showVisits={showVisits}
@@ -316,6 +319,7 @@ const MobileManagerHome = ({
             allowedViewKeys={allowedViewKeys} onOpenAction={onOpenAction} onHome={onHome} onMore={onMore} current="home" />
         </Stack>
       ) : <Stack spacing={2}>
+        <DiscoveryCard home status={assistantDiscovery} onOpen={onWebsiteAssistant} />
         <Paper
           variant="outlined"
           sx={{

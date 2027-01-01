@@ -39,6 +39,7 @@ import { tenantAssistant } from "../../utils/api";
 import { PendingApprovalContext } from "../../components/manager/usePendingApprovalCount";
 
 import AssistantConnectionGuide from "./AssistantConnectionGuide";
+import { canDesign, StarterPrompts } from "./AssistantDiscovery";
 import AccessPresets, { accessPresets } from "./AccessPresets";
 import AutomaticExecution, { ActionPermissions, automaticReady } from "./AutomaticExecution";
 import { dateText, titleFor, label } from "./ApprovalPresentation";
@@ -135,7 +136,7 @@ function UpdateAccess({ connection, focus, choices, onChange, value, scopeDetail
   );
 }
 
-export default function SettingsAiAssistants({ employeeOnly = false }) {
+export default function SettingsAiAssistants({ employeeOnly = false, websiteStart = false }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState(null);
   const approvalCount = useContext(PendingApprovalContext) ?? status?.pending_approval_count;
@@ -217,6 +218,10 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
     // identity changes would leave the panel spinning.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (websiteStart && !employeeOnly) setHelpOpen(true);
+  }, [websiteStart, employeeOnly]);
 
   const editPolicy = (connection) => {
     const { enabled, tools } = connection.automatic;
@@ -589,6 +594,12 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
         <AssistantConnectionGuide
           url={status.mcp_url}
           connections={activeConnections}
+          website={websiteStart && canDesign(status)
+            ? connected.some(item => item.owned_by_self) ? <StarterPrompts status={status} websiteOnly onAccess={item => {
+              setHelpOpen(false);
+              openAccess(item);
+            }} /> : null
+            : undefined}
           fromSetup={setupOpen}
           onClose={() => setHelpOpen(false)}
           refreshing={refreshingGuide}
@@ -757,6 +768,7 @@ export default function SettingsAiAssistants({ employeeOnly = false }) {
           {approvalCount === 1 ? "1 request needs your approval" : approvalCount + " requests need your approval"}
         </Alert>
       )}
+      {canConnect && panel === "Connected Assistants" && <StarterPrompts status={status} onAccess={openAccess} />}
       {canManageConnections && <>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" }, gap: 1.5 }}>
           {summaries.map(item => renderNavigation(item, true))}

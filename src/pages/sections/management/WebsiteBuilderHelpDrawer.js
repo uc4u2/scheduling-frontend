@@ -25,6 +25,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import FolderIcon from "@mui/icons-material/Folder";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import WebsiteAiAssistant from "../../../components/website/WebsiteAiAssistant";
+import { canDesign, WebsiteAIEntry } from "../AssistantDiscovery";
 import TutorialHelpCard from "../../../components/tutorials/TutorialHelpCard";
 import { WEBSITE_BUILDER_TUTORIAL_GROUP } from "../../../tutorials/appTutorialCatalog";
 
@@ -43,6 +44,7 @@ const STEP_CONFIG = [
 ];
 
 export default function WebsiteBuilderHelpDrawer({
+  websiteAI,
   open,
   onClose,
   anchor,                // "left" | "right" | "bottom"
@@ -83,6 +85,12 @@ export default function WebsiteBuilderHelpDrawer({
           <Typography variant="h5">{t("titles.websiteBuilderGuide")}</Typography>
         </Stack>
         <Typography color="text.secondary" sx={{ mb: 2 }}>{t("help.websiteBuilder.description")}</Typography>
+
+        {canDesign(websiteAI) && <Stack spacing={1} sx={{ mb: 2, alignItems: "flex-start" }}>
+          <Typography variant="h6">{t("settings.aiAssistants.discovery.help", "Design through conversation")}</Typography>
+          <Typography variant="body2">{t("settings.aiAssistants.discovery.workflow", "Save your edits first. Connect an assistant or copy a prompt for one you already use. Ask it to check what your theme supports and prepare a private draft. Review its preview, then publish separately when you’re ready.")}</Typography>
+          <WebsiteAIEntry status={websiteAI} />
+        </Stack>}
 
         <TutorialHelpCard
           tutorialGroup={WEBSITE_BUILDER_TUTORIAL_GROUP}
@@ -187,7 +195,12 @@ export default function WebsiteBuilderHelpDrawer({
         </Stack>
 
         <Divider sx={{ my: 3 }} />
-        <WebsiteAiAssistant />
+        <Box component="details">
+          <Box component="summary" sx={{ cursor: "pointer", fontWeight: 600 }}>
+            {t("settings.aiAssistants.discovery.copyHelp", "Writing suggestions for manual editing")}
+          </Box>
+          <WebsiteAiAssistant />
+        </Box>
       </Box>
     </Drawer>
   );

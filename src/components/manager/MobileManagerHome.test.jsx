@@ -5,6 +5,7 @@ import MobileManagerHome from "./MobileManagerHome";
 import * as Signature from "../signature/Signature";
 import { MANAGER_DASHBOARD_ACTIONS, MANAGER_DASHBOARD_PRESETS } from "./managerDashboardActions";
 
+jest.mock("../../utils/api", () => ({ tenantAssistant: { status: jest.fn() } }));
 jest.mock("../ui/ManagementFrame", () => ({ children }) => <div>{children}</div>);
 
 const renderHome = (overrides = {}) => {

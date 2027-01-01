@@ -29,6 +29,7 @@ import AutoFixHighOutlinedIcon from "@mui/icons-material/AutoFixHighOutlined";
 import SettingsSuggestOutlinedIcon from "@mui/icons-material/SettingsSuggestOutlined";
 import OpenInNewOutlinedIcon from "@mui/icons-material/OpenInNewOutlined";
 import { useNavigate } from "react-router-dom";
+import { DiscoveryCard } from "../AssistantDiscovery";
 
 import ProfessionSettings from "../ProfessionSetting";
 import { PROFESSION_OPTIONS } from "../../../constants/professions";
@@ -699,7 +700,7 @@ const ActionCard = ({ action, onOpen }) => (
   </Card>
 );
 
-export default function OperationsLauncher() {
+export default function OperationsLauncher({ assistantDiscovery, onAssistant }) {
   const navigate = useNavigate();
   const [companyId, setCompanyId] = useState(null);
   const [settings, setSettings] = useState(null);
@@ -1023,6 +1024,7 @@ export default function OperationsLauncher() {
           </Alert>
         ) : null}
 
+        <DiscoveryCard status={assistantDiscovery} onOpen={onAssistant} />
         <Grid container spacing={2}>
           <Grid item xs={12} md={4}>
             <Card variant="outlined" sx={{ height: "100%" }}>

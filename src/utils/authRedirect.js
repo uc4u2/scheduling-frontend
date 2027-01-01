@@ -85,6 +85,9 @@ export const getAuthRedirectTarget = ({ user, searchParams }) => {
   }
 
   const role = normalizeRole(user?.role);
+  // Some manager accounts report a staff title (e.g. Junior) as their role.
+  const manager = role === "manager" || (!role && (user?.is_manager === true || user?.is_primary === true));
+  if (manager && returnTo === "/manager/ai-assistant") return returnTo;
   if (role === "manager") return "/manager/dashboard";
   if (role === "employee") return "/employee";
   if (role === "client") {

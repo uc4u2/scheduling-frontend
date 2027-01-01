@@ -2,6 +2,7 @@ import React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import WebsiteDesignOfferPopup from "./WebsiteDesignOfferPopup";
 
+jest.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key, fallback) => fallback || key }) }));
 jest.mock("../website/WebsiteDesignReviewDialog", () => ({ open }) => (
   open ? <div data-testid="website-design-review">Review</div> : null
 ));
@@ -55,6 +56,16 @@ test("shows the generic website choice once for a newly eligible primary owner",
   expect(screen.getByText("Welcome to Schedulaa!")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Build my website" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Explore setup services" })).toBeInTheDocument();
+});
+
+test("the optional AI route dismisses only the existing welcome", () => {
+  const onCustomizeWithAI = jest.fn();
+  renderPopup({ onCustomizeWithAI });
+  act(() => jest.advanceTimersByTime(800));
+  fireEvent.click(screen.getByRole("button", { name: "Customize with AI" }));
+  expect(onCustomizeWithAI).toHaveBeenCalledTimes(1);
+  act(() => jest.advanceTimersByTime(500));
+  expect(screen.queryByRole("button", { name: "Customize with AI" })).toBeNull();
 });
 
 test("does not show the generic popup for an historical owner without the explicit marker", () => {

@@ -379,6 +379,11 @@ const Login = ({ setToken, slugOverride = "", allowStoredSite = true }) => {
       }
 
       if (targetRole === "manager") {
+        const destination = getAuthRedirectTarget({ user: { role: targetRole }, searchParams: location.search });
+        if (destination === "/manager/ai-assistant") {
+          navigate(destination);
+          return;
+        }
         const url = appendQuery("/manager/dashboard", {
           view: "CompanyProfile",
           company_id: cid || undefined,

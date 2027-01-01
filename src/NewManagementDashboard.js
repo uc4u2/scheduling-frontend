@@ -189,6 +189,7 @@ import EmployeeDepartmentFilter from "./components/manager/EmployeeDepartmentFil
 import EmployeePermissionEditor from "./components/manager/EmployeePermissionEditor";
 import RolesPermissionsCenter from "./components/manager/RolesPermissionsCenter";
 import WebsiteDesignOfferPopup from "./components/manager/WebsiteDesignOfferPopup";
+import { useAssistantDiscovery, canDesign } from "./pages/sections/AssistantDiscovery";
 import { countAvailableWebsiteDesignAssignments } from "./components/website/websiteDesignOfferState";
 
 // NEW — FullCalendar for the Setmore-style panel
@@ -3666,6 +3667,11 @@ const NewManagementDashboard = ({
     return `/manager/${viewKey}`;
   };
 
+  const assistantDiscovery = useAssistantDiscovery(currentUserInfo?.company?.id, currentUserInfo?.id,
+    Boolean(token && !navigationOnly && !supportMode && allowedViewKeys.includes("ai-assistant") &&
+      ["__landing__", "operations-launcher"].includes(selectedView)));
+  const openWebsiteAssistant = () => handleNavSelect("ai-assistant", { websiteStart: true });
+
   const handleNavSelect = (viewKey, options = {}) => {
     if (viewKey === "billing") {
       navigate("/manager/settings?tab=billing");
@@ -3687,7 +3693,7 @@ const NewManagementDashboard = ({
       }
       return Object.keys(prev).length ? {} : prev;
     });
-    navigate(viewToPath(viewKey));
+    navigate(viewToPath(viewKey) + (viewKey === "ai-assistant" && options.websiteStart ? "?start=website" : ""));
     if (isMobileViewport) {
       setMobileDrawerOpen(false);
     }
@@ -3752,6 +3758,8 @@ const NewManagementDashboard = ({
         if (hasManagerWorkspaceAccess) {
           return (
             <MobileManagerHome
+              assistantDiscovery={assistantDiscovery}
+              onWebsiteAssistant={openWebsiteAssistant}
               allowedViewKeys={allowedViewKeys}
               onHome={() => handleNavSelect("__landing__")}
               onMore={() => setMobileDrawerOpen(true)}
@@ -4269,7 +4277,7 @@ const NewManagementDashboard = ({
         );
 
       case "operations-launcher":
-        return <OperationsLauncher />;
+        return <OperationsLauncher assistantDiscovery={assistantDiscovery} onAssistant={() => handleNavSelect("ai-assistant")} />;
 
       case "booking-checkout":
         return <BookingCheckoutPanel token={token} currentUserInfo={currentUserInfo} />;
@@ -4786,7 +4794,7 @@ const NewManagementDashboard = ({
         return <WebsiteSuite />;
 
       case "ai-assistant":
-        return <SettingsAiAssistants />;
+        return <SettingsAiAssistants websiteStart={new URLSearchParams(location.search).get("start") === "website"} />;
 
       case "offers":
         return <WebsiteDesignOffersPage initialWebsiteDesignDetail={offersDetailRequested} initialRequestedOffer={offersRequestedTier} />;
@@ -5271,7 +5279,8 @@ const NewManagementDashboard = ({
         assignedOffers={eligibleWebsiteDesignAssignments}
         availableServices={navigationNotificationServices}
         websitePackage={navigationWebsiteDesignPackage}
-        suppress={selectedView === "offers" || location.pathname.includes("/manager/offers")}
+        suppress={selectedView === "ai-assistant" || selectedView === "offers" || location.pathname.includes("/manager/offers")}
+        onCustomizeWithAI={canDesign(assistantDiscovery) ? openWebsiteAssistant : undefined}
         onBuildItYourself={() => handleNavSelect("website-pages")}
         onOpenOffers={(serviceKey, promotionCode) => handleNavSelect("offers", serviceKey && serviceKey !== "website_design_basic" ? { requestedTier: { key: serviceKey, code: promotionCode } } : { websiteDesignDetail: true })}
       />}

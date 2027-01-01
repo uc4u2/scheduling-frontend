@@ -233,6 +233,7 @@ import TabShell from "../../../components/ui/TabShell";
  //import EnterpriseEditorExtras from "../../../components/website/EnterpriseEditorExtras";
 
 import WebsiteBuilderHelpDrawer from "./WebsiteBuilderHelpDrawer"; // NEW
+import { canDesign, useAssistantDiscovery, WebsiteAIEntry } from "../AssistantDiscovery";
 import NextJsWebsiteStyleBrowser from "./NextJsWebsiteStyleBrowser";
 
 const FORGE_DEFAULT_ADDITIONAL_HERO_SLIDE = Object.freeze({
@@ -3626,6 +3627,7 @@ const [brandingErr, setBrandingErr] = useState("");
     siteSettingsMatchCurrentCompany &&
     isNextJsBuilderMode(builderRendererMode) &&
     Boolean(currentStyleKey);
+  const websiteAI = useAssistantDiscovery(companyId, null, isNextJsContentMode && !supportQuery);
   const usesSemanticDockedInspector = usesDockedSemanticInspector(builderRendererMode);
   const activeStyleChoice = websiteStyleChoices.find(
     (style) =>
@@ -8112,8 +8114,12 @@ const autoProvisionIfEmpty = useCallback(
     <SectionCard
       title={null}
       description={null}
+      sx={canDesign(websiteAI) ? {
+        "& .MuiCardHeader-action": { maxWidth: "100%", minWidth: 0, mr: 0 },
+        "& .MuiCardHeader-action .MuiButton-root": { maxWidth: "100%", overflowWrap: "anywhere" },
+      } : undefined}
       actions={
-        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+        <Stack direction="row" spacing={1} useFlexGap={canDesign(websiteAI)} alignItems="center" flexWrap="wrap">
           {hasDraftChanges && (
             <Chip
               size="small"
@@ -8136,6 +8142,7 @@ const autoProvisionIfEmpty = useCallback(
               <HelpOutlineIcon />
             </IconButton>
           </Tooltip>
+          <WebsiteAIEntry status={websiteAI} />
           <Button
             size="small"
             startIcon={<ViewCarouselIcon />}
@@ -14098,6 +14105,7 @@ if (authError) {
 
       {/* HELP DRAWER (left) — NEW */}
       <WebsiteBuilderHelpDrawer
+        websiteAI={websiteAI}
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
         anchor="left" // keep right side free for the inspector

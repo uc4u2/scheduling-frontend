@@ -41,7 +41,7 @@ function useGuideText() {
   return (key, options) => t("settings.aiAssistants.guide." + key, options);
 }
 
-function CopyText({ value, label, children, primary }) {
+export function CopyText({ value, label, children, primary, description }) {
   const text = useGuideText();
   const [result, setResult] = useState(null);
   const copy = async () => {
@@ -55,7 +55,8 @@ function CopyText({ value, label, children, primary }) {
   return (
     <Box>
       {children}
-      <Button onClick={copy} variant={primary ? "contained" : "outlined"} startIcon={<ContentCopy />}
+      <Button onClick={copy} aria-label={description ? `${label} · ${description}` : undefined}
+        variant={primary ? "contained" : "outlined"} startIcon={<ContentCopy />}
         sx={{ minHeight: 44, mt: children ? 1 : 0 }}>
         {label}
       </Button>
@@ -214,7 +215,9 @@ function ProviderSteps({ provider, url }) {
   );
 }
 
-export default function AssistantConnectionGuide({ url, connections, refresh, refreshing, onClose, fromSetup }) {
+export default function AssistantConnectionGuide({ url, connections, refresh, refreshing, onClose, fromSetup, website }) {
+  const { t } = useTranslation();
+  const guided = website !== undefined;
   const text = useGuideText();
   const [provider, setProvider] = useState(null);
   const title = useRef(null);
@@ -225,13 +228,19 @@ export default function AssistantConnectionGuide({ url, connections, refresh, re
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="assistant-guide-title">
       <DialogTitle id="assistant-guide-title" tabIndex={-1} ref={title} sx={{ fontWeight: 700 }}>
-        {provider ? text("instructions", { provider: text(provider + ".name") }) : text("choose")}
+        {guided && website ? t("settings.aiAssistants.discovery.start", "Start a conversation")
+          : provider ? text("instructions", { provider: text(provider + ".name") }) : text("choose")}
       </DialogTitle>
       <DialogContent key={provider || "all"} dividers sx={{ overflowWrap: "anywhere" }}>
         <Stack spacing={2}>
-          {provider ? <ProviderSteps provider={provider} url={url} /> : (
+          {guided && <Typography variant="body2" color="text.secondary">
+            {t("settings.aiAssistants.discovery.steps", "1. Choose an assistant · 2. Connect · 3. Start a conversation")}
+          </Typography>}
+          {guided && website ? website : provider ? <ProviderSteps provider={provider} url={url} /> : (
             <>
-              <Typography sx={body}>{text("intro")}</Typography>
+              <Typography sx={body}>{guided
+                ? t("settings.aiAssistants.discovery.intro", "Choose an assistant you use. Follow its guide and choose what it can access. You can review private drafts before deciding whether to publish.")
+                : text("intro")}</Typography>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1 }}>
                 {Object.entries(providers).map(([key, info]) => (
                   <Button key={key} variant="outlined" color="inherit" onClick={() => select(key)}
@@ -246,11 +255,17 @@ export default function AssistantConnectionGuide({ url, connections, refresh, re
               </Box>
             </>
           )}
-          <GuideSections connections={connections} refresh={refresh} refreshing={refreshing} />
+          {guided ? <>
+            {!website && <Typography variant="body2">
+              {t("settings.aiAssistants.discovery.finish", "After you connect, refresh here to get a first prompt.")}
+            </Typography>}
+            <Button onClick={refresh} disabled={refreshing} sx={{ alignSelf: "flex-start" }}>{text("refresh")}</Button>
+            {!website && connections.length > 0 && <ConnectionStatus connections={connections} />}
+          </> : <GuideSections connections={connections} refresh={refresh} refreshing={refreshing} />}
         </Stack>
       </DialogContent>
       <DialogActions>
-        {provider && <Button onClick={() => select(null)}>{text("back")}</Button>}
+        {provider && !website && <Button onClick={() => select(null)}>{text("back")}</Button>}
         <Button onClick={onClose}>{text(fromSetup ? "setup" : "close")}</Button>
       </DialogActions>
     </Dialog>

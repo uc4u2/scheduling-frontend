@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Box,
   Button,
@@ -62,9 +63,11 @@ export default function WebsiteDesignOfferPopup({
   websitePackage,
   enabled,
   onBuildItYourself,
+  onCustomizeWithAI,
   onOpenOffers,
   suppress = false,
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const companyId = currentUserInfo?.company?.id;
@@ -145,6 +148,7 @@ export default function WebsiteDesignOfferPopup({
   const visibleOffer = kind === "assigned" ? assignedOffer?.promotion : activeOffer;
   const currency = visibleOffer?.currency || websitePackage?.currency || "usd";
   const commitments = visibleOffer?.campaign_commitments || {};
+  const padding = onCustomizeWithAI ? { xs: 1, sm: 2 } : 2;
 
   return <>
     <Dialog open={open} onClose={dismiss} fullWidth maxWidth="sm" aria-labelledby="website-design-popup-title">
@@ -174,21 +178,30 @@ export default function WebsiteDesignOfferPopup({
           </Box>
           <WebsiteDesignCommitments commitments={commitments} compact />
           <Typography variant="body2" color="text.secondary">One-time setup fee. Monthly subscription and domain registration are separate.</Typography>
-        </Stack> : <Stack spacing={2}>
+        </Stack> : <Stack spacing={onCustomizeWithAI ? 1 : 2}>
           <Typography>How would you like to build your website?</Typography>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-            <Box sx={{ flex: 1, p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={onCustomizeWithAI ? 1 : 1.5}>
+            <Box sx={{ flex: 1, p: padding, border: 1, borderColor: "divider", borderRadius: 2 }}>
               <Typography fontWeight={800}>Build it yourself</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Use your free website and customize it at your own pace.</Typography>
               <Button sx={{ mt: 1.5 }} variant="outlined" onClick={() => { dismiss(); onBuildItYourself?.(); }}>Build my website</Button>
             </Box>
-            <Box sx={{ flex: 1, p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}>
+            <Box sx={{ flex: 1, p: padding, border: 1, borderColor: "divider", borderRadius: 2 }}>
               <Typography fontWeight={800}>Let us build it for you</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Professional template-based setup with up to five website pages.</Typography>
               {websitePackage?.original_amount != null ? <Typography fontWeight={800} sx={{ mt: 1 }}>{formatWebsiteDesignMoney(websitePackage.original_amount, websitePackage.currency)}</Typography> : null}
               <Button sx={{ mt: 1 }} variant="contained" onClick={openReview}>Explore setup services</Button>
             </Box>
           </Stack>
+          {onCustomizeWithAI && <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ sm: "center" }} spacing={1.5}
+            sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: padding }}>
+            <Typography variant="body2" sx={{ flex: 1 }}>
+              {t("settings.aiAssistants.discovery.welcome", "Describe a page. Review the private draft before publishing.")}
+            </Typography>
+            <Button variant="outlined" onClick={() => { dismiss(); onCustomizeWithAI(); }}>
+              {t("settings.aiAssistants.discovery.customize", "Customize with AI")}
+            </Button>
+          </Stack>}
           <Divider />
           <Typography variant="body2">Have a promotional code? <Link component="button" type="button" onClick={() => { dismiss(); onOpenOffers?.(); }}>Enter it here</Link>.</Typography>
           <Typography variant="body2" color="text.secondary">The free website does not include paid subscription features. Professional setup is not bespoke software development.</Typography>

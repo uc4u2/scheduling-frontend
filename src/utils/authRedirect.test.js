@@ -12,6 +12,14 @@ describe("getAuthRedirectTarget", () => {
     window.localStorage.clear();
   });
 
+  test("allows only the manager's AI Assistant destination from the welcome email", () => {
+    const searchParams = "returnTo=%2Fmanager%2Fai-assistant";
+    expect(getAuthRedirectTarget({ user: { role: "manager" }, searchParams })).toBe("/manager/ai-assistant");
+    expect(getAuthRedirectTarget({ user: { role: "employee" }, searchParams })).toBe("/employee");
+    expect(getAuthRedirectTarget({ user: { role: "", is_manager: true }, searchParams })).toBe("/manager/ai-assistant");
+    expect(getAuthRedirectTarget({ user: { role: "manager" }, searchParams: "returnTo=//example.com" })).toBe("/manager/dashboard");
+  });
+
   test("uses tenant-aware dashboard for client when site is known", () => {
     window.localStorage.setItem("site", "sale");
 
