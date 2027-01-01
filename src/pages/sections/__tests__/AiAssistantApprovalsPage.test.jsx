@@ -180,6 +180,14 @@ test("deep links fetch only the named operation and refresh status without dupli
   }
 });
 
+test("explains a stale design approval and keeps the failed request out of the retry path", async () => {
+  mockOperations.mockResolvedValue({ items: [pending({ state: "failed", error_code: "stale_website", tool_name: "website_save_draft" })] });
+  render(<AiAssistantApprovalsPage />);
+  expect(await screen.findByText(/website draft changed.*read the latest draft/)).toBeVisible();
+  expect(screen.queryByText("stale_website")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Approve once" })).toBeNull();
+});
+
 test("stale booking changes are explained once and do not show raw errors", async () => {
   mockOperations.mockResolvedValue({ items: [pending({ state: "failed", error_code: "stale_availability" })] });
   render(<AiAssistantApprovalsPage />);

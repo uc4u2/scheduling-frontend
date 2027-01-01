@@ -44,7 +44,8 @@ function diagnostics(item) {
   return <Box component="details" sx={{ mt: 1, typography: "body2", color: "text.secondary", overflowWrap: "anywhere" }}>
     <summary>Technical details</summary>
     <Typography variant="body2">{item.tool_name} · {item.id}</Typography>
-    {item.error_code && item.error_code !== "stale_availability" && <Typography variant="body2">{item.error_code}</Typography>}
+    {item.error_code && item.error_code !== "stale_availability" && !item.error_code.startsWith("stale_website") &&
+      <Typography variant="body2">{item.error_code}</Typography>}
   </Box>;
 }
 
@@ -244,6 +245,12 @@ const handoffs = (preview) => Object.entries(preview?.handoffs || (preview?.hand
 
 function decisionError(code, t) {
   if (code === "stale_invoice") return "The invoice changed. Request a fresh preview.";
+  if (["stale_website", "stale_website_page", "stale_website_draft", "existing_website_draft"].includes(code)) {
+    return t("settings.aiAssistants.approvals.staleWebsite", "The website draft changed after this request. Nothing was applied. Ask your assistant to read the latest draft and prepare the change again.");
+  }
+  if (code === "invalid_section_mutation" || code === "unsupported_website_section") {
+    return t("settings.aiAssistants.approvals.websiteSection", "This section could not be saved. Ask your assistant to check the available slots, section IDs and form settings, then prepare a new request.");
+  }
   if (["stale_assignment", "proposal_changed", "batch_conflict", "shift_change_blocked"].includes(code)) {
     return "The schedule or request changed. Refresh and ask for a new preview before approving.";
   }
