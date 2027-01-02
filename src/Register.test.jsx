@@ -84,7 +84,7 @@ describe("Register", () => {
     expect(screen.queryByText("validation_error")).not.toBeInTheDocument();
   });
 
-  it("sends the server-provided agreement version and keeps publication opt-in off by default", async () => {
+  it("discloses default publication in the business agreement and keeps marketing optional", async () => {
     api.post.mockResolvedValue({ data: { message: "Manager account created successfully" } });
     renderRegister();
     await screen.findByRole("heading", { name: "Create your free account" });
@@ -96,14 +96,23 @@ describe("Register", () => {
     fireEvent.change(screen.getByLabelText(/Phone/), { target: { value: "+1 416 555 0123" } });
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "StrongPassword123!" } });
     fireEvent.click(screen.getByLabelText(/I'm authorized to create and manage/));
-    expect(screen.getByLabelText(/Publish my free website after signup/)).not.toBeChecked();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    const publishSwitch = screen.getByRole("switch", { name: "Publish my free website" });
+    expect(publishSwitch).toBeChecked();
+    expect(publishSwitch).toHaveAccessibleDescription("You can customize or unpublish it anytime.");
+    expect(screen.getByRole("checkbox", { name: /I'm authorized to create and manage/ })).toHaveAccessibleName(
+      /I understand that my starter website will be publicly available if the website publishing option is enabled\.$/,
+    );
+    for (const name of ["User Agreement", "Terms of Service", "Data Processing Addendum", "Privacy Policy"]) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href");
+    }
     expect(screen.getByLabelText(/Email me Schedulaa tips/)).not.toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Create free account" }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
     expect(api.post).toHaveBeenCalledWith("/register", expect.objectContaining({
       agreed_to_terms: true,
       terms_version: "2026.10",
-      publish_starter_website: false,
+      publish_starter_website: true,
       marketing_consent: false,
       business_name: "Avery Studio",
       password_confirm: "StrongPassword123!",
@@ -120,18 +129,42 @@ describe("Register", () => {
     fireEvent.change(screen.getByLabelText(/Last Name/), { target: { value: "Taylor" } });
     fireEvent.change(screen.getByLabelText(/Business name/), { target: { value: "Avery Studio" } });
     await screen.findByText("https://example.test/avery-studio");
-    const publishSwitch = screen.getByLabelText(/Publish my free website after signup/);
-    expect(publishSwitch).not.toBeChecked();
-    fireEvent.click(publishSwitch);
+    const publishSwitch = screen.getByRole("switch", { name: "Publish my free website" });
     expect(publishSwitch).toBeChecked();
+    fireEvent.click(publishSwitch);
+    expect(publishSwitch).not.toBeChecked();
     fireEvent.change(screen.getByRole("textbox", { name: /^Email/ }), { target: { value: "avery@example.com" } });
     fireEvent.change(screen.getByLabelText(/Phone/), { target: { value: "+1 416 555 0123" } });
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "StrongPassword123!" } });
     fireEvent.click(screen.getByLabelText(/I'm authorized to create and manage/));
     fireEvent.click(screen.getByRole("button", { name: "Create free account" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/register", expect.objectContaining({
-      publish_starter_website: true,
+      publish_starter_website: false,
       marketing_consent: false,
+    })));
+  });
+
+  it("keeps website publication and business consent out of customer registration", async () => {
+    api.post.mockResolvedValue({ data: { message: "Customer account created" } });
+    render(<Register slugOverride="avery-studio" />);
+    await screen.findByRole("heading", { name: "Create your free account" });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: /Role/ }), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByText("Customer"));
+    expect(screen.queryByText(/starter website will be publicly available/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Publish my free website" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText(/First Name/), { target: { value: "Avery" } });
+    fireEvent.change(screen.getByLabelText(/Last Name/), { target: { value: "Taylor" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Email/ }), { target: { value: "avery@example.com" } });
+    fireEvent.change(screen.getByLabelText(/Phone/), { target: { value: "+1 416 555 0123" } });
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "StrongPassword123!" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /I agree to the/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Create free account" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/register", expect.objectContaining({
+      role: "client",
+      company_slug: "avery-studio",
+      publish_starter_website: undefined,
+      marketing_consent: undefined,
     })));
   });
 

@@ -85,7 +85,7 @@ const Register = ({ slugOverride = "" }) => {
   const [slugChecking, setSlugChecking] = useState(false);
   const [slugAvailable, setSlugAvailable] = useState(null);
   const [slugPublicUrl, setSlugPublicUrl] = useState("");
-  const [publishStarterWebsite, setPublishStarterWebsite] = useState(false);
+  const [publishStarterWebsite, setPublishStarterWebsite] = useState(true);
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [websiteDesignPromoCode, setWebsiteDesignPromoCode] = useState("");
   const [websiteDesignPromoClaim, setWebsiteDesignPromoClaim] = useState("");
@@ -512,16 +512,16 @@ const Register = ({ slugOverride = "" }) => {
                       justifyContent="space-between"
                       sx={{ mt: 1.1, pt: 1, borderTop: "1px solid", borderColor: "divider" }}
                     >
-                      <Stack direction="row" spacing={0.35} alignItems="center" sx={{ minWidth: 0 }}>
-                        <Typography variant="body2" fontWeight={700}>Publish after signup</Typography>
-                        <Tooltip title="Your website will be publicly visible. You can unpublish it anytime." describeChild>
-                          <IconButton size="small" aria-label="About publishing your website" sx={{ p: 0.35 }}>
-                            <InfoOutlinedIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </Stack>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography component="label" htmlFor="register-publish_starter_website" variant="body2" fontWeight={700}>
+                          Publish my free website
+                        </Typography>
+                        <Typography id="register-publication-help" variant="body2" color="text.secondary">
+                          You can customize or unpublish it anytime.
+                        </Typography>
+                      </Box>
                       <Switch
-                        inputProps={{ id: "register-publish_starter_website", "aria-label": "Publish my free website after signup" }}
+                        inputProps={{ id: "register-publish_starter_website", role: "switch", "aria-describedby": "register-publication-help" }}
                         checked={publishStarterWebsite}
                         onChange={(e) => setPublishStarterWebsite(e.target.checked)}
                         color="primary"
@@ -782,6 +782,7 @@ const Register = ({ slugOverride = "" }) => {
                       Privacy Policy
                     </MuiLink>
                     .
+                    {isBusinessOwner && " I understand that my starter website will be publicly available if the website publishing option is enabled."}
                   </Typography>
                 }
                 sx={{ alignItems: "flex-start", ml: -0.25 }}
