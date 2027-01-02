@@ -9,6 +9,28 @@ jest.mock("../../utils/api", () => ({
 }));
 
 describe("WebsiteBrandingCard Modern theme surface", () => {
+  it.each([
+    ["//outside.example", false],
+    ["javascript:", false],
+    ["https://user@outside.example", false],
+    ["https://booking.example/#staff_member/1", true],
+  ])("checks the scroll CTA before saving %s", (href, allowed) => {
+    const onSave = jest.fn();
+    render(
+      <WebsiteBrandingCard
+        companyId={7}
+        headerValue={{ ...defaultHeaderConfig(), scroll_cta_enabled: true, scroll_cta_href: href }}
+        footerValue={defaultFooterConfig()}
+        themeOverridesValue={{}}
+        navOverridesValue={{}}
+        surface="quiet-harbor"
+        onSave={onSave}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save & refresh" }));
+    expect(onSave).toHaveBeenCalledTimes(allowed ? 1 : 0);
+  });
+
   it("shows Forge controls that affect the renderer and hides Classic-only utility controls", () => {
     const onChangeHeader = jest.fn();
     render(

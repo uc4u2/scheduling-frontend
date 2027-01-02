@@ -407,9 +407,21 @@ const MAX_LEGAL_LINKS = 6;
 const isValidHref = (href = "") => {
   const trimmed = href.trim();
   if (!trimmed) return false;
-  if (/^https?:\/\//i.test(trimmed)) return true;
-  if (trimmed.startsWith("mailto:") || trimmed.startsWith("tel:")) return true;
-  if (trimmed.startsWith("/")) return true;
+  if (/[\u0000-\u001f\u007f\\<>"\x60]/.test(href) || trimmed.startsWith("//")) return false;
+  if (/^https:\/\//i.test(trimmed)) {
+    try {
+      const url = new URL(trimmed);
+      const authority = trimmed.split(/[/?#]/)[2];
+      return Boolean(authority && !/[@\s%]/.test(authority) && !url.username && !url.password &&
+        url.hostname.includes(".") && !/^(?:\d+\.){3}\d+$/.test(url.hostname) &&
+        !/(?:^|\.)(?:localhost|local|internal|lan|home|corp)\.?$/i.test(url.hostname));
+    } catch {
+      return false;
+    }
+  }
+  if (/^mailto:[^@\s/?#]+@[^@\s/?#]+(?:\?.*)?$/i.test(trimmed)) return !/%0[ad]/i.test(trimmed);
+  if (/^tel:\+?[\d(). -]+(?:;ext=\d+)?$/i.test(trimmed)) return /\d/.test(trimmed);
+  if (trimmed.startsWith("/") || trimmed.startsWith("#")) return true;
   if (trimmed.startsWith("?page=")) return true;
   return false;
 };
@@ -1376,6 +1388,9 @@ function validateConfig(header, footer, { menuSource = "pages" } = {}) {
       errors.push(`Footer social link ${idx + 1} needs a valid URL.`);
     }
   });
+  if (header.scroll_cta_href && !isValidHref(header.scroll_cta_href)) {
+    errors.push("Header CTA destination needs a valid page path or URL.");
+  }
   if (footer.contact_cta_href && !isValidHref(footer.contact_cta_href)) {
     errors.push("Contact CTA destination needs a valid page path or URL.");
   }
