@@ -191,6 +191,7 @@ import { clampWebsiteRadius, toWebsiteRadiusPx } from "../../../utils/websiteRad
 import {
   buildNextJsPreviewUrl,
   pagePublicationState,
+  sitePublicationLabel,
   buildWebsiteStyleChoices,
   hasConfiguredNextJsThemeBaseUrl,
   isNextJsStyle,
@@ -3640,17 +3641,7 @@ const [brandingErr, setBrandingErr] = useState("");
     !activeStyleChoice
       ? currentDesignFamily
       : "";
-  const lastPublishedLabel = useMemo(() => {
-    const ts = siteSettings?.branding_published_at;
-    if (!ts) return null;
-    try {
-      const date = new Date(ts);
-      if (Number.isNaN(date.getTime())) return null;
-      return `Published ${date.toLocaleString()}`;
-    } catch {
-      return null;
-    }
-  }, [siteSettings?.branding_published_at]);
+  const lastPublishedLabel = sitePublicationLabel(siteSettings);
 
   useEffect(() => {
     if (normalizedCompanyIdProp && normalizedCompanyIdProp !== companyId) {
@@ -6777,7 +6768,10 @@ const autoProvisionIfEmpty = useCallback(
       setSiteSettings(brandingPayload);
       setStylePreviewFamily("");
 
-      await wb.publish(companyId, true);
+      const publication = await wb.publish(companyId, true);
+      setSiteSettings(prev => ({
+        ...prev, is_live: true, last_published_at: publication?.data?.last_published_at ?? null,
+      }));
       const refreshedStatus = await wb.getStatus(companyId).catch(() => null);
       if (refreshedStatus?.data || refreshedStatus) {
         setWebsiteStatus(refreshedStatus?.data || refreshedStatus);
@@ -8147,7 +8141,7 @@ const autoProvisionIfEmpty = useCallback(
               t("manager.visualBuilder.controls.publishFloatingReady", "Publish site")
             }
           >
-            <IconButton size="small" aria-label={lastPublishedLabel ? "Published" : "Draft"}>
+            <IconButton size="small" aria-label={siteSettings?.is_live === true ? "Published" : "Draft"}>
               <InfoOutlinedIcon fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -10359,9 +10353,10 @@ const PageWorkspaceBar = isNextJsContentMode ? (
           <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
             <Chip
               size="small"
-              color={canvasPageTarget.published ?? true ? "success" : "default"}
+              color={unpublishedPage ? "default" : "success"}
               variant="outlined"
-              label={canvasPageTarget.published ?? true ? "Published page" : "Draft page"}
+              label={canvasPageTarget.published === false ? "Draft page"
+                : siteSettings?.is_live === true ? "Published page" : "Private site"}
             />
             {canvasPageTarget.show_in_menu ?? true ? null : (
               <Chip size="small" variant="outlined" label="Hidden from menu" />
@@ -10687,7 +10682,8 @@ const CanvasColumn = (
               size="small"
               color={brandingLocalDirty ? "warning" : matchesPublished ? "success" : "info"}
               variant={matchesPublished ? "outlined" : "filled"}
-              label={brandingLocalDirty ? "Unsaved local changes" : unpublishedPage
+              label={brandingLocalDirty ? "Unsaved local changes" : siteSettings?.is_live !== true
+                ? "Private preview — site is unpublished" : unpublishedPage
                 ? t("manager.visualBuilder.canvas.unpublishedPage", "Private preview — page is unpublished")
                 : hasDraftChanges ? "Draft preview — not published" : "Matches published site"}
             />

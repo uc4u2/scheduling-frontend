@@ -40,6 +40,7 @@ import DomainSettingsCard from "./components/DomainSettingsCard";
 import SeoSettingsCard from "./components/SeoSettingsCard";
 import PrivacyCookiesSettingsCard from "./components/PrivacyCookiesSettingsCard";
 import useCompanyId from "../../../hooks/useCompanyId";
+import { sitePublicationLabel } from "./websiteCatalogUi";
 import { buildPublishedWebsiteUrl } from "../../../utils/publicWebsite";
 
 const EMPTY_FORM = {
@@ -255,13 +256,13 @@ const WebsiteManager = ({ companyId: companyIdProp, focusSeo = false, focusPriva
   const publicStatus = useMemo(() => ({
     ...(settings || {}),
     company_slug: settings?.company_slug || company?.slug || "",
-    is_live: typeof settings?.is_live === "boolean" ? settings.is_live : true,
+    is_live: settings?.is_live === true,
   }), [company?.slug, settings]);
 
-  const slugPath = useMemo(() => buildPublishedWebsiteUrl({
+  const slugPath = useMemo(() => publicStatus.is_live ? buildPublishedWebsiteUrl({
     status: publicStatus,
     currentOrigin: typeof window !== "undefined" ? window.location.origin : "",
-  }) || "", [publicStatus]);
+  }) || "" : "", [publicStatus]);
 
   const slugFullUrl = useMemo(() => {
     if (!slugPath) return "";
@@ -329,9 +330,9 @@ const WebsiteManager = ({ companyId: companyIdProp, focusSeo = false, focusPriva
       t("management.website.pageSecondary", {
         slug: page.slug,
         order: page.sort_order ?? 0,
-        status: page.published ? statusLabels.published : statusLabels.draft,
+        status: settings?.is_live === true && page.published ? statusLabels.published : statusLabels.draft,
       }),
-    [statusLabels, t]
+    [statusLabels, t, settings?.is_live]
   );
 
   const canPublish = useMemo(() => !!settings?.theme || !!settings?.theme_id, [settings]);
@@ -340,17 +341,9 @@ const WebsiteManager = ({ companyId: companyIdProp, focusSeo = false, focusPriva
     [company]
   );
   const hasDraftChanges = Boolean(settings?.has_unpublished_changes);
-  const lastPublishedLabel = useMemo(() => {
-    const ts = settings?.branding_published_at;
-    if (!ts) return null;
-    try {
-      const date = new Date(ts);
-      if (Number.isNaN(date.getTime())) return null;
-      return `${t("management.website.labels.publishedAt", "Published")} ${date.toLocaleString()}`;
-    } catch {
-      return null;
-    }
-  }, [settings?.branding_published_at, t]);
+  const lastPublishedLabel = sitePublicationLabel(
+    settings, t("management.website.labels.publishedAt", "Published"), t("management.website.labels.privateSite", "Private site")
+  );
 
   const loadPages = useCallback(
     async (slug) => {
@@ -755,50 +748,51 @@ const WebsiteManager = ({ companyId: companyIdProp, focusSeo = false, focusPriva
           <Chip size="small" variant="outlined" label={lastPublishedLabel} />
         )}
 
-        {/* Public viewer link (auto from slug) */}
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          spacing={1}
-          alignItems={{ xs: "stretch", sm: "center" }}
-          sx={{ width: "100%" }}
-        >
-          <TextField
-            size="small"
-            label={t("management.website.fields.publicUrl")}
-            value={slugFullUrl || t("management.website.fields.publicUrlPlaceholder")}
-            InputProps={{ readOnly: true }}
-            fullWidth
-          />
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems="center">
-            <Tooltip title={t("management.website.tooltips.openPublic")}>
-              <span>
-                <Button
-                  variant="outlined"
-                  endIcon={<OpenInNewIcon />}
-                  href={slugPath || undefined}
-                  target="_blank"
-                  disabled={!slugPath}
-                  fullWidth={isSmDown}
-                >
-                  {t("management.website.buttons.open")}
-                </Button>
-              </span>
-            </Tooltip>
-            <Tooltip title={t("management.website.tooltips.copyLink")}>
-              <span>
-                <Button
-                  variant="text"
-                  onClick={copyUrl}
-                  disabled={!slugFullUrl}
-                  startIcon={<ContentCopyIcon />}
-                  fullWidth={isSmDown}
-                >
-                  {t("management.website.buttons.copy")}
-                </Button>
-              </span>
-            </Tooltip>
+        {publicStatus.is_live && (
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1}
+            alignItems={{ xs: "stretch", sm: "center" }}
+            sx={{ width: "100%" }}
+          >
+            <TextField
+              size="small"
+              label={t("management.website.fields.publicUrl")}
+              value={slugFullUrl || t("management.website.fields.publicUrlPlaceholder")}
+              InputProps={{ readOnly: true }}
+              fullWidth
+            />
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems="center">
+              <Tooltip title={t("management.website.tooltips.openPublic")}>
+                <span>
+                  <Button
+                    variant="outlined"
+                    endIcon={<OpenInNewIcon />}
+                    href={slugPath || undefined}
+                    target="_blank"
+                    disabled={!slugPath}
+                    fullWidth={isSmDown}
+                  >
+                    {t("management.website.buttons.open")}
+                  </Button>
+                </span>
+              </Tooltip>
+              <Tooltip title={t("management.website.tooltips.copyLink")}>
+                <span>
+                  <Button
+                    variant="text"
+                    onClick={copyUrl}
+                    disabled={!slugFullUrl}
+                    startIcon={<ContentCopyIcon />}
+                    fullWidth={isSmDown}
+                  >
+                    {t("management.website.buttons.copy")}
+                  </Button>
+                </span>
+              </Tooltip>
+            </Stack>
           </Stack>
-        </Stack>
+        )}
       </Stack>
 
       {(msg || err) && (

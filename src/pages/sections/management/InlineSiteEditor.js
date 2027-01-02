@@ -21,6 +21,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import BrushIcon from "@mui/icons-material/Brush";
 import PublishIcon from "@mui/icons-material/Publish";
 import EditIcon from "@mui/icons-material/Edit";
+import { sitePublicationLabel } from "./websiteCatalogUi";
 import { wb } from "../../../utils/api";
 import { getAuthedCompanyId } from "../../../utils/authedCompany";
 import { RenderSections } from "../../../components/website/RenderSections";
@@ -44,17 +45,7 @@ export default function InlineSiteEditor() {
   }, []);
 
   const hasDraftChanges = Boolean(settings?.has_unpublished_changes);
-  const lastPublishedLabel = React.useMemo(() => {
-    const ts = settings?.branding_published_at;
-    if (!ts) return null;
-    try {
-      const date = new Date(ts);
-      if (Number.isNaN(date.getTime())) return null;
-      return `Published ${date.toLocaleString()}`;
-    } catch {
-      return null;
-    }
-  }, [settings?.branding_published_at]);
+  const lastPublishedLabel = sitePublicationLabel(settings);
 
   const current = pages[tab] || null;
 
@@ -99,7 +90,7 @@ export default function InlineSiteEditor() {
     setPublishing(true);
     try {
       const res = await wb.publish(companyId, true);
-      applySettingsPayload(res);
+      setSettings(prev => ({ ...prev, is_live: true, last_published_at: res?.data?.last_published_at ?? null }));
     } catch {
       // no-op; show toast in real app
     } finally {

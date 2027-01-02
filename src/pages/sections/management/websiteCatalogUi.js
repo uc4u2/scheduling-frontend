@@ -157,12 +157,21 @@ export function shouldProvisionNextPublicBuilderPages(themeKey) {
   return Boolean(key);
 }
 
+export function sitePublicationLabel(settings, published = "Published", privateSite = "Private site") {
+  if (settings?.is_live === false) return privateSite;
+  if (settings?.is_live !== true) return null;
+  const stamp = settings.last_published_at;
+  if (!stamp) return published;
+  const date = new Date(/T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(stamp) ? stamp : stamp + "Z");
+  return Number.isNaN(date.getTime()) ? published : `${published} ${date.toLocaleString()}`;
+}
+
 export function pagePublicationState(page, { siteLive, liveUrl, dirty, pending }) {
-  const unpublished = page?.published === false;
+  const unpublished = siteLive !== true || page?.published === false;
   return {
     unpublished,
     showLivePage: !unpublished && Boolean(liveUrl),
-    showUnpublishSite: !unpublished && Boolean(siteLive),
+    showUnpublishSite: !unpublished,
     matchesPublished: !unpublished && !dirty && !pending,
   };
 }

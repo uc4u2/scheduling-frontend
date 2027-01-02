@@ -3,10 +3,31 @@ import {
   buildWebsiteStylePreviewPages,
   encodePreviewPathToken,
   pagePublicationState,
+  sitePublicationLabel,
   shouldProvisionNextPublicBuilderPages,
 } from "./websiteCatalogUi";
 
 describe("website catalog UI helpers", () => {
+  it("keeps a private site private even when the page is marked for publication", () => {
+    const page = { published: true };
+    expect(pagePublicationState(page, { siteLive: false, liveUrl: "/company" })).toEqual({
+      unpublished: true, showLivePage: false, showUnpublishSite: false, matchesPublished: false,
+    });
+    expect(page.published).toBe(true);
+    expect(pagePublicationState(page, { liveUrl: "/company" }).showLivePage).toBe(false);
+  });
+
+  it("uses only a live site's actual publication timestamp", () => {
+    const settings = { is_live: true, branding_published_at: "2026-04-01T00:00:00Z" };
+    expect(sitePublicationLabel(settings)).toBe("Published");
+    expect(sitePublicationLabel({ ...settings, last_published_at: "invalid" })).toBe("Published");
+    const last_published_at = "2026-04-02T15:30:00";
+    const expected = new Date(last_published_at + "Z").toLocaleString();
+    expect(sitePublicationLabel({ ...settings, last_published_at })).toBe("Published " + expected);
+    expect(sitePublicationLabel({ ...settings, last_published_at, is_live: false })).toBe("Private site");
+    expect(sitePublicationLabel(null)).toBeNull();
+  });
+
   it("does not mistake a hidden unpublished page on a live site for a live page", () => {
     const site = { siteLive: true, liveUrl: "/business/campaign" };
     expect(pagePublicationState({ published: false, show_in_menu: false }, site)).toEqual({
