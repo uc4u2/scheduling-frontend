@@ -1,11 +1,14 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 
 import Tenant360Page from "./Tenant360Page";
 
 const mockGet = jest.fn();
+
+jest.mock("react-router-dom", () => ({ useParams: () => ({ companyId: "7" }) }), { virtual: true });
+jest.mock("../../config/origins", () => ({ APP_ORIGIN: "https://app.example.test" }));
+jest.mock("../components/OfferAssignmentDialog", () => () => null);
 
 jest.mock("../../api/platformAdminApi", () => ({
   __esModule: true,
@@ -46,13 +49,9 @@ const tenant = {
 };
 
 const renderPage = () => render(
-  <MemoryRouter initialEntries={["/admin/tenants/7"]}>
-    <ThemeProvider theme={createTheme()}>
-      <Routes>
-        <Route path="/admin/tenants/:companyId" element={<Tenant360Page />} />
-      </Routes>
-    </ThemeProvider>
-  </MemoryRouter>
+  <ThemeProvider theme={createTheme()}>
+    <Tenant360Page />
+  </ThemeProvider>
 );
 
 describe("Tenant360Page timezone presentation", () => {
@@ -66,6 +65,26 @@ describe("Tenant360Page timezone presentation", () => {
       if (path === "/tenants/7/notes") return Promise.resolve({ data: { notes: [] } });
       return Promise.resolve({ data: {} });
     });
+  });
+
+  it("keeps the draft address private even with a branding timestamp and verified domain", async () => {
+    mockGet.mockImplementation((path) => Promise.resolve({ data: path === "/tenants/7"
+      ? { ...tenant, website: { is_live: false, branding_published_at: "2026-12-31T01:00:00Z",
+        custom_domain: "studio.example.test", domain_status: "verified" } }
+      : {} }));
+    renderPage();
+    expect(await screen.findByText("Draft — not published")).toBeInTheDocument();
+    expect(screen.getByText("Branding snapshot")).toBeInTheDocument();
+    expect(screen.queryByText("Published at")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open website" })).not.toBeInTheDocument();
+  });
+
+  it("offers the public address only for a live website", async () => {
+    mockGet.mockImplementation((path) => Promise.resolve({ data: path === "/tenants/7"
+      ? { ...tenant, website: { is_live: true } } : {} }));
+    renderPage();
+    expect(await screen.findByText("https://app.example.test/anchorage-studio")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open website" })).toBeInTheDocument();
   });
 
   it("separates the business timezone from viewer-local operational timestamps", async () => {

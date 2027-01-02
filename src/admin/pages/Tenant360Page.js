@@ -368,7 +368,9 @@ export default function Tenant360Page() {
     (website.domain_status === "verified" || website.domain_verified_at)
       ? `https://${website.custom_domain.replace(/^https?:\/\//, "")}`
       : null;
-  const publicSite = domain || (tenant.slug ? `${APP_ORIGIN}/${tenant.slug}` : APP_ORIGIN);
+  const publicSite = website.is_live === true
+    ? domain || (tenant.slug ? `${APP_ORIGIN}/${tenant.slug}` : null)
+    : null;
 
   const badgeSx = {
     fontWeight: 600,
@@ -508,9 +510,11 @@ export default function Tenant360Page() {
           />
         </Stack>
         <Stack direction="row" spacing={2} sx={{ mt: 2, flexWrap: "wrap" }}>
-          <Button variant="outlined" onClick={() => window.open(publicSite, "_blank")}>
-            Open website
-          </Button>
+          {publicSite && (
+            <Button variant="outlined" onClick={() => window.open(publicSite, "_blank", "noopener,noreferrer")}>
+              Open website
+            </Button>
+          )}
           <Button variant="outlined" onClick={() => window.open(`/manager/dashboard?company_id=${tenant.id}`, "_blank")}>
             Open manager dashboard
           </Button>
@@ -697,7 +701,7 @@ export default function Tenant360Page() {
             <Typography variant="subtitle1">Website + domain</Typography>
             <List dense>
               <ListItem>
-                <ListItemText primary="Public URL" secondary={publicSite} />
+                <ListItemText primary="Public URL" secondary={publicSite || (website.is_live === false ? "Draft — not published" : "—")} />
               </ListItem>
               <ListItem>
                 <ListItemText primary="Custom domain" secondary={website.custom_domain || "—"} />
@@ -712,7 +716,7 @@ export default function Tenant360Page() {
                 <ListItemText primary="SSL error" secondary={website.ssl_error || "—"} />
               </ListItem>
               <ListItem>
-                <ListItemText primary="Published at" secondary={formatViewerDateTime(website.branding_published_at)} />
+                <ListItemText primary="Branding snapshot" secondary={formatViewerDateTime(website.branding_published_at)} />
               </ListItem>
               <ListItem>
                 <ListItemText primary="Last publish" secondary={formatViewerDateTime(website.last_published_at)} />
