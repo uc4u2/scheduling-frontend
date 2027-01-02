@@ -5,6 +5,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import { useTranslation } from "react-i18next";
 import { tenantAssistant } from "../../utils/api";
 import AssistantConnectionGuide, { CopyText } from "./AssistantConnectionGuide";
+import designGuide from "./websiteDesignGuide.json";
 
 const available = status => status?.enabled && status.eligible && status.profile === "manager" &&
   status.can_manage_connections && status.mcp_url && !status.configuration_error;
@@ -94,9 +95,17 @@ export function StarterPrompts({ status, websiteOnly = false, onAccess }) {
   const create = website && has("website_create_draft");
   const edit = website && has("website_page_get", "website_edit_draft");
   const cards = [];
-  if (create) cards.push(["design", "Design my website", "Review my website and available design options. Plan a new private page using verified business information and images I own. Ask about missing details. Save the draft if authorized and give me its private preview link. Keep my existing site intact."]);
-  if (edit) cards.push(["improve", "Improve my website", "Find an eligible private draft and ask which page I want to improve. Read the latest version and suggest clearer text and a call to action. Apply confirmed edits together, preserve other content and show me the private preview."]);
-  if (create && status.website_discovery.landing) cards.push(["landing", "Create a landing page", "Help me create a private promotional landing page. Ask what I want to promote. Use only verified information and supported sections. Keep it out of the menu and show me the private preview."]);
+  const addPrompt = key => {
+    const { title, body } = designGuide.prompts[key];
+    cards.push([key, title, body, !["mobile", "booking"].includes(key)]);
+  };
+  if (create) addPrompt("design");
+  if (edit) addPrompt("improve");
+  if (create && status.website_discovery.landing) addPrompt("landing");
+  if (website && has("website_global_get", "website_save_global_draft")) addPrompt("branding");
+  if (website && has("website_page_get", "services_list")) addPrompt("booking");
+  if (website && has("website_blog_list", "website_save_blog_draft")) addPrompt("article");
+  if (website) addPrompt("mobile");
   if (!websiteOnly) {
     if (has("bookings_list")) cards.push(["bookings", "Review my bookings", "Show tomorrow’s appointments in business local time. Include any gaps and tell me if the results are incomplete. Do not change anything."]);
     if (has("team_schedule")) cards.push(["team", "Review my team schedule", "Who is working this week? Summarize scheduled hours and any gaps. Do not change any shifts."]);
@@ -126,10 +135,9 @@ export function StarterPrompts({ status, websiteOnly = false, onAccess }) {
             : text("paste", "Copy a prompt and paste it into your connected assistant.")}
         </Typography>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", sm: "repeat(2,minmax(0,1fr))", lg: websiteOnly ? "repeat(2,minmax(0,1fr))" : "repeat(3,minmax(0,1fr))" }, gap: 1 }}>
-          {cards.map(([key, title, prompt]) => <Paper key={key} variant="outlined" sx={{ p: 1.5, minWidth: 0 }}>
+          {cards.map(([key, title, prompt, privateEdit]) => <Paper key={key} variant="outlined" sx={{ p: 1.5, minWidth: 0 }}>
             <Typography fontWeight={600} variant="body2" sx={{ mb: 1 }}>{text(key, title)}</Typography>
-            <CopyText value={text(key + "Prompt", prompt) + (["design", "improve", "landing"].includes(key)
-              ? " " + text("safe", "Do not publish. Respect my permissions and group related changes into one review if needed.") : "")}
+            <CopyText value={text(key + "Prompt", prompt) + (privateEdit ? " " + text("safe", designGuide.safety) : "")}
               label={text("copy", "Copy prompt")} description={text(key, title)} />
           </Paper>)}
         </Box>
@@ -141,7 +149,32 @@ export function StarterPrompts({ status, websiteOnly = false, onAccess }) {
   );
 }
 
-export function WebsiteAIEntry({ status: initial }) {
+export function WebsiteDesignGuide({ status, dialogSx }) {
+  const text = useCopy();
+  if (!canDesign(status)) return null;
+  return (
+    <Stack spacing={1.5} sx={{ mb: 2, minWidth: 0, overflowWrap: "anywhere" }}>
+      <Typography variant="h6">{text("guideTitle", "AI Website Design Guide")}</Typography>
+      <Typography variant="body2">
+        {text("guideIntro", "Save your edits first. Ask your assistant to check your website, theme and permissions. Choose a prompt to copy, then paste it into your chat.")}
+      </Typography>
+      <Box sx={{ alignSelf: "flex-start" }}><WebsiteAIEntry status={status} dialogSx={dialogSx} /></Box>
+      <Box component="details">
+        <Box component="summary" sx={{ cursor: "pointer", fontWeight: 600 }}>
+          {text("guideTopics", "How to plan and review your design")}
+        </Box>
+        {Object.entries(designGuide.topics).map(([key, topic]) => (
+          <Box key={key} sx={{ mt: 1.5 }}>
+            <Typography variant="subtitle2">{text("topic." + key + ".title", topic.title)}</Typography>
+            <Typography variant="body2" color="text.secondary">{text("topic." + key + ".body", topic.body)}</Typography>
+          </Box>
+        ))}
+      </Box>
+    </Stack>
+  );
+}
+
+export function WebsiteAIEntry({ status: initial, dialogSx }) {
   const text = useCopy();
   const [fresh, setFresh] = useState(null);
   const [open, setOpen] = useState(false);
@@ -163,7 +196,7 @@ export function WebsiteAIEntry({ status: initial }) {
   return <>
     <Button size="small" variant="outlined" startIcon={<AutoAwesomeOutlined />}
       onClick={() => setOpen(true)}>{text("edit", "Edit with AI")}</Button>
-    {open && <AssistantConnectionGuide url={status.mcp_url} connections={owned(status)}
+    {open && <AssistantConnectionGuide url={status.mcp_url} connections={owned(status)} dialogSx={dialogSx}
       website={active(status).length ? <StarterPrompts status={status} websiteOnly /> : null}
       refresh={refresh} refreshing={refreshing} onClose={() => setOpen(false)} />}
   </>;

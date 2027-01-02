@@ -1,0 +1,63 @@
+{
+  "topics": {
+    "theme": {
+      "title": "Choose a theme that fits your business",
+      "body": "Ask your assistant to check your current theme, compatible templates and eligible starters. Pick the one that supports your goals. A new page can use the current theme. Changing the whole site needs a separate decision."
+    },
+    "composition": {
+      "title": "Plan the page around one goal",
+      "body": "Start with a clear headline, a relevant image and one main action. Follow with services or products, a gallery and real published reviews where available. Use a short FAQ and a contact option. Vary layouts and keep sections easy to scan."
+    },
+    "branding": {
+      "title": "Keep the design consistent",
+      "body": "Use your own logo, a simple menu and a footer with accurate business details. Ask which colors, fonts, spacing and button styles your theme supports. Keep text readable and check contrast, image cropping and navigation on smaller screens."
+    },
+    "content": {
+      "title": "Use real business information",
+      "body": "Choose images from your library. Use verified services, prices, products and availability. Leave out missing details. Ask for an existing contact form or a supported map only when configured. Keep private customer and staff details out of the site."
+    },
+    "destinations": {
+      "title": "Make the next step easy",
+      "body": "Give each button a clear label. Link to the correct service, product or booking page. Check external booking and social links, including their full paths and fragments. Ask your assistant to flag missing or unsupported destinations."
+    },
+    "search": {
+      "title": "Help customers find you",
+      "body": "Give each page a specific title and a short, accurate search description. For a blog post, choose a useful topic and a relevant cover image. Preview the private article before deciding to publish it."
+    },
+    "review": {
+      "title": "Review, publish and recover",
+      "body": "Save manual edits before continuing in chat. Ask for a private preview and check the latest draft. If browser inspection or screenshots are unavailable, open the preview yourself. Review any approval request and publish separately. Use Design History to check recovery options before restoring a version."
+    }
+  },
+  "prompts": {
+    "design": {
+      "title": "Design my website",
+      "body": "Check my business, existing pages, permissions and theme options. Plan a complete website using verified facts and images I own. If an eligible starter is available and the site is empty, propose a private draft. Otherwise suggest a compatible private page. Ask about missing details and keep existing pages intact."
+    },
+    "improve": {
+      "title": "Improve my website",
+      "body": "Find an eligible private draft and ask which page I want to improve. Read its current revision. Suggest a stronger headline, clearer sections and one main action. Apply only the changes I confirm and preserve unrelated content."
+    },
+    "landing": {
+      "title": "Create a landing page",
+      "body": "Ask what I want to promote. Check whether my theme supports a dedicated landing page. Use verified details, owned images and supported sections. Prepare a private page outside the menu and show me the preview."
+    },
+    "branding": {
+      "title": "Update my branding",
+      "body": "Check which logo, header, navigation, footer, color, typography and spacing controls my theme and permissions allow. Suggest a cohesive style and explain any limits. Ask before changing site-wide settings. Keep my current content and destinations intact."
+    },
+    "booking": {
+      "title": "Improve booking and conversion",
+      "body": "Review the path from my main website button to booking. Check the supported service and provider links and any configured external booking destinations. Suggest a clearer action and flag broken or unverified links. Do not change anything or make a booking."
+    },
+    "article": {
+      "title": "Create a blog article",
+      "body": "Ask for my topic and check the article editor and my access. Draft a useful post with an accurate title, search description and a relevant image I own. Keep it private and show me the preview if available."
+    },
+    "mobile": {
+      "title": "Review my mobile website",
+      "body": "Check whether you can inspect my website in a browser. If you can, review the mobile menu, text wrapping, image cropping, button visibility and horizontal scrolling. If you cannot, explain the limitation and give me a checklist for my own preview. Report only what you verified. Do not change anything."
+    }
+  },
+  "safety": "Check my current permissions and supported controls first. Explain any limitations. Keep changes private, group related edits into one review when needed and share a private preview if supported. Do not publish."
+}

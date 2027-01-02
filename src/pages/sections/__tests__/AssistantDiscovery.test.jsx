@@ -1,6 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { DiscoveryCard, StarterPrompts, WebsiteAIEntry, useAssistantDiscovery } from "../AssistantDiscovery";
+import { DiscoveryCard, StarterPrompts, WebsiteAIEntry, WebsiteDesignGuide, useAssistantDiscovery } from "../AssistantDiscovery";
+import designGuide from "../websiteDesignGuide.json";
 import { tenantAssistant } from "../../../utils/api";
 
 jest.mock("../../../utils/api", () => ({ tenantAssistant: { status: jest.fn() } }));
@@ -65,6 +66,37 @@ test("a supported generic theme does not imply landing support", () => {
   render(<StarterPrompts status={data} />);
   expect(screen.getByText("Design my website")).toBeVisible();
   expect(screen.queryByText("Create a landing page")).toBeNull();
+});
+
+test("the design guide exposes the shared playbook and permission-aware copy actions", async () => {
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  const tools = [...mine.usable_tools, "website_global_get", "website_save_global_draft",
+    "website_blog_list", "website_save_blog_draft"];
+  render(<WebsiteDesignGuide status={{ ...status, connections: [{ ...mine, usable_tools: tools }] }} />);
+  expect(screen.getByText("AI Website Design Guide")).toBeVisible();
+  fireEvent.click(screen.getByText("How to plan and review your design"));
+  for (const topic of Object.values(designGuide.topics)) {
+    expect(screen.getByText(topic.title)).toBeVisible();
+    expect(screen.getByText(topic.body)).toBeVisible();
+  }
+  fireEvent.click(screen.getByText("Edit with AI"));
+  for (const [key, prompt] of Object.entries(designGuide.prompts)) {
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt · " + prompt.title }));
+    const suffix = ["mobile", "booking"].includes(key) ? "" : " " + designGuide.safety;
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(prompt.body + suffix));
+  }
+  expect(tenantAssistant.status).not.toHaveBeenCalled();
+});
+
+test("a read-only assistant can request inspection without draft or site-wide actions", () => {
+  const usable_tools = ["website_design_capabilities", "website_pages_list", "website_preview"];
+  render(<StarterPrompts websiteOnly status={{ ...status, connections: [{ ...mine, usable_tools }] }} />);
+  expect(screen.getByText("Review my mobile website")).toBeVisible();
+  expect(screen.getByText(/limited website access/)).toBeVisible();
+  for (const key of ["design", "improve", "landing", "branding", "article"]) {
+    expect(screen.queryByText(designGuide.prompts[key].title)).toBeNull();
+  }
 });
 
 test("connected Builder opens prompts and closes without leaving the editor", async () => {

@@ -25,7 +25,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import FolderIcon from "@mui/icons-material/Folder";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import WebsiteAiAssistant from "../../../components/website/WebsiteAiAssistant";
-import { canDesign, WebsiteAIEntry } from "../AssistantDiscovery";
+import { WebsiteDesignGuide } from "../AssistantDiscovery";
 import TutorialHelpCard from "../../../components/tutorials/TutorialHelpCard";
 import { WEBSITE_BUILDER_TUTORIAL_GROUP } from "../../../tutorials/appTutorialCatalog";
 
@@ -42,6 +42,8 @@ const STEP_CONFIG = [
   { key: "navStyle", Icon: PaletteIcon },
   { key: "livePreview", Icon: VisibilityIcon },
 ];
+
+const helpLayer = theme => theme.zIndex.modal + 2000;
 
 export default function WebsiteBuilderHelpDrawer({
   websiteAI,
@@ -67,7 +69,7 @@ export default function WebsiteBuilderHelpDrawer({
       onClose={onClose}
       ModalProps={{ keepMounted: true }}
       sx={{
-        zIndex: (theme) => theme.zIndex.modal + 2000,
+        zIndex: helpLayer,
         '& .MuiDrawer-paper': { zIndex: 'inherit' },
       }}
       PaperProps={{
@@ -86,11 +88,7 @@ export default function WebsiteBuilderHelpDrawer({
         </Stack>
         <Typography color="text.secondary" sx={{ mb: 2 }}>{t("help.websiteBuilder.description")}</Typography>
 
-        {canDesign(websiteAI) && <Stack spacing={1} sx={{ mb: 2, alignItems: "flex-start" }}>
-          <Typography variant="h6">{t("settings.aiAssistants.discovery.help", "Design through conversation")}</Typography>
-          <Typography variant="body2">{t("settings.aiAssistants.discovery.workflow", "Save your edits first. Connect an assistant or copy a prompt for one you already use. Ask it to check what your theme supports and prepare a private draft. Review its preview, then publish separately when you’re ready.")}</Typography>
-          <WebsiteAIEntry status={websiteAI} />
-        </Stack>}
+        <WebsiteDesignGuide status={websiteAI} dialogSx={{ zIndex: theme => helpLayer(theme) + 1 }} />
 
         <TutorialHelpCard
           tutorialGroup={WEBSITE_BUILDER_TUTORIAL_GROUP}

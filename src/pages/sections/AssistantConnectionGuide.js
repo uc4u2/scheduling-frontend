@@ -215,7 +215,7 @@ function ProviderSteps({ provider, url }) {
   );
 }
 
-export default function AssistantConnectionGuide({ url, connections, refresh, refreshing, onClose, fromSetup, website }) {
+export default function AssistantConnectionGuide({ url, connections, refresh, refreshing, onClose, fromSetup, website, dialogSx }) {
   const { t } = useTranslation();
   const guided = website !== undefined;
   const text = useGuideText();
@@ -226,7 +226,7 @@ export default function AssistantConnectionGuide({ url, connections, refresh, re
     title.current.focus();
   };
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="assistant-guide-title">
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="assistant-guide-title" sx={dialogSx}>
       <DialogTitle id="assistant-guide-title" tabIndex={-1} ref={title} sx={{ fontWeight: 700 }}>
         {guided && website ? t("settings.aiAssistants.discovery.start", "Start a conversation")
           : provider ? text("instructions", { provider: text(provider + ".name") }) : text("choose")}
