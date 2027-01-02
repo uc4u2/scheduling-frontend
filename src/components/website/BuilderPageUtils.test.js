@@ -34,3 +34,12 @@ test("retains both revisions when opening an assistant overlay", () => {
   expect(page.assistant_draft_revision).toBe("2026-12-01T10:15:00");
   expect(normalizePage({ id: 4 })).not.toHaveProperty("assistant_draft_revision");
 });
+
+test("opens only the matching tenant's private article projection", () => {
+  const { previewPageFromQuery } = require("./BuilderPageUtils");
+  const draft = require("./BuilderPageUtils").normalizePage({ id: -8, assistant_article_id: 8 });
+  const link = "?previewCompany=36&previewPage=-8";
+  expect(previewPageFromQuery([draft], 36, link)).toBe(draft);
+  expect(previewPageFromQuery([draft], 35, link)).toBeNull();
+  expect(previewPageFromQuery([{ id: -8 }], 36, link)).toBeNull();
+});

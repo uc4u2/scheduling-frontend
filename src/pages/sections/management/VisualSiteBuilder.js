@@ -6910,15 +6910,27 @@ const autoProvisionIfEmpty = useCallback(
             },
           },
         };
-        const saved = await saveWebsiteBlogArticle(datedSource, { published: true });
+        // A staged article becomes public only through the existing site publish transaction.
+        const staged = Boolean(source.assistant_article_id);
+        const saved = await saveWebsiteBlogArticle(datedSource, staged ? {} : { published: true });
         const sitePublished = await onPublish();
         if (sitePublished) {
+          if (staged) {
+            const result = await wb.listPages(companyId, { assistantDraft: true });
+            const refreshed = (result.data?.items || []).map(page => ensureSectionIds(withLiftedLayout(normalizePage(page))));
+            const live = refreshed.find(page => page.slug === saved.slug);
+            if (live) {
+              setPages(refreshed);
+              setEditing(live);
+              setSelectedId(live.id);
+            }
+          }
           setMsg(`“${saved.title || "Article"}” is published on the live website.`);
           await refreshNextJsPreview(
             null,
             normalizeNextJsPreviewPagePath(saved)
           );
-        } else if (!wasPublished) {
+        } else if (!staged && !wasPublished) {
           await saveWebsiteBlogArticle(saved, { published: false });
         }
       } catch (error) {
@@ -6939,6 +6951,7 @@ const autoProvisionIfEmpty = useCallback(
       onPublish,
       refreshNextJsPreview,
       saveWebsiteBlogArticle,
+      setPages,
     ]
   );
 
@@ -10396,7 +10409,9 @@ const PageWorkspaceBar = isNextJsContentMode ? (
             <Tooltip
               title={
                 articleChecklist?.complete
-                  ? "Save this article and publish it to the live website."
+                  ? (articleWorkflowPage?.assistant_article_id
+                      ? "Publish the website, including this article and other pending changes."
+                      : "Save this article and publish it to the live website.")
                   : `${articlePublishBlockedReason} Select the highlighted step below to complete it before publishing.`
               }
               arrow
@@ -10410,7 +10425,7 @@ const PageWorkspaceBar = isNextJsContentMode ? (
                   disabled={busy || !articleChecklist?.complete}
                   aria-describedby="article-publish-guidance"
                 >
-                  {articleWorkflowPage?.published ? "Publish update" : "Publish article"}
+                  {articleWorkflowPage?.assistant_article_id ? "Publish website" : articleWorkflowPage?.published ? "Publish update" : "Publish article"}
                 </Button>
               </span>
             </Tooltip>
@@ -10545,7 +10560,7 @@ const PageWorkspaceBar = isNextJsContentMode ? (
       onClose={closeCanvasPageMenu}
     >
       {isCurrentBlogArticle ? (
-        articleWorkflowPage?.published ? (
+        articleWorkflowPage?.published && !articleWorkflowPage.assistant_article_id ? (
           <MenuItem
             onClick={() => {
               unpublishWebsiteBlogArticle(articleWorkflowPage);
@@ -10618,7 +10633,7 @@ const PageWorkspaceBar = isNextJsContentMode ? (
       >
         {isCurrentBlogArticle ? "Duplicate article" : "Duplicate page"}
       </MenuItem>
-      {isCurrentBlogArticle ? (
+      {isCurrentBlogArticle && !articleWorkflowPage?.assistant_article_id ? (
         <>
           <Divider />
           <MenuItem

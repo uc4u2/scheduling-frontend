@@ -22,6 +22,7 @@ export const emptyPage = () => ({
 export function normalizePage(p = {}) {
   return {
     id: p.id,
+    ...(p.assistant_article_id ? { assistant_article_id: p.assistant_article_id } : {}),
     ...(p.assistant_draft_revision ? { assistant_draft_revision: p.assistant_draft_revision } : {}),
     title: p.title || "",
     slug: p.slug || "",
@@ -70,6 +71,7 @@ export function safeSections(page) {
 export function previewPageFromQuery(pages, companyId, search) {
   const params = new URLSearchParams(search);
   const id = params.get("previewPage");
-  if (!companyId || params.get("previewCompany") !== String(companyId) || !/^[1-9]\d*$/.test(id)) return null;
-  return pages.find(page => String(page.id) === id && !page.deleted_at) || null;
+  if (!companyId || params.get("previewCompany") !== String(companyId) || !/^-?[1-9]\d*$/.test(id)) return null;
+  return pages.find(page => String(page.id) === id && !page.deleted_at &&
+    (page.id > 0 || page.assistant_article_id === -page.id)) || null;
 }
