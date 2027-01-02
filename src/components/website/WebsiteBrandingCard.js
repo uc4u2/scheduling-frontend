@@ -1,5 +1,6 @@
 // src/components/website/WebsiteBrandingCard.js
 import { StudioHeaderControls } from "./StudioDesignControls";
+import { WebsiteChromeControls } from "./WebsiteChromeControls";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Accordion,
@@ -1388,6 +1389,15 @@ function validateConfig(header, footer, { menuSource = "pages" } = {}) {
       errors.push(`Footer social link ${idx + 1} needs a valid URL.`);
     }
   });
+  if (header.primary_cta && (!header.primary_cta.label?.trim() || !isValidHref(header.primary_cta.href))) {
+    errors.push("Enter a label and a valid link for the header button.");
+  }
+  if (header.custom_navigation) {
+    const links = header.nav_items.flatMap(item => [item, ...(item.children || [])]);
+    if (!links.length || links.some(item => !item.label?.trim() || !isValidHref(item.href))) {
+      errors.push("Add a label and a valid link for each menu item.");
+    }
+  }
   if (header.scroll_cta_href && !isValidHref(header.scroll_cta_href)) {
     errors.push("Header CTA destination needs a valid page path or URL.");
   }
@@ -1495,10 +1505,10 @@ export default function WebsiteBrandingCard({
 
   const updateHeader = useCallback(
     (patch) => {
-      const next = normalizeHeaderConfig({ ...header, ...patch });
+      const next = normalizeHeaderConfig({ ...header, ...patch, ...(surface === "psychology-studio" ? { studio_chrome: true } : {}) });
       onChangeHeader?.(next);
     },
-    [header, onChangeHeader]
+    [header, onChangeHeader, surface]
   );
   const applyHeaderModePreset = useCallback(
     (preset) => {
@@ -1568,9 +1578,9 @@ export default function WebsiteBrandingCard({
   useEffect(() => () => stopLogoDrag(), [stopLogoDrag]);
 
   const updateFooter = useCallback((patch) => {
-    const next = normalizeFooterConfig({ ...footer, ...patch });
+    const next = normalizeFooterConfig({ ...footer, ...patch, ...(surface === "psychology-studio" ? { studio_chrome: true } : {}) });
     onChangeFooter?.(next);
-  }, [footer, onChangeFooter]);
+  }, [footer, onChangeFooter, surface]);
 
   const applyFooterStylePreset = useCallback(
     (preset) => {
@@ -1809,7 +1819,7 @@ export default function WebsiteBrandingCard({
                 control={<Switch checked={header.show_brand_text !== false} onChange={(_, value) => updateHeader({ show_brand_text: value })} />}
                 label="Show text brand"
               />
-              {studioDesign && <StudioHeaderControls value={header} onChange={updateHeader} />}
+              {(studioDesign || surface === "psychology-studio") && <StudioHeaderControls value={header} onChange={updateHeader} />}
               {header.show_brand_text === false && !header.logo_asset && !header.logo_asset_id ? (
                 <Alert severity="warning">
                   The header has no visible brand. Upload a logo or enable the text brand before publishing if you want visitors to see an identity mark.
@@ -1839,12 +1849,15 @@ export default function WebsiteBrandingCard({
           </CardContent>
         </Card>
         <Card variant="outlined">
-          <CardHeader title="Header Navigation" subheader={`${themeName} navigation is generated from canonical Website Pages.`} />
+          <CardHeader title="Header Navigation" subheader={header.custom_navigation ? "Choose the links and order visitors see." : `${themeName} navigation is generated from canonical Website Pages.`} />
           <CardContent>
             <Stack spacing={1.5}>
-              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              {(studioDesign || surface === "psychology-studio") && <WebsiteChromeControls
+                header={header} onChange={updateHeader} onMenu={updateNavOverrides} MenuEditor={LinkListEditor}
+                allowChildren={surface !== "ivory-studio"} />}
+              {!header.custom_navigation && <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                 {pageNavLabels.length ? pageNavLabels.map((label) => <Chip key={label} size="small" label={label} />) : <Typography variant="body2" color="text.secondary">No visible Website Pages are available yet.</Typography>}
-              </Stack>
+              </Stack>}
               <Button variant="outlined" size="small" onClick={onRequestPagesJump} sx={{ alignSelf: "flex-start" }}>
                 Manage pages and navigation
               </Button>
@@ -1868,6 +1881,15 @@ export default function WebsiteBrandingCard({
         <Card variant="outlined">
           <CardHeader title="Footer Contact" subheader="Phone, email, and address are shared business contact details." />
           <CardContent>
+            {(studioDesign || surface === "psychology-studio") && <Stack spacing={1}>
+              {["show_phone", "show_public_email", "show_address", ...(studioDesign ? ["show_contact_card"] : [])].map((key) =>
+                <FormControlLabel key={key} label={key.replaceAll("_", " ")} control={<Switch checked={footer[key] !== false}
+                  onChange={(_, checked) => updateFooter({ [key]: checked })} />} />)}
+              {studioDesign && <>
+                <TextField label="Footer button label" size="small" value={footer.contact_cta_label || ""} onChange={e => updateFooter({ contact_cta_label: e.target.value })} />
+                <TextField label="Footer button link" size="small" value={footer.contact_cta_href || ""} onChange={e => updateFooter({ contact_cta_href: e.target.value })} />
+              </>}
+            </Stack>}
             {surface === "quiet-harbor" ? (
               <FooterContactControls footer={footer} updateFooter={updateFooter} resolvedContact={resolvedContact} onRequestContactJump={onRequestContactJump} />
             ) : (

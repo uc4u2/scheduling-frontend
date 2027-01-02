@@ -20,7 +20,7 @@ const styleKeys = [
   "foregroundColor", "mutedForegroundColor", "cardColor", "borderColor", "buttonForegroundColor",
 ];
 
-export function studioDesignChanges(saved, header, theme, themeOnly) {
+export function studioDesignChanges(saved, header, theme, themeOnly, footer, nav) {
   const changes = {};
   if (!themeOnly && header.logo_asset?.url && header.logo_asset.url !== saved.header?.logo_asset?.url && header.logo_asset.id) {
     changes.logo = { media_kind: "website", media_id: header.logo_asset.id };
@@ -37,6 +37,32 @@ export function studioDesignChanges(saved, header, theme, themeOnly) {
       }
     }
     if (Object.keys(fields).length) changes[group] = fields;
+  }
+  if (themeOnly) return changes;
+  const before = saved.header || {};
+  const changed = (left, right) => JSON.stringify(left) !== JSON.stringify(right);
+  for (const key of ["text", "tagline", "primary_cta", "logo_alignment"]) {
+    if (key === "logo_alignment" && !header.align_logo) continue;
+    if (changed(before[key], header[key]) && header[key] !== undefined) {
+      changes.header = { ...changes.header, [key]: header[key] };
+    }
+  }
+  if (before.logo_asset && !header.logo_asset) changes.logo = null;
+  if (before.custom_navigation !== header.custom_navigation ||
+      (header.custom_navigation && changed(before.nav_items, header.nav_items))) {
+    changes.navigation = header.custom_navigation
+      ? { source: "manual", items: header.nav_items }
+      : { source: nav?.menu_source || "pages" };
+  }
+  if (footer && saved.footer) {
+    const fields = ["text", "social_placement", "social_links", "columns", "legal_links",
+      "show_navigation", "show_phone", "show_address", "show_public_email", "show_contact_card",
+      "contact_cta_label", "contact_cta_href"];
+    for (const key of fields) {
+      if (changed(saved.footer[key], footer[key])) {
+        changes.footer = { ...changes.footer, [key]: footer[key] ?? "" };
+      }
+    }
   }
   return changes;
 }

@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import WebsiteBrandingCard from "./WebsiteBrandingCard";
+import { studioDesignChanges } from "./StudioDesignControls";
 import { defaultFooterConfig, defaultHeaderConfig } from "../../utils/headerFooter";
 
 jest.mock("../../utils/api", () => ({
@@ -9,6 +10,20 @@ jest.mock("../../utils/api", () => ({
 }));
 
 describe("WebsiteBrandingCard Modern theme surface", () => {
+  it("keeps a private menu, CTA and footer together when saving manual edits", () => {
+    const items = [{ label: "Practice", href: "/about", children: [{ label: "Book", href: "/book" }] }];
+    const header = { ...defaultHeaderConfig(), nav_items: items, custom_navigation: true,
+      primary_cta: { label: "Book", href: "/book", style: "outline" } };
+    const footer = { ...defaultFooterConfig(), text: "Before" };
+    const changes = studioDesignChanges({ header, footer }, {
+      ...header, nav_items: [{ ...items[0], label: "About us" }], primary_cta: { ...header.primary_cta, label: "Reserve" },
+    }, {}, false, { ...footer, text: "After" }, { menu_source: "manual" });
+    expect(changes.navigation.items[0].children).toEqual(items[0].children);
+    expect(changes.header.primary_cta.label).toBe("Reserve");
+    expect(changes.footer).toEqual({ text: "After" });
+    expect(studioDesignChanges({ header, footer }, header, {}, false, footer, {})).toEqual({});
+  });
+
   it.each([
     ["//outside.example", false],
     ["javascript:", false],

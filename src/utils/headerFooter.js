@@ -1,6 +1,8 @@
 // src/utils/headerFooter.js
 import { DEFAULT_COPYRIGHT_TEXT } from "./footerDefaults";
 export const SOCIAL_ICON_OPTIONS = [
+  { value: "psychologytoday", label: "Psychology Today" },
+  { value: "directory", label: "Professional directory" },
   { value: "instagram", label: "Instagram" },
   { value: "linkedin", label: "LinkedIn" },
   { value: "facebook", label: "Facebook" },
@@ -221,7 +223,13 @@ export const normalizeHeaderConfig = (value, { preserveAssets = true } = {}) => 
       typeof value.utility_right_text === "string"
         ? value.utility_right_text
         : base.utility_right_text,
-    nav_items: cleanLinks(value.nav_items, 8),
+    nav_items: value.custom_navigation === true && Array.isArray(value.nav_items)
+      ? value.nav_items.slice(0, 6).map(item => ({
+          label: item.label || "",
+          href: item.href || "",
+          ...(Array.isArray(item.children) ? { children: item.children.slice(0, 6) } : {}),
+        }))
+      : cleanLinks(value.nav_items, 8),
     social_links: cleanSocial(value.social_links, 6),
     logo_width: clampNumber(value.logo_width, 40, 360, base.logo_width),
     logo_height: value.logo_height != null

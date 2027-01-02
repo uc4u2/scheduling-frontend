@@ -3481,6 +3481,7 @@ const [brandingErr, setBrandingErr] = useState("");
       designDraftRef.current = settingsObj.assistant_design_revision ? {
         revision: settingsObj.assistant_design_revision,
         header: headerFromServer,
+        footer: footerFromServer,
         theme_overrides: sanitizeThemeOverrideDraft(hydratedThemeKey, themeOverrides),
       } : null;
       setHeaderDraft(headerFromServer);
@@ -3574,7 +3575,7 @@ const [brandingErr, setBrandingErr] = useState("");
     visualThemeKey: nextJsBrandingThemeKey,
   });
   const usesConciseNextJsBrandingSurface =
-    Boolean(nextJsPageStyleCapabilities);
+    Boolean(nextJsPageStyleCapabilities) || (isNextJsBuilderMode(builderRendererMode) && nextJsBrandingThemeKey === "psychology-studio");
   const nextJsBrandingThemeName = nextJsBrandingThemeKey
     .split("-")
     .filter(Boolean)
@@ -5283,7 +5284,7 @@ async function ensureLegacyBuilderPages(cid, settingsObj, pagesList, { isIronEmb
             site_theme: siteThemePayload,
           };
       const draft = designDraftRef.current;
-      const design = draft && studioDesignChanges(draft, headerPayload, themePayload, themeOverridesOnly);
+      const design = draft && studioDesignChanges(draft, headerPayload, themePayload, themeOverridesOnly, footerPayload, navOverridesPayload);
       const saveBody = design && Object.keys(design).length
         ? { _assistant_design_revision: draft.revision, _assistant_design: design }
         : settingsBody;
