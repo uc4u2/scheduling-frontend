@@ -83,7 +83,7 @@ export function isEmbeddedCartFrame() {
   return Boolean(parentOrigin());
 }
 
-function postCartMessage(message) {
+export function postCartMessage(message) {
   const targetOrigin = parentOrigin();
   if (!targetOrigin) return false;
   try {

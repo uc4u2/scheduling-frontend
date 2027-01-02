@@ -4,6 +4,7 @@ import {
   getOrCreateCheckoutRequestKey,
   releasePendingCheckout,
   storeCheckoutContext,
+  startHostedCheckout,
 } from "./hostedCheckout";
 
 jest.mock("./api", () => ({
@@ -306,4 +307,28 @@ describe("buildHostedCheckoutPayload", () => {
 
     expect(payload.checkout_request_key).toBeUndefined();
   });
+});
+
+
+test("requests checkout from the embedding site without reading cross-origin Location.assign", async () => {
+  const top = Object.getOwnPropertyDescriptor(window, "top");
+  const parent = Object.getOwnPropertyDescriptor(window, "parent");
+  const referrer = Object.getOwnPropertyDescriptor(document, "referrer");
+  const frame = { postMessage: jest.fn(), get location() { throw new Error("Cross-origin"); } };
+  const href = "https://checkout.stripe.com/c/pay/cs_test_example#fragment";
+  const api = { post: jest.fn().mockResolvedValue({ data: { id: "cs_test_example", url: href } }) };
+  try {
+    Object.defineProperty(window, "top", { configurable: true, value: frame });
+    Object.defineProperty(window, "parent", { configurable: true, value: frame });
+    Object.defineProperty(document, "referrer", { configurable: true, value: "https://tenant.example/checkout" });
+    await startHostedCheckout({ slug: "studio", payload: {}, api });
+    expect(frame.postMessage).toHaveBeenCalledWith(
+      { type: "schedulaa:hosted-checkout", tenantSlug: "studio", href }, "https://tenant.example"
+    );
+  } finally {
+    Object.defineProperty(window, "top", top);
+    Object.defineProperty(window, "parent", parent);
+    if (referrer) Object.defineProperty(document, "referrer", referrer);
+    else delete document.referrer;
+  }
 });

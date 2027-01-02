@@ -1,6 +1,6 @@
 import { api as apiClient } from "./api";
 import { normalizeCurrency } from "./currency";
-import { CartTypes, CartErrorCodes } from "./cart";
+import { CartTypes, CartErrorCodes, postCartMessage } from "./cart";
 
 const CHECKOUT_SESSION_KEY = "checkout_stripe_session_id";
 const PENDING_CHECKOUT_KEY = "checkout_pending_checkout_id";
@@ -423,6 +423,14 @@ const resolveTargetWindow = () => {
   }
 };
 
+function isCrossOriginFrame(target) {
+  try {
+    return target.location.origin !== window.location.origin;
+  } catch {
+    return true;
+  }
+}
+
 export const startHostedCheckout = async ({
   slug,
   payload,
@@ -459,7 +467,16 @@ export const startHostedCheckout = async ({
   });
 
   const target = resolveTargetWindow();
-  target.location.assign(checkoutUrl);
+  if (target !== window && target === window.parent && isCrossOriginFrame(target)) {
+    // Cross-origin frames cannot call Location.assign on their parent. Use
+    // the same referrer-scoped channel as the cart, never a wildcard target.
+    const message = { type: "schedulaa:hosted-checkout", tenantSlug: slug, href: checkoutUrl };
+    if (!postCartMessage(message)) {
+      throw new Error("Open checkout in a new tab to continue.");
+    }
+  } else {
+    target.location.assign(checkoutUrl);
+  }
 
   return {
     sessionId,
