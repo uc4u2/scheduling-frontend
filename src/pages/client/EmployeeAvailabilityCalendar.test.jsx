@@ -223,6 +223,25 @@ describe("EmployeeAvailabilityCalendar", () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
     await waitFor(() => expect(dayRequestCount).toBe(2));
   });
+  it("uses a single inline time picker on embedded mobile provider pages", async () => {
+    const original = window.matchMedia;
+    const previous = window.location.href;
+    window.history.replaceState({}, "", "/test-studio/services/12/employees/7?embed=1");
+    window.matchMedia = jest.fn(query => ({ matches: true, media: query, addListener: jest.fn(), removeListener: jest.fn(), addEventListener: jest.fn(), removeEventListener: jest.fn(), dispatchEvent: jest.fn() }));
+    try {
+      mockAvailability({ timezone: "America/Los_Angeles" });
+      render(<EmployeeAvailabilityCalendar companySlug="test-studio" artistId="7" serviceId="12"
+        providerTimezone="America/Los_Angeles" renderSelectionActions={() => <button>Continue selected appointment</button>} />);
+      fireEvent.click(await screen.findByRole("button", { name: "09:00" }));
+      expect(await screen.findByRole("button", { name: "Continue selected appointment" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Close available times" })).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "09:00" })).toHaveLength(1);
+    } finally {
+      window.matchMedia = original;
+      window.history.replaceState({}, "", previous);
+    }
+  });
+
   it("closes the mobile drawer after explicitly choosing a time, including the preselected first time", async () => {
     const original = window.matchMedia;
     window.matchMedia = jest.fn(query => ({ matches: true, media: query, addListener: jest.fn(), removeListener: jest.fn(), addEventListener: jest.fn(), removeEventListener: jest.fn(), dispatchEvent: jest.fn() }));

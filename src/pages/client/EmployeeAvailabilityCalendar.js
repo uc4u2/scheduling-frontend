@@ -22,6 +22,7 @@ import { useTheme } from "@mui/material/styles";
 import { ArrowBackIos, ArrowForwardIos, Close as CloseIcon } from "@mui/icons-material";
 import { useParams, useNavigate } from "react-router-dom";
 
+import { isEmbeddedTransactionalLocation } from "../../embeddedTransactionalRoutes";
 import { api } from "../../utils/api";
 import { getUserTimezone } from "../../utils/timezone";
 import { isoFromParts } from "../../utils/datetime";
@@ -155,6 +156,8 @@ export default function EmployeeAvailabilityCalendar({
   const actionsRef = useRef(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  // A fixed drawer in a full-height booking frame can open below the host viewport.
+  const inlineTimes = isMobile && !managerDraftItems && isEmbeddedTransactionalLocation(window.location);
   const accentColor = managerDraftItems ? theme.palette.primary.main : "var(--page-calendar-accent, var(--page-btn-bg, var(--sched-primary)))";
   const accentContrast = managerDraftItems ? theme.palette.primary.contrastText : "var(--page-calendar-accent-contrast, var(--page-btn-color, #ffffff))";
   const borderColor = "var(--page-border-color, rgba(15,23,42,0.12))";
@@ -408,7 +411,7 @@ export default function EmployeeAvailabilityCalendar({
       setSelectedTime(slotSelectionKey(slots[0]));
     }
 
-    if (isMobile) {
+    if (isMobile && !inlineTimes) {
       if (openedTimeDateRef.current !== selectedDate) {
         openedTimeDateRef.current = selectedDate;
         setTimeSheetOpen(true);
@@ -416,16 +419,16 @@ export default function EmployeeAvailabilityCalendar({
       return;
     }
 
-    if (autoScrollToTimes && timesRef.current) {
+    if ((autoScrollToTimes || inlineTimes) && timesRef.current) {
       window.requestAnimationFrame(() => {
-        timesRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+        timesRef.current.scrollIntoView({ behavior: inlineTimes ? "auto" : "smooth", block: inlineTimes ? "nearest" : "start" });
         const firstBtn = timesRef.current.querySelector(
           "button[data-time-chip='1']"
         );
         firstBtn?.focus({ preventScroll: true });
       });
     }
-  }, [slots, selectedDate, debouncedDate, loading, isMobile, selectedTime, autoSelectFirstTime, autoScrollToTimes, validateSlotOnly]);
+  }, [slots, selectedDate, debouncedDate, loading, isMobile, inlineTimes, selectedTime, autoSelectFirstTime, autoScrollToTimes, validateSlotOnly]);
 
   /* ------------ handlers ------------ */
   const goPrevMonth = () =>
@@ -440,12 +443,12 @@ export default function EmployeeAvailabilityCalendar({
       setSelectedDate(ymdValue);
       setSelectedTime("");
       setExplicitTime("");
-      if (isMobile) {
+      if (isMobile && !inlineTimes) {
         openedTimeDateRef.current = ymdValue;
         setTimeSheetOpen(true);
       }
     },
-    [isMobile]
+    [isMobile, inlineTimes]
   );
 
   const daysInMonth = (view) =>
@@ -933,7 +936,7 @@ export default function EmployeeAvailabilityCalendar({
         {timeAnnounce}
       </Box>
 
-        <SwipeableDrawer
+        {!inlineTimes && <SwipeableDrawer
           anchor="bottom"
           open={timeSheetOpen && (!managerDraftItems || isMobile)}
           onOpen={() => { if (!managerDraftItems || isMobile) setTimeSheetOpen(true); }}
@@ -998,7 +1001,7 @@ export default function EmployeeAvailabilityCalendar({
                 slots.length ? renderTimeButtons("drawer") : <Typography>No free slots for this day.</Typography>}
             </Box>
           </Box>
-        </SwipeableDrawer>
+        </SwipeableDrawer>}
 
         {renderSelectionActions && currentChoice && <Box ref={actionsRef}>
           {renderSelectionActions(currentChoice, () => { setExplicitTime(""); setSelectedTime(""); setTimeSheetOpen(false); })}
