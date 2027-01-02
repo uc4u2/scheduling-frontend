@@ -12,7 +12,7 @@ jest.mock("react-i18next", () => ({
 const status = {
   enabled: true, eligible: true, profile: "manager", can_manage_connections: true,
   account: { id: 2 }, business: { id: 9 }, mcp_url: "https://test.example/mcp/tenant",
-  website_discovery: { ready: true, published: false, private_pages: true, landing: true },
+  website_discovery: { ready: true, published: false, private_pages: true, landing: true, design_controls: ["header", "theme_overrides"] },
   connections: [],
 };
 const mine = { id: "a", state: "authorized", reported_client_name: "Muse", owned_by_self: true,
@@ -87,6 +87,14 @@ test("the design guide exposes the shared playbook and permission-aware copy act
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(prompt.body + suffix));
   }
   expect(tenantAssistant.status).not.toHaveBeenCalled();
+});
+
+test("website write access alone does not enable unsupported branding controls", () => {
+  const usable_tools = [...mine.usable_tools, "website_global_get", "website_save_global_draft"];
+  const website_discovery = { ...status.website_discovery, design_controls: [] };
+  render(<StarterPrompts websiteOnly status={{ ...status, website_discovery, connections: [{ ...mine, usable_tools }] }} />);
+  expect(screen.queryByText("Update my branding")).toBeNull();
+  expect(screen.getByText("Improve my website")).toBeVisible();
 });
 
 test("a read-only assistant can request inspection without draft or site-wide actions", () => {

@@ -102,7 +102,7 @@ export function StarterPrompts({ status, websiteOnly = false, onAccess }) {
   if (create) addPrompt("design");
   if (edit) addPrompt("improve");
   if (create && status.website_discovery.landing) addPrompt("landing");
-  if (website && has("website_global_get", "website_save_global_draft")) addPrompt("branding");
+  if (website && status.website_discovery.design_controls?.length && has("website_global_get", "website_save_global_draft")) addPrompt("branding");
   if (website && has("website_page_get", "services_list")) addPrompt("booking");
   if (website && has("website_blog_list", "website_save_blog_draft")) addPrompt("article");
   if (website) addPrompt("mobile");
@@ -158,6 +158,14 @@ export function WebsiteDesignGuide({ status, dialogSx }) {
       <Typography variant="body2">
         {text("guideIntro", "Save your edits first. Ask your assistant to check your website, theme and permissions. Choose a prompt to copy, then paste it into your chat.")}
       </Typography>
+      <Typography variant="body2" color="text.secondary">
+        {text("browserLimits", "Browser checks and screenshots depend on your assistant. You can always review the design in your private preview.")}
+      </Typography>
+      {!status.website_discovery.design_controls?.length && (
+        <Typography variant="body2" color="text.secondary">
+          {text("designLimits", "Use the Builder for site-wide design settings on this theme.")}
+        </Typography>
+      )}
       <Box sx={{ alignSelf: "flex-start" }}><WebsiteAIEntry status={status} dialogSx={dialogSx} /></Box>
       <Box component="details">
         <Box component="summary" sx={{ cursor: "pointer", fontWeight: 600 }}>
